@@ -674,6 +674,12 @@ async function handleInboundMessages(
     await runInboundMessage({
       supabase,
       orgId,
+      // Which number this arrived on. Known here all along and not passed
+      // on, so the runner read it off the conversation row instead — and
+      // a thread with no number recorded matched only the bots pinned to
+      // no number. Pin a bot to a number and it would answer nobody who
+      // already had a thread, which is everybody who had ever written.
+      connectionId,
       conversationId: conversation.id,
       contactId: contact.id,
       contactWaId: waId,

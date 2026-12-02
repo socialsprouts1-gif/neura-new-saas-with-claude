@@ -4,6 +4,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { availableStarters } from "@/lib/faq-starters";
 import { checkScheduled } from "@/lib/scheduled-message";
+import { chatbotHoldingNumber, claimedMessage } from "@/lib/number-claims";
 import { variableCount } from "@/lib/template-variables";
 import { fillVariables } from "@/lib/template-spec";
 import { createClient } from "@/lib/supabase/server";
@@ -651,12 +652,32 @@ export async function saveChatbotFlow(formData: FormData): Promise<ActionResult>
 export async function toggleChatbotFlow(formData: FormData): Promise<ActionResult> {
   const { orgId } = await requireOrg();
   const isActive = String(formData.get("is_active") ?? "") === "true";
+  const id = String(formData.get("id") ?? "");
 
   const supabase = await createClient();
+
+  // Switching one on, not off. A number claimed by another active bot
+  // cannot be taken by this one — otherwise the rule is avoidable by
+  // pinning the number while the bot is off and then switching it on,
+  // which is the order somebody building a bot naturally works in.
+  if (!isActive) {
+    const { data: bot } = await supabase
+      .from("chatbot_flows")
+      .select("connection_id")
+      .eq("id", id)
+      .eq("org_id", orgId)
+      .maybeSingle();
+
+    if (bot?.connection_id) {
+      const holder = await chatbotHoldingNumber(supabase, orgId, bot.connection_id, id);
+      if (holder) return { ok: false, error: claimedMessage(holder.name) };
+    }
+  }
+
   const { error } = await supabase
     .from("chatbot_flows")
     .update({ is_active: !isActive })
-    .eq("id", String(formData.get("id") ?? ""))
+    .eq("id", id)
     .eq("org_id", orgId);
 
   if (error) {

@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { requireOrg } from "@/lib/org";
 import { resolveConnection, listConnections } from "@/lib/connections";
+import { chatbotHoldingNumber, claimedMessage } from "@/lib/number-claims";
 import {
   getPhoneNumber,
   getWabaDetails,
@@ -221,6 +222,14 @@ export async function setAutomationNumber(
       .eq("org_id", orgId)
       .maybeSingle();
     if (!owned) return { ok: false, error: "That number is not in this workspace." };
+
+    // One active chatbot per number. Checked here as well as in the
+    // picker, because the picker only greys the option out — and an
+    // action that trusts its own form is an action with no rule at all.
+    if (kind === "chatbot") {
+      const holder = await chatbotHoldingNumber(supabase, orgId, connectionId, id);
+      if (holder) return { ok: false, error: claimedMessage(holder.name) };
+    }
   }
 
   // Written out per table rather than through a lookup: each table has its

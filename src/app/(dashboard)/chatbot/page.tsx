@@ -1,6 +1,7 @@
 import { createClient } from "@/lib/supabase/server";
 import { requireFeature } from "@/lib/org";
 import { listActiveConnections, optionLabel } from "@/lib/connections";
+import { claimedNumbers } from "@/lib/number-claims";
 import BotToolbar from "./BotToolbar";
 import ChatbotTable, { type BotRow } from "./ChatbotTable";
 import { HeroHeader, EmptyState } from "@/components/ui/primitives";
@@ -17,9 +18,14 @@ export default async function ChatbotPage() {
   const { orgId } = await requireFeature("chatbot");
   const supabase = await createClient();
 
+  // Which numbers are spoken for, so the picker can say who has each one
+  // instead of accepting a choice the action will then refuse.
+  const claims = await claimedNumbers(supabase, orgId);
+
   const numbers = (await listActiveConnections(supabase, orgId)).map((connection) => ({
     id: connection.id,
     label: optionLabel(connection),
+    takenBy: claims[connection.id] ?? null,
   }));
 
   const { data: flows, error } = await supabase

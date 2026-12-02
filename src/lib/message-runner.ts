@@ -35,6 +35,16 @@ const POSTGRES_UNIQUE_VIOLATION = "23505";
 export interface InboundEvent {
   supabase: RunnerClient;
   orgId: string;
+  /**
+   * The number the message arrived on.
+   *
+   * A fact about the message, not about the thread, which is why it is
+   * preferred over the conversation's stored column: a thread created
+   * before numbers were tracked, or one written by the fallback path,
+   * has none — and reading it from there meant a bot pinned to a number
+   * matched nothing at all.
+   */
+  connectionId?: string | null;
   conversationId: string;
   contactId: string;
   contactWaId: string;
@@ -425,7 +435,7 @@ async function tryGraphFlow(args: {
     // to planReply so their trigger_type semantics keep working.
     if (!graph.nodes.some((n) => n.kind === "on_message")) continue;
 
-    const start = flowEntryFor(flow, text, conversation.connectionId);
+    const start = flowEntryFor(flow, text, event.connectionId ?? conversation.connectionId);
     if (!start) continue;
 
     const outcome = await runFlow(graph, start, context, {});
@@ -512,6 +522,10 @@ async function loadResources(
 ): Promise<
   RunnerResources & { orgName: string; knowledge: AssistantKnowledge[]; forms: SendableForm[] }
 > {
+  // The number this message actually came in on, falling back to the
+  // thread's own. Either way a bot pinned to this number is included.
+  const arrivedOn = event.connectionId ?? conversation.connectionId;
+
   const [
     flowsResult,
     faqsResult,
@@ -530,7 +544,7 @@ async function loadResources(
         .select("*")
         .eq("org_id", event.orgId)
         .eq("is_active", true)
-        .or(scopedToNumber(conversation.connectionId)),
+        .or(scopedToNumber(arrivedOn)),
       // Scoped to the number, like every other kind of automation here.
       // Without this an FAQ answered on all of a workspace's numbers, so
       // two businesses under one account answered each other's customers.
@@ -539,19 +553,19 @@ async function loadResources(
         .select("*")
         .eq("org_id", event.orgId)
         .eq("is_active", true)
-        .or(scopedToNumber(conversation.connectionId)),
+        .or(scopedToNumber(arrivedOn)),
       supabase
         .from("automation_flows")
         .select("*")
         .eq("org_id", event.orgId)
         .eq("is_active", true)
-        .or(scopedToNumber(conversation.connectionId)),
+        .or(scopedToNumber(arrivedOn)),
       supabase
         .from("ai_assistants")
         .select("*")
         .eq("org_id", event.orgId)
         .eq("is_active", true)
-        .or(scopedToNumber(conversation.connectionId))
+        .or(scopedToNumber(arrivedOn))
         .order("created_at"),
       supabase
         .from("assistant_knowledge")

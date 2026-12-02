@@ -8,6 +8,14 @@ import { setAutomationNumber, type Pinnable } from "./number-actions";
 export interface NumberOption {
   id: string;
   label: string;
+  /**
+   * The active chatbot already running on this number, if any.
+   *
+   * Shown rather than hidden. An option that quietly disappears raises
+   * "where did my number go"; one that says "used by Support bot" says
+   * what to switch off, which is the actual next step.
+   */
+  takenBy?: string | null;
 }
 
 /**
@@ -57,11 +65,21 @@ export default function NumberPicker({
         <option value="" className="bg-[var(--surface-3)]">
           Any number
         </option>
-        {options.map((option) => (
-          <option key={option.id} value={option.id} className="bg-[var(--surface-3)]">
-            {option.label}
-          </option>
-        ))}
+        {options.map((option) => {
+          // Taken by somebody else, not by this one: a bot already on its
+          // own number must still show that number as its selection.
+          const blocked = Boolean(option.takenBy) && option.id !== value;
+          return (
+            <option
+              key={option.id}
+              value={option.id}
+              disabled={blocked}
+              className="bg-[var(--surface-3)]"
+            >
+              {blocked ? `${option.label} — used by ${option.takenBy}` : option.label}
+            </option>
+          );
+        })}
       </select>
       {pending && <Loader2 className="w-3 h-3 animate-spin text-white/40" />}
       {problem && <span className="text-[12px] text-[#F87171]">{problem}</span>}
