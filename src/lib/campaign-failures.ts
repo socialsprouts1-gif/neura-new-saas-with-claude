@@ -14,8 +14,17 @@
 // five times. So the useful shape is the distinct reasons with a count
 // each, not a list of five identical sentences.
 
+import {
+  describeFailure,
+  failureAdvice,
+  failureHeading,
+  type FailureKind,
+} from "./delivery-outcome.ts";
+
 export interface FailedRecipient {
   error: string | null;
+  /** The category, when the row was written after classification existed. */
+  failure_kind?: string | null;
 }
 
 export interface FailureReason {
@@ -106,4 +115,46 @@ export function describeOutcome(sent: number, reasons: readonly FailureReason[])
   }
 
   return "Some went out. These are the ones that did not, and why.";
+}
+
+// --- the version a customer of the business reads -------------------------
+//
+// summariseFailures above groups by Meta's own sentence, which is right
+// for whoever runs the platform and wrong for everybody else: it names
+// error codes, it mentions Meta, and twelve identical paragraphs is not a
+// report. This groups by cause instead, which is what somebody looking
+// at a list of two thousand students actually wants to know.
+
+export interface FailureGroup {
+  kind: FailureKind;
+  /** "Not on WhatsApp". */
+  heading: string;
+  /** What to do about it, or "" when there is nothing useful to say. */
+  advice: string;
+  count: number;
+}
+
+/**
+ * Failures grouped by cause, commonest first.
+ *
+ * Rows written before classification existed carry no `failure_kind`,
+ * so their stored sentence is classified on the way past — which is why
+ * an old campaign explains itself without being sent again.
+ */
+export function summariseByKind(rows: readonly FailedRecipient[]): FailureGroup[] {
+  const counts = new Map<FailureKind, number>();
+
+  for (const row of rows) {
+    const kind = (row.failure_kind as FailureKind | null) ?? describeFailure(row.error).kind;
+    counts.set(kind, (counts.get(kind) ?? 0) + 1);
+  }
+
+  return [...counts.entries()]
+    .map(([kind, count]) => ({
+      kind,
+      heading: failureHeading(kind),
+      advice: failureAdvice(kind),
+      count,
+    }))
+    .sort((left, right) => right.count - left.count);
 }

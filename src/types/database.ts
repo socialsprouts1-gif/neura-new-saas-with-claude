@@ -943,6 +943,14 @@ export interface Database {
           wa_id: string | null;
           wa_message_id: string | null;
           error: string | null;
+          /** Which kind of failure, for the report's breakdown. */
+          failure_kind: string | null;
+          /** Two ticks. */
+          delivered_at: string | null;
+          /** Blue ticks, when the recipient has read receipts on. */
+          read_at: string | null;
+          /** They wrote back after this went out. */
+          replied_at: string | null;
           step_index: number;
           send_after: string | null;
         };
@@ -957,6 +965,10 @@ export interface Database {
           wa_id?: string | null;
           wa_message_id?: string | null;
           error?: string | null;
+          failure_kind?: string | null;
+          delivered_at?: string | null;
+          read_at?: string | null;
+          replied_at?: string | null;
           step_index?: number;
           send_after?: string | null;
         };
@@ -1789,6 +1801,11 @@ export interface Database {
           sent: number;
           failed: number;
           pending: number;
+          /** Two ticks: on the handset. */
+          delivered: number;
+          /** Blue ticks. Absent for anyone with read receipts off. */
+          read_count: number;
+          replied: number;
         };
         Relationships: [];
       };

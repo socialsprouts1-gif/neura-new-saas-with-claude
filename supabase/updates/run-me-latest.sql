@@ -97,6 +97,9 @@
 --                                         itself in on WhatsApp
 --  34. Templates on scheduled messages — so a message scheduled for next
 --                                         week can actually be delivered
+--  35. Campaign analytics              — delivered, read and replied per
+--                                         recipient, and why each failure
+--                                         failed, in plain words
 --
 -- Every one of them is included whether or not you have run it before.
 -- They are harmless to re-run, so it does not matter which you got to.
@@ -2595,5 +2598,91 @@ alter table public.scheduled_messages
   -- Fixed at scheduling time, which is honest — one scheduled message
   -- goes to one person, so there is nothing to personalise later.
   add column if not exists template_variables text[] not null default '{}';
+
+notify pgrst, 'reload schema';
+
+
+-- =====================================================================
+-- Campaign analytics: what actually happened to each message
+-- =====================================================================
+--
+-- A campaign to two thousand students recorded "sent" and stopped
+-- there. WhatsApp reports far more than that — one tick when it leaves,
+-- two when it reaches the phone, blue when it is read — and those
+-- receipts were arriving and being written to the messages table only.
+-- The campaign screen could not see them, so "how many have seen it"
+-- had no answer anywhere in the product.
+--
+-- Four columns, each a time rather than a flag: a report wants to say
+-- "read at 9:14pm", and a boolean cannot.
+
+alter table public.campaign_recipients
+  -- Two ticks: WhatsApp has it on the handset.
+  add column if not exists delivered_at timestamptz,
+  -- Blue ticks. Absent for anybody who has read receipts switched off,
+  -- which is why "not read" is never reported as "not seen".
+  add column if not exists read_at timestamptz,
+  -- They wrote back. Stamped by the inbound webhook, not inferred from
+  -- the inbox later, because a reply only counts as a reply to this
+  -- campaign if it arrived after it went out.
+  add column if not exists replied_at timestamptz,
+
+  -- Which kind of failure, for the breakdown. The error column keeps
+  -- Meta's own sentence for whoever runs the platform; this is the
+  -- category the business sees counted.
+  add column if not exists failure_kind text;
+
+-- The report reads every recipient of one campaign, and the status
+-- webhook finds one recipient by the id Meta sends back.
+create index if not exists campaign_recipients_campaign_idx
+  on public.campaign_recipients (campaign_id, status);
+
+create index if not exists campaign_recipients_wa_message_idx
+  on public.campaign_recipients (wa_message_id)
+  where wa_message_id is not null;
+
+-- Finding the campaign a reply belongs to: most recent send to this
+-- number, newest first.
+create index if not exists campaign_recipients_reply_idx
+  on public.campaign_recipients (org_id, wa_id, sent_at desc);
+
+notify pgrst, 'reload schema';
+
+
+-- =====================================================================
+-- The campaign summary, with delivery and reads in it
+-- =====================================================================
+--
+-- The view behind the progress bar counted three things: sent, failed,
+-- still queued. A business asking "how many have seen it" was asking
+-- about numbers this view did not have, even though WhatsApp had been
+-- reporting them all along.
+--
+-- Read and replied are counted from their timestamps rather than from
+-- the status column. A recipient can be read and replied at once, and
+-- one status column cannot hold both — which is why the receipts get
+-- their own columns and these counts are not mutually exclusive.
+
+create or replace view public.campaign_progress
+with (security_invoker = on) as
+select
+  campaign_id,
+  org_id,
+  count(*)::bigint as total,
+  count(*) filter (where status in ('sent', 'delivered', 'read'))::bigint as sent,
+  count(*) filter (where status = 'failed')::bigint as failed,
+  count(*) filter (where status = 'pending')::bigint as pending,
+
+  -- Two ticks.
+  count(*) filter (where delivered_at is not null)::bigint as delivered,
+  -- Blue ticks. Always smaller than delivered, and not a measure of how
+  -- many people saw it: anybody with read receipts switched off is read
+  -- but never reported as read.
+  count(*) filter (where read_at is not null)::bigint as read_count,
+  count(*) filter (where replied_at is not null)::bigint as replied
+from public.campaign_recipients
+group by campaign_id, org_id;
+
+grant select on public.campaign_progress to authenticated;
 
 notify pgrst, 'reload schema';

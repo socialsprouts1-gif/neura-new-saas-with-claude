@@ -589,9 +589,16 @@ async function handleInboundMessages(
       text: inboundText,
     });
 
+    // Did this answer a campaign? Stamped now rather than worked out
+    // later by comparing timestamps across tables: a reply counts for
+    // the campaign that was sent before it, and only the webhook knows
+    // the moment it arrived.
+    const replyWork = recordCampaignReply(supabase, orgId, waId, receivedAt);
+
     const intent = readOptIntent(inboundText);
     if (intent) {
       await dripWork;
+      await replyWork;
       await applyOptIntent(supabase, {
         orgId,
         connectionId,
@@ -657,6 +664,10 @@ async function handleInboundMessages(
 
     sideEffects.push(
       dripWork,
+      // Collected like the drip work rather than left floating: a promise
+      // nobody holds can be cut off when the function returns, and the
+      // reply would be missing from the report with nothing to show why.
+      replyWork,
       notifyInboundMessage(supabase, orgId, {
         conversationId: conversation.id,
         contactId: contact.id,
@@ -723,6 +734,14 @@ async function handleStatusUpdates(
       continue;
     }
 
+    // And onto the campaign, if this message was one.
+    //
+    // The receipt was being written to the messages table and nowhere
+    // else, so a campaign knew only that it had sent — which is why
+    // "how many have seen it" had no answer. Keyed on the id Meta hands
+    // back at send time, which the recipient row already stored.
+    await recordCampaignReceipt(supabase, status);
+
     // Statuses also arrive for messages we never stored (sent from the
     // Meta console, say). Only forward the ones we can attribute to an org.
     if (updated) {
@@ -788,6 +807,115 @@ async function recordFlowSubmission(
     contact_id: context.contactId,
     answers: reply.answers,
   });
+}
+
+/**
+ * Records that somebody answered a campaign.
+ *
+ * The most recent campaign message sent to this number, and only within
+ * a window: a reply three weeks after a broadcast is a customer getting
+ * in touch, not a response to it, and counting it would make every old
+ * campaign look better the longer it sat there.
+ *
+ * Only the first reply is stamped. A conversation of ten messages is one
+ * person replying, and a report saying "ten replies from one student" is
+ * a report nobody trusts.
+ */
+const REPLY_WINDOW_DAYS = 7;
+
+async function recordCampaignReply(
+  supabase: ReturnType<typeof createAdminClient>,
+  orgId: string,
+  waId: string,
+  receivedAt: string
+): Promise<void> {
+  try {
+    const since = new Date(
+      new Date(receivedAt).getTime() - REPLY_WINDOW_DAYS * 86_400_000
+    ).toISOString();
+
+    const { data: rows } = await supabase
+      .from("campaign_recipients")
+      .select("id, replied_at")
+      .eq("org_id", orgId)
+      .eq("wa_id", waId)
+      .eq("status", "sent")
+      .gte("sent_at", since)
+      .lte("sent_at", receivedAt)
+      .order("sent_at", { ascending: false })
+      .limit(1);
+
+    const row = rows?.[0];
+    if (!row || row.replied_at) return;
+
+    await supabase
+      .from("campaign_recipients")
+      .update({ replied_at: receivedAt })
+      .eq("id", row.id);
+  } catch (error) {
+    console.error("Could not record a campaign reply", error);
+  }
+}
+
+/**
+ * Moves a campaign recipient along as WhatsApp reports on it.
+ *
+ * Only ever forward. Meta does not guarantee the order of receipts, and
+ * a `sent` arriving after a `read` must not erase the read — which is
+ * what a plain assignment would do on a busy campaign, under-reporting
+ * exactly the number somebody is watching.
+ */
+async function recordCampaignReceipt(
+  supabase: ReturnType<typeof createAdminClient>,
+  status: MetaStatusUpdate
+): Promise<void> {
+  if (!status.id) return;
+
+  const at = status.timestamp
+    ? new Date(Number(status.timestamp) * 1000).toISOString()
+    : new Date().toISOString();
+
+  const patch: {
+    delivered_at?: string;
+    read_at?: string;
+    status?: "failed";
+  } = {};
+
+  if (status.status === "delivered") {
+    patch.delivered_at = at;
+  } else if (status.status === "read") {
+    // A read implies a delivery. Some accounts report only the read, and
+    // a report showing more reads than deliveries reads as broken.
+    patch.read_at = at;
+    patch.delivered_at = at;
+  } else if (status.status === "failed") {
+    patch.status = "failed";
+  } else {
+    return;
+  }
+
+  try {
+    const { data: rows } = await supabase
+      .from("campaign_recipients")
+      .select("id, delivered_at, read_at, status")
+      .eq("wa_message_id", status.id)
+      .limit(1);
+
+    const row = rows?.[0];
+    if (!row) return;
+
+    // Never move backwards.
+    if (patch.delivered_at && row.delivered_at) delete patch.delivered_at;
+    if (patch.read_at && row.read_at) delete patch.read_at;
+    if (Object.keys(patch).length === 0) return;
+
+    await supabase.from("campaign_recipients").update(patch).eq("id", row.id);
+  } catch (error) {
+    // A receipt is not worth failing the webhook over: Meta retries a
+    // non-200 and eventually disables the subscription, which would cost
+    // the inbox as well as the report.
+    console.error("Could not record a campaign receipt", error);
+  }
 }
 
 /**

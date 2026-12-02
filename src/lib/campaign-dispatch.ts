@@ -12,6 +12,7 @@ import {
 } from "@/lib/meta-whatsapp";
 import { describeReadiness, templateReadiness } from "@/lib/template-readiness";
 import { recordOutboundTemplate } from "@/lib/outbound-log";
+import { failureKindFor, codeFromStoredError } from "@/lib/delivery-outcome";
 import { fillTemplateText } from "@/lib/template-variables";
 import { walletStatus } from "@/lib/wallet-charge";
 import { canSpend, costOf } from "@/lib/wallet";
@@ -181,10 +182,23 @@ export async function dispatchDueCampaigns(): Promise<DispatchResult> {
 
 type Admin = ReturnType<typeof createAdminClient>;
 
+/**
+ * Records a failure, and what kind it was.
+ *
+ * Both: `error` keeps Meta's own sentence, codes and all, because that
+ * is what finds the answer when something is genuinely wrong with the
+ * integration. `failure_kind` is the category the business sees counted
+ * in its report — "Not on WhatsApp: 12" rather than twelve copies of a
+ * paragraph mentioning error 131026.
+ */
 async function markFailed(supabase: Admin, id: string, reason: string) {
   await supabase
     .from("campaign_recipients")
-    .update({ status: "failed", error: reason.slice(0, 500) })
+    .update({
+      status: "failed",
+      error: reason.slice(0, 500),
+      failure_kind: failureKindFor(codeFromStoredError(reason), reason),
+    })
     .eq("id", id);
 }
 

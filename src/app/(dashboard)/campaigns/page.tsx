@@ -14,9 +14,8 @@ import { formatDate } from "@/types/admin";
 import { resolveTemplateShape } from "@/lib/template-unpack";
 import { describeReadiness, templateReadiness } from "@/lib/template-readiness";
 import {
-  summariseFailures,
+  summariseByKind,
   describeOutcome,
-  isAccountWide,
   type FailedRecipient,
 } from "@/lib/campaign-failures";
 import {
@@ -79,7 +78,7 @@ export default async function CampaignsPage({
   const { data: progress } = rows.length
     ? await supabase
         .from("campaign_progress")
-        .select("campaign_id, total, sent, failed, pending")
+        .select("campaign_id, total, sent, failed, pending, delivered, read_count, replied")
         .in(
           "campaign_id",
           rows.map((row) => row.id)
@@ -97,7 +96,7 @@ export default async function CampaignsPage({
   const { data: failures } = rows.length
     ? await supabase
         .from("campaign_recipients")
-        .select("campaign_id, error")
+        .select("campaign_id, error, failure_kind")
         .eq("status", "failed")
         .in(
           "campaign_id",
@@ -109,7 +108,7 @@ export default async function CampaignsPage({
   const failuresByCampaign = new Map<string, FailedRecipient[]>();
   for (const row of failures ?? []) {
     const list = failuresByCampaign.get(row.campaign_id) ?? [];
-    list.push({ error: row.error });
+    list.push({ error: row.error, failure_kind: row.failure_kind });
     failuresByCampaign.set(row.campaign_id, list);
   }
 
@@ -198,8 +197,14 @@ export default async function CampaignsPage({
             const total = Number(counts?.total ?? 0);
             const sent = Number(counts?.sent ?? 0);
             const failed = Number(counts?.failed ?? 0);
-            const reasons = summariseFailures(failuresByCampaign.get(campaign.id) ?? []);
-            const outcome = describeOutcome(sent, reasons);
+            const delivered = Number(counts?.delivered ?? 0);
+            const readCount = Number(counts?.read_count ?? 0);
+            const replied = Number(counts?.replied ?? 0);
+            const groups = summariseByKind(failuresByCampaign.get(campaign.id) ?? []);
+            const outcome = describeOutcome(
+              sent,
+              groups.map((group) => ({ reason: group.heading, count: group.count }))
+            );
 
             return (
               <tr key={campaign.id} className="hover:bg-white/3 transition-colors align-top">
@@ -216,22 +221,26 @@ export default async function CampaignsPage({
                     </div>
                   )}
 
-                  {reasons.length > 0 && (
+                  {/* Grouped by cause, in plain words. This used to print
+                      Meta's own sentence per reason — error codes, the word
+                      "Meta", and twelve identical paragraphs — which reads
+                      as a fault in the product rather than twelve numbers
+                      that are not on WhatsApp. */}
+                  {groups.length > 0 && (
                     <div className="mt-2 max-w-md space-y-1.5">
                       {outcome && (
                         <p className="text-[12px] text-white/50 leading-relaxed">{outcome}</p>
                       )}
-                      {reasons.map((entry) => (
-                        <p
-                          key={entry.reason}
-                          className={`text-[12px] leading-relaxed ${
-                            isAccountWide(entry.reason) ? "text-[#FACC15]" : "text-[#F87171]"
-                          }`}
-                        >
-                          {entry.count > 1 && (
-                            <span className="text-white/40 tabular-nums">{entry.count}× </span>
+                      {groups.map((group) => (
+                        <p key={group.kind} className="text-[12px] leading-relaxed">
+                          <span className="text-[#F87171]">
+                            <span className="tabular-nums">{group.count.toLocaleString()}</span>
+                            {" · "}
+                            {group.heading}
+                          </span>
+                          {group.advice && (
+                            <span className="text-white/40"> {group.advice}</span>
                           )}
-                          {entry.reason}
                         </p>
                       ))}
                     </div>
@@ -255,7 +264,15 @@ export default async function CampaignsPage({
                 </Td>
                 <Td className="text-xs text-white/55">{describeAudience(campaign.audience)}</Td>
                 <Td>
-                  <ProgressBar sent={sent} failed={failed} total={total} />
+                  <ProgressBar
+                    sent={sent}
+                    failed={failed}
+                    total={total}
+                    delivered={delivered}
+                    readCount={readCount}
+                    replied={replied}
+                    campaignId={campaign.id}
+                  />
                 </Td>
                 <Td>
                   <Badge tone={statusTone(campaign.status)}>{campaign.status}</Badge>
@@ -288,22 +305,77 @@ export default async function CampaignsPage({
   );
 }
 
-/** A three-part bar: delivered, failed, still queued. */
-function ProgressBar({ sent, failed, total }: { sent: number; failed: number; total: number }) {
+/**
+ * How far the campaign got, in WhatsApp's own terms.
+ *
+ * One tick, two ticks, blue ticks — said as the words people already use
+ * for them, because "delivered" and "read" are what the ticks mean and
+ * everybody with a phone already knows the ticks.
+ *
+ * Read is deliberately not called "seen". Anybody with read receipts
+ * switched off is read and never reported, so a number presented as
+ * "how many saw it" would be wrong and low, and a business would draw
+ * the wrong conclusion about its own message.
+ */
+function ProgressBar({
+  sent,
+  failed,
+  total,
+  delivered,
+  readCount,
+  replied,
+  campaignId,
+}: {
+  sent: number;
+  failed: number;
+  total: number;
+  delivered: number;
+  readCount: number;
+  replied: number;
+  campaignId: string;
+}) {
   if (total === 0) return <span className="text-white/30 text-xs">—</span>;
 
   const percent = (value: number) => `${(value / total) * 100}%`;
 
   return (
-    <div className="min-w-[7rem]">
+    <div className="min-w-[11rem]">
       <div className="flex h-1.5 rounded-full overflow-hidden bg-white/8">
         <div className="bg-accent" style={{ width: percent(sent) }} />
         <div className="bg-[#F87171]" style={{ width: percent(failed) }} />
       </div>
+
       <div className="text-[12px] text-white/45 mt-1.5 tabular-nums">
-        {sent.toLocaleString()} / {total.toLocaleString()}
-        {failed > 0 && <span className="text-[#F87171]"> · {failed} failed</span>}
+        {sent.toLocaleString()} / {total.toLocaleString()} sent
+        {failed > 0 && (
+          <span className="text-[#F87171]"> · {failed.toLocaleString()} not delivered</span>
+        )}
       </div>
+
+      {sent > 0 && (
+        <div className="text-[12px] text-white/45 mt-0.5 tabular-nums space-y-0.5">
+          <div title="Two ticks — it reached the phone">
+            <span className="text-white/30">✓✓</span> {delivered.toLocaleString()} delivered
+          </div>
+          <div title="Blue ticks — opened. Not counted for anyone with read receipts switched off">
+            <span className="text-[#60A5FA]">✓✓</span> {readCount.toLocaleString()} read
+          </div>
+          {replied > 0 && (
+            <div className="text-accent-ink">↩ {replied.toLocaleString()} replied</div>
+          )}
+        </div>
+      )}
+
+      {total > 0 && (
+        // A plain link, not a button: the browser downloads it, so there
+        // is no pending state to manage and it works on a phone.
+        <a
+          href={`/api/campaigns/${campaignId}/report`}
+          className="inline-block text-[12px] text-accent-ink hover:underline mt-1.5"
+        >
+          Download report
+        </a>
+      )}
     </div>
   );
 }
