@@ -56,6 +56,7 @@ import {
 import {
   NODE_DEFS,
   NODE_GROUPS,
+  type FlowNodeGroup,
   RUNTIME_LABEL,
   nodeDef,
   type FlowEdge,
@@ -653,11 +654,28 @@ function FlowNodeCard({ id, data, selected }: NodeProps<BuilderNode>) {
   const isTrigger = def.group === "Trigger";
 
   return (
+    // The trigger is ink; everything downstream is paper.
+    //
+    // On a pale board a node drawn in the page's own surface colour has
+    // to be found by reading it. The step that starts the bot is the one
+    // you look for first, so it is the one that is a different colour —
+    // and the selected node gets a green ring rather than a slightly
+    // brighter border, which at a glance is no difference at all.
     <div
-      className={`w-[284px] rounded-xl border bg-[var(--surface-1)] shadow-xl overflow-hidden transition-colors ${
-        selected ? "border-accent/60" : "border-white/12 hover:border-white/20"
+      className={`w-[284px] rounded-[1.25rem] border shadow-xl overflow-hidden transition-colors ${
+        isTrigger ? "on-ink" : "bg-[var(--card-bg)]"
+      } ${
+        selected
+          ? "border-[var(--accent)]"
+          : isTrigger
+            ? "border-white/15"
+            : "border-[var(--card-border)] hover:border-white/25"
       }`}
-      style={{ boxShadow: selected ? `0 0 0 1px ${def.accent}55` : undefined }}
+      style={{
+        boxShadow: selected
+          ? "0 0 0 3px color-mix(in oklab, var(--accent) 35%, transparent)"
+          : undefined,
+      }}
     >
       {!isTrigger && (
         <Handle
@@ -863,6 +881,8 @@ function Builder({
   // The palette is a column on a desktop and a drawer on a phone, where a
   // permanent 256px of it would leave about 130px of canvas to work in.
   const [paletteOpen, setPaletteOpen] = useState(false);
+  /** Which group of steps the palette is showing. "All" is everything. */
+  const [group, setGroup] = useState<"All" | FlowNodeGroup>("All");
   const [status, setStatus] = useState<{ ok: boolean; text: string } | null>(null);
   const [saving, setSaving] = useState(false);
   const wrapper = useRef<HTMLDivElement>(null);
@@ -955,17 +975,16 @@ function Builder({
     setStatus({ ok: result.ok, text: result.error ?? result.message ?? "Saved." });
   }, [flowId, name, active, nodes, edges]);
 
-  const palette = useMemo(() => {
+  const visibleSteps = useMemo(() => {
     const term = query.trim().toLowerCase();
-    return NODE_GROUPS.map((group) => ({
-      group,
-      items: NODE_DEFS.filter(
-        (d) =>
-          d.group === group &&
-          (!term || d.label.toLowerCase().includes(term) || d.description.toLowerCase().includes(term))
-      ),
-    })).filter((g) => g.items.length > 0);
-  }, [query]);
+    return NODE_DEFS.filter(
+      (def) =>
+        (group === "All" || def.group === group) &&
+        (!term ||
+          def.label.toLowerCase().includes(term) ||
+          def.description.toLowerCase().includes(term))
+    );
+  }, [query, group]);
 
   // Which numbers the trigger listens on, read off the canvas so the Send
   // Form picker narrows the moment a number is ticked rather than on the
@@ -994,75 +1013,109 @@ function Builder({
         />
       )}
 
-      {/* Palette: a column on a desktop, a drawer on a phone. */}
+      {/* "Add a step": a column on a desktop, a drawer on a phone. */}
       <aside
-        className={`w-64 border-r border-white/8 flex flex-col flex-shrink-0 min-h-0 bg-[var(--surface-2)] max-lg:fixed max-lg:inset-y-0 max-lg:left-0 max-lg:z-40 max-lg:shadow-2xl transition-transform duration-200 lg:translate-x-0 ${
-          paletteOpen ? "translate-x-0" : "max-lg:-translate-x-full"
+        className={`w-72 flex flex-col flex-shrink-0 min-h-0 glass-card m-3 mr-0 max-lg:fixed max-lg:inset-y-3 max-lg:left-3 max-lg:z-40 max-lg:shadow-2xl transition-transform duration-200 lg:translate-x-0 ${
+          paletteOpen ? "translate-x-0" : "max-lg:-translate-x-[110%]"
         }`}
       >
-        <div className="p-3 border-b border-white/8">
+        <div className="p-4 pb-3">
+          <h2 className="text-[19px] font-bold tracking-tight mb-3">Add a step</h2>
+
           <div className="relative">
-            <Search className="w-3.5 h-3.5 text-white/30 absolute left-2.5 top-1/2 -translate-y-1/2" />
+            <Search className="w-4 h-4 text-white/35 absolute left-3.5 top-1/2 -translate-y-1/2" />
             <input
-              className="w-full bg-white/4 border border-white/10 rounded-lg pl-8 pr-2.5 py-2 text-xs text-white placeholder-white/30 focus:outline-none focus:border-accent/40"
-              placeholder="Search components…"
+              className="w-full bg-[color-mix(in_oklab,var(--color-white)_5%,transparent)] border border-[var(--card-border)] rounded-full pl-10 pr-3 py-2.5 text-[13.5px] text-[var(--color-white)] placeholder-white/35 focus:outline-none focus:border-accent/50"
+              placeholder="Search steps"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
             />
           </div>
+
+          {/* Groups as filters rather than headings.
+              Six headings down a narrow column meant scrolling past four
+              of them to reach the one you wanted; as pills the whole list
+              is one press away and the column shows steps, not labels. */}
+          <div className="flex flex-wrap gap-1.5 mt-3">
+            {(["All", ...NODE_GROUPS] as const).map((name) => (
+              <button
+                key={name}
+                type="button"
+                onClick={() => setGroup(name)}
+                className={`px-3 py-1.5 rounded-full text-[12.5px] font-semibold transition-colors ${
+                  group === name
+                    ? "bg-[#0D110D] text-[#FFFFFF]"
+                    : "bg-[color-mix(in_oklab,var(--color-white)_6%,transparent)] text-white/55 hover:text-[var(--color-white)]"
+                }`}
+              >
+                {name}
+              </button>
+            ))}
+          </div>
         </div>
 
-        <div className="flex-1 overflow-y-auto p-3 space-y-4">
-          {palette.map(({ group, items }) => (
-            <div key={group}>
-              <div className="text-[11px] font-semibold uppercase tracking-widest text-white/30 mb-2">
-                {group} ({items.length})
-              </div>
-              <div className="space-y-1.5">
-                {items.map((def) => (
-                  <button
-                    key={def.kind}
-                    type="button"
-                    draggable
-                    // Click also adds: dragging is fiddly on a trackpad and
-                    // impossible on touch. This used to drop the node at a
-                    // fixed coordinate, which lands off screen as soon as
-                    // the canvas has been panned anywhere — tapToAdd uses
-                    // the middle of whatever is actually in view.
-                    onClick={() => tapToAdd(def.kind)}
-                    onDragStart={(e) => {
-                      e.dataTransfer.setData("application/neura-node", def.kind);
-                      e.dataTransfer.effectAllowed = "move";
-                    }}
-                    className="group w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl border border-white/8 bg-white/3 hover:border-white/20 hover:bg-white/[0.07] transition-colors text-left cursor-grab active:cursor-grabbing"
-                    title={def.description}
+        {/* Two across. A step is a name and a line of explanation, and at
+            one per row the column was mostly empty space with the list
+            running off the bottom. */}
+        <div className="flex-1 overflow-y-auto px-4 pb-3">
+          <div className="grid grid-cols-2 gap-2.5">
+            {visibleSteps.map((def) => (
+              <button
+                key={def.kind}
+                type="button"
+                draggable
+                // Click adds as well as drag: dragging is fiddly on a
+                // trackpad and impossible on touch. tapToAdd drops it in
+                // the middle of whatever is actually in view.
+                onClick={() => tapToAdd(def.kind)}
+                onDragStart={(e) => {
+                  e.dataTransfer.setData("application/neura-node", def.kind);
+                  e.dataTransfer.effectAllowed = "move";
+                }}
+                className="group text-left p-3 rounded-2xl border border-[var(--card-border)] bg-[var(--card-bg)] hover:border-[color-mix(in_oklab,var(--accent)_45%,transparent)] transition-colors cursor-grab active:cursor-grabbing relative"
+              >
+                <PaletteIcon def={def} size="lg" />
+
+                <span className="block text-[13.5px] font-semibold mt-2.5 truncate">
+                  {def.label}
+                </span>
+                {/* Said on the card, not in a title attribute. On a
+                    trackpad nobody ever sees a tooltip, and a list whose
+                    only explanation is hidden is a list you learn by
+                    dropping things on the canvas to find out. */}
+                <span className="block text-[12px] text-white/40 leading-snug mt-0.5 line-clamp-2">
+                  {def.description}
+                </span>
+
+                {def.runtime !== "ready" && (
+                  <span
+                    className="absolute top-2.5 right-2.5 w-4 h-4 rounded-full grid place-items-center text-[11px] font-bold text-[#7A5B00] bg-[#FDCA3E]"
+                    title={def.runtimeNote}
                   >
-                    <PaletteIcon def={def} />
+                    !
+                  </span>
+                )}
+              </button>
+            ))}
+          </div>
 
-                    {/* The description was hidden in a title attribute,
-                        which on a touchpad nobody ever sees. A component
-                        list is unusable if the only way to learn what
-                        something does is to drop it on the canvas. */}
-                    <span className="min-w-0 flex-1">
-                      <span className="block text-xs font-medium truncate">{def.label}</span>
-                      <span className="block text-[11px] text-white/35 truncate leading-snug">
-                        {def.description}
-                      </span>
-                    </span>
+          {visibleSteps.length === 0 && (
+            <p className="text-[13px] text-white/40 text-center py-8">
+              Nothing matches “{query}”.
+            </p>
+          )}
+        </div>
 
-                    {def.runtime !== "ready" && (
-                      <span
-                        className="flex-shrink-0 w-4 h-4 rounded-full grid place-items-center text-[11px] font-bold text-amber-300 bg-amber-400/15 border border-amber-400/30"
-                        title={def.runtimeNote}
-                      >
-                        !
-                      </span>
-                    )}
-                  </button>
-                ))}
-              </div>
-            </div>
-          ))}
+        {/* How to use the thing, where somebody looking at it will read
+            it — rather than in documentation they would have to go and
+            find after deciding it was broken. */}
+        <div className="m-3 mt-0 on-ink rounded-2xl px-3.5 py-3 flex items-start gap-2.5">
+          <span className="px-2 py-0.5 rounded-full bg-[var(--accent)] text-[#0D110D] text-[11px] font-bold shrink-0 mt-px">
+            TIP
+          </span>
+          <span className="text-[12.5px] leading-snug text-white/75">
+            Drag a step onto the board, or tap it to drop it where you are looking.
+          </span>
         </div>
       </aside>
 
