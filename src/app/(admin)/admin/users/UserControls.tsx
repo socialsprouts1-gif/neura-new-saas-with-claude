@@ -2,7 +2,17 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Loader2, Plus, ShieldOff, ShieldCheck, Trash2, UserMinus } from "lucide-react";
+import {
+  Check,
+  Copy,
+  Loader2,
+  Plus,
+  RefreshCw,
+  ShieldOff,
+  ShieldCheck,
+  Trash2,
+  UserMinus,
+} from "lucide-react";
 import {
   createUserAccount,
   deleteUserAccount,
@@ -11,6 +21,7 @@ import {
   setUserSuspended,
 } from "../actions";
 import { ORG_ROLES, type OrgRole } from "@/types/database";
+import { cryptoByteSource, generatePassword } from "@/lib/passphrase";
 
 /** Creating an account by hand, for someone who cannot sign up themselves. */
 export function NewUserButton({ orgs }: { orgs: Array<{ id: string; name: string }> }) {
@@ -56,14 +67,7 @@ export function NewUserButton({ orgs }: { orgs: Array<{ id: string; name: string
 
         <div className="space-y-4">
           <Field label="Email" name="email" type="email" required placeholder="person@company.com" />
-          <Field
-            label="Password"
-            name="password"
-            type="password"
-            required
-            placeholder="At least 8 characters"
-            hint="They can change it after signing in."
-          />
+          <PasswordField />
 
           <label className="block">
             <span className="block text-xs font-medium text-white/70 mb-1.5">
@@ -278,6 +282,88 @@ export function UserRowActions({
 
 const INPUT =
   "w-full bg-white/5 border border-white/12 rounded-xl px-4 py-2.5 text-sm text-white placeholder-white/30 focus:outline-none focus:border-accent/50 transition-all";
+
+/**
+ * The password, generated rather than typed.
+ *
+ * What gets typed into a box labelled "at least 8 characters" is a word,
+ * a year, or a walk across the keyboard — and this particular password
+ * opens a workspace holding somebody's whole customer list. Generate is
+ * one press, and what it produces cannot be guessed.
+ *
+ * Shown in plain text on purpose. It is being created in order to be
+ * read and passed on, and a row of dots that has to be revealed to be
+ * copied is a row of dots somebody retypes by hand and gets wrong.
+ */
+function PasswordField() {
+  const [value, setValue] = useState("");
+  const [copied, setCopied] = useState(false);
+
+  const make = () => {
+    setValue(generatePassword(cryptoByteSource()));
+    setCopied(false);
+  };
+
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(value);
+      setCopied(true);
+    } catch {
+      // Clipboard access is refused in some browsers and over plain
+      // HTTP. The password is on screen either way, which is what
+      // matters — so this fails quietly rather than with an alarm.
+    }
+  };
+
+  return (
+    <label className="block">
+      <span className="flex items-center justify-between gap-2 mb-1.5">
+        <span className="text-xs font-medium text-white/70">Password</span>
+        <span className="flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={make}
+            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full border border-white/15 text-[11.5px] font-semibold text-white/60 hover:text-[var(--color-white)] hover:border-white/30 transition-colors"
+          >
+            <RefreshCw className="w-3 h-3" />
+            {value ? "Again" : "Generate"}
+          </button>
+          {value && (
+            <button
+              type="button"
+              onClick={copy}
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full border border-white/15 text-[11.5px] font-semibold text-white/60 hover:text-[var(--color-white)] hover:border-white/30 transition-colors"
+            >
+              {copied ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
+              {copied ? "Copied" : "Copy"}
+            </button>
+          )}
+        </span>
+      </span>
+
+      <input
+        type="text"
+        name="password"
+        required
+        minLength={8}
+        value={value}
+        onChange={(event) => {
+          setValue(event.target.value);
+          setCopied(false);
+        }}
+        placeholder="Press Generate, or type one"
+        autoComplete="off"
+        spellCheck={false}
+        className={`${INPUT} font-mono tracking-wide`}
+      />
+
+      <span className="block text-[12px] text-white/35 mt-1 leading-relaxed">
+        Copy it now and send it to them yourself — it is never emailed, and this screen cannot
+        show it again once the account is made. They can change it after signing in.
+      </span>
+    </label>
+  );
+}
 
 function Field({
   label,
