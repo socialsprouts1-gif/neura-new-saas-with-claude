@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { plainWriteError } from "@/lib/data-error";
 import { createClient } from "@/lib/supabase/server";
 import { requireFeature } from "@/lib/org";
 import {
@@ -134,7 +135,7 @@ export async function saveAvailability(formData: FormData): Promise<ActionResult
     { onConflict: "org_id" }
   );
 
-  if (writeError) return { ok: false, error: writeError.message };
+  if (writeError) return { ok: false, error: plainWriteError(writeError) };
 
   revalidatePath("/appointments");
   return { ok: true, message: "Availability saved." };
@@ -223,7 +224,7 @@ export async function saveBookingBot(formData: FormData): Promise<ActionResult> 
     { onConflict: "org_id" }
   );
 
-  if (error) return { ok: false, error: error.message };
+  if (error) return { ok: false, error: plainWriteError(error) };
 
   revalidatePath("/appointments");
   return {
@@ -271,7 +272,7 @@ export async function saveAppointmentType(formData: FormData): Promise<ActionRes
     ? await supabase.from("appointment_types").update(row).eq("id", id).eq("org_id", ctx.orgId)
     : await supabase.from("appointment_types").insert(row);
 
-  if (error) return { ok: false, error: error.message };
+  if (error) return { ok: false, error: plainWriteError(error) };
 
   revalidatePath("/appointments");
   return { ok: true, message: id ? "Service updated." : `“${name}” added.` };
@@ -291,7 +292,7 @@ export async function deleteAppointmentType(formData: FormData): Promise<ActionR
     .eq("id", id)
     .eq("org_id", ctx.orgId);
 
-  if (error) return { ok: false, error: error.message };
+  if (error) return { ok: false, error: plainWriteError(error) };
 
   revalidatePath("/appointments");
   // Bookings already made keep their time and length; the foreign key is
@@ -338,7 +339,7 @@ export async function addBlackout(formData: FormData): Promise<ActionResult> {
     reason: String(formData.get("reason") ?? "").trim() || null,
   });
 
-  if (error) return { ok: false, error: error.message };
+  if (error) return { ok: false, error: plainWriteError(error) };
 
   revalidatePath("/appointments");
   return { ok: true, message: "Those dates are now closed for booking." };
@@ -358,7 +359,7 @@ export async function removeBlackout(formData: FormData): Promise<ActionResult> 
     .eq("id", id)
     .eq("org_id", ctx.orgId);
 
-  if (error) return { ok: false, error: error.message };
+  if (error) return { ok: false, error: plainWriteError(error) };
 
   revalidatePath("/appointments");
   return { ok: true, message: "Open for booking again." };
@@ -391,7 +392,7 @@ export async function setBookingStatus(formData: FormData): Promise<ActionResult
     .eq("id", id)
     .eq("org_id", ctx.orgId);
 
-  if (error) return { ok: false, error: error.message };
+  if (error) return { ok: false, error: plainWriteError(error) };
 
   // A cancelled or completed booking should not stay in the diary as
   // something somebody is expected to attend.
@@ -431,7 +432,7 @@ export async function resetAvailability(): Promise<ActionResult> {
     { onConflict: "org_id" }
   );
 
-  if (error) return { ok: false, error: error.message };
+  if (error) return { ok: false, error: plainWriteError(error) };
 
   revalidatePath("/appointments");
   return { ok: true, message: "Back to Monday–Saturday, 9 to 6." };
@@ -599,7 +600,7 @@ export async function createBooking(formData: FormData): Promise<ActionResult> {
     .select("id")
     .single();
 
-  if (error) return { ok: false, error: error.message };
+  if (error) return { ok: false, error: plainWriteError(error) };
 
   await syncBookingToCalendar(supabase, ctx.orgId, meeting.id);
 

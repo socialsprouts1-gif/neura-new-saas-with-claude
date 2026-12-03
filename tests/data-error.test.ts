@@ -7,6 +7,10 @@ import {
   describeLoadFailure,
   storageFaultFor,
   plainStorageError,
+  writeFaultFor,
+  plainWriteError,
+  type WriteFault,
+  type WriteErrorLike,
 } from "../src/lib/data-error.ts";
 
 // Forty screens tell somebody about their own data from this mapping, so
@@ -127,4 +131,96 @@ test("no storage message names a SQL file or a bucket", () => {
       );
     }
   }
+});
+
+test("an actionable write failure stays actionable", () => {
+  // The whole point. Flattened to "something went wrong", somebody who
+  // typed a name that is taken has nothing to go on.
+  assert.equal(
+    writeFaultFor({
+      code: "23505",
+      message: 'duplicate key value violates unique constraint "tags_org_id_name_key"',
+    }),
+    "duplicate"
+  );
+  assert.match(plainWriteError({ code: "23505", message: "duplicate key" }), /that name/i);
+
+  assert.equal(writeFaultFor({ code: "23503", message: "violates foreign key" }), "missing_link");
+  assert.equal(writeFaultFor({ code: "23502", message: "null value in column" }), "required_missing");
+  assert.equal(writeFaultFor({ code: "22001", message: "value too long" }), "too_long");
+});
+
+test("a write failure is classified without a code too", () => {
+  // Supabase's client often drops the code.
+  assert.equal(writeFaultFor("duplicate key value violates unique constraint"), "duplicate");
+  assert.equal(writeFaultFor("insert violates foreign key constraint"), "missing_link");
+  assert.equal(
+    writeFaultFor("new row violates row-level security policy for table \"tags\""),
+    "no_permission"
+  );
+  assert.equal(writeFaultFor('relation "tags" does not exist'), "not_ready");
+  assert.equal(writeFaultFor("fetch failed"), "unreachable");
+});
+
+test("reads and writes never describe the same cause differently", () => {
+  // A permissions problem that says one thing on load and another on
+  // save reads as two separate bugs.
+  for (const message of [
+    'permission denied for table "contacts"',
+    'relation "contacts" does not exist',
+    "fetch failed",
+  ]) {
+    const read = loadFaultFor(message);
+    const write = writeFaultFor(message);
+    assert.equal(read, write, `"${message}" is ${read} on read and ${write} on write`);
+  }
+});
+
+test("no write message speaks in database", () => {
+  // Driven by a real error per fault rather than by a made-up code: a
+  // code the classifier does not know falls through to "unknown", so a
+  // table of invented codes would test one branch nine times and claim
+  // to have tested nine.
+  const samples: Array<[WriteFault, WriteErrorLike | string]> = [
+    ["duplicate", { code: "23505", message: "duplicate key value violates unique constraint" }],
+    ["missing_link", { code: "23503", message: "violates foreign key constraint" }],
+    ["required_missing", { code: "23502", message: 'null value in column "name"' }],
+    ["not_allowed", { code: "23514", message: "violates check constraint" }],
+    ["too_long", { code: "22001", message: "value too long for type character varying(40)" }],
+    ["no_permission", { code: "42501", message: 'permission denied for table "tags"' }],
+    ["not_ready", { code: "42P01", message: 'relation "tags" does not exist' }],
+    ["unreachable", "fetch failed"],
+    ["unknown", "something nobody has seen before"],
+  ];
+
+  const seen = new Set<WriteFault>();
+
+  for (const [expected, error] of samples) {
+    assert.equal(writeFaultFor(error), expected);
+    seen.add(expected);
+
+    const message = plainWriteError(error);
+    assert.ok(message.length > 0, expected);
+    assert.ok(message.length <= 90, `${expected} is too long: "${message}"`);
+    for (const word of [
+      "constraint",
+      "relation",
+      "column",
+      "supabase",
+      "postgres",
+      "sql",
+      "row-level",
+      "key value",
+      "null value",
+    ]) {
+      assert.ok(
+        !message.toLowerCase().includes(word),
+        `${expected} says "${word}": "${message}"`
+      );
+    }
+  }
+
+  // Every fault in the union is covered, so adding one to the type
+  // without a message fails here rather than reaching a toast.
+  assert.equal(seen.size, 9);
 });

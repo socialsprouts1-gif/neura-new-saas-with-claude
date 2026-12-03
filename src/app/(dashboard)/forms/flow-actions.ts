@@ -1,6 +1,7 @@
 "use server";
 
 import { randomUUID } from "node:crypto";
+import { plainWriteError } from "@/lib/data-error";
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { requireFeature } from "@/lib/org";
@@ -210,7 +211,7 @@ export async function createForm(formData: FormData): Promise<ActionResult & { i
     .select("id")
     .single();
 
-  if (error) return { ok: false, error: error.message };
+  if (error) return { ok: false, error: plainWriteError(error) };
 
   revalidatePath("/forms");
   return {
@@ -242,7 +243,7 @@ export async function saveFormDelivery(formData: FormData): Promise<ActionResult
     .eq("org_id", orgId)
     .eq("id", id);
 
-  if (error) return { ok: false, error: error.message };
+  if (error) return { ok: false, error: plainWriteError(error) };
 
   revalidatePath("/forms");
   revalidatePath(`/forms/${id}`);
@@ -292,7 +293,7 @@ export async function saveForm(input: {
     .eq("id", input.id)
     .eq("org_id", orgId);
 
-  if (saveError) return { ok: false, error: saveError.message };
+  if (saveError) return { ok: false, error: plainWriteError(saveError) };
   revalidatePath("/forms");
 
   const check = validateFlow(screens);
@@ -596,7 +597,7 @@ export async function deleteForm(formData: FormData): Promise<ActionResult> {
     .eq("id", id)
     .eq("org_id", orgId);
 
-  if (error) return { ok: false, error: error.message };
+  if (error) return { ok: false, error: plainWriteError(error) };
   revalidatePath("/forms");
   return { ok: true, message: "Form removed." };
 }

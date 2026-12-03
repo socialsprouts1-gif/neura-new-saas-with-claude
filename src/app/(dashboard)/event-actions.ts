@@ -1,6 +1,7 @@
 "use server";
 
 import { randomBytes } from "node:crypto";
+import { plainWriteError } from "@/lib/data-error";
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -128,7 +129,7 @@ export async function saveEventAutomation(formData: FormData): Promise<ActionRes
     ? await supabase.from("event_automations").update(row).eq("id", id).eq("org_id", orgId)
     : await supabase.from("event_automations").insert(row);
 
-  if (error) return { ok: false, error: error.message };
+  if (error) return { ok: false, error: plainWriteError(error) };
 
   revalidatePath("/connections");
   return { ok: true, message: row.is_active ? "Saved and listening." : "Saved as a draft." };
@@ -179,7 +180,7 @@ export async function toggleEventAutomation(formData: FormData): Promise<ActionR
     .eq("id", id)
     .eq("org_id", orgId);
 
-  if (error) return { ok: false, error: error.message };
+  if (error) return { ok: false, error: plainWriteError(error) };
 
   revalidatePath("/connections");
   return { ok: true, message: next ? "Listening." : "Paused." };
@@ -195,7 +196,7 @@ export async function deleteEventAutomation(formData: FormData): Promise<ActionR
     .eq("id", id)
     .eq("org_id", orgId);
 
-  if (error) return { ok: false, error: error.message };
+  if (error) return { ok: false, error: plainWriteError(error) };
 
   revalidatePath("/connections");
   return { ok: true, message: "Removed." };
@@ -295,7 +296,7 @@ export async function addEventStarters(formData: FormData): Promise<ActionResult
     }))
   );
 
-  if (error) return { ok: false, error: error.message };
+  if (error) return { ok: false, error: plainWriteError(error) };
 
   revalidatePath("/connections");
   return {
@@ -325,7 +326,7 @@ export async function createStaffLink(formData: FormData): Promise<ActionResult>
     .from("staff_links")
     .insert({ org_id: orgId, name, token, created_by: user.id });
 
-  if (error) return { ok: false, error: error.message };
+  if (error) return { ok: false, error: plainWriteError(error) };
 
   revalidatePath("/connections");
   return { ok: true, message: "Link ready. Send it to whoever is on the floor." };
@@ -341,7 +342,7 @@ export async function revokeStaffLink(formData: FormData): Promise<ActionResult>
     .eq("id", id)
     .eq("org_id", orgId);
 
-  if (error) return { ok: false, error: error.message };
+  if (error) return { ok: false, error: plainWriteError(error) };
 
   revalidatePath("/connections");
   return { ok: true, message: "That link stops working now." };

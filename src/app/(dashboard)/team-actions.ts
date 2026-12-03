@@ -1,6 +1,7 @@
 "use server";
 
 import { randomBytes } from "node:crypto";
+import { plainWriteError } from "@/lib/data-error";
 import { headers } from "next/headers";
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
@@ -97,7 +98,7 @@ export async function inviteTeammate(
     .is("accepted_at", null)
     .is("revoked_at", null);
 
-  if (clearError) return { ok: false, error: clearError.message };
+  if (clearError) return { ok: false, error: plainWriteError(clearError) };
 
   const { error } = await supabase.from("org_invites").insert({
     org_id: ctx.orgId,
@@ -108,7 +109,7 @@ export async function inviteTeammate(
     expires_at: inviteExpiry(),
   });
 
-  if (error) return { ok: false, error: error.message };
+  if (error) return { ok: false, error: plainWriteError(error) };
 
   revalidatePath("/settings");
   return {
@@ -136,7 +137,7 @@ export async function revokeInvite(formData: FormData): Promise<ActionResult> {
     .eq("id", id)
     .is("accepted_at", null);
 
-  if (error) return { ok: false, error: error.message };
+  if (error) return { ok: false, error: plainWriteError(error) };
 
   revalidatePath("/settings");
   return { ok: true, message: "Invitation cancelled. The link no longer works." };
@@ -191,7 +192,7 @@ export async function removeTeammate(formData: FormData): Promise<ActionResult> 
     .eq("org_id", ctx.orgId)
     .eq("user_id", userId);
 
-  if (error) return { ok: false, error: error.message };
+  if (error) return { ok: false, error: plainWriteError(error) };
 
   revalidatePath("/settings");
   return { ok: true, message: "Removed from the workspace. Their account still exists." };
@@ -232,7 +233,7 @@ export async function changeTeammateRole(formData: FormData): Promise<ActionResu
     .eq("org_id", ctx.orgId)
     .eq("user_id", userId);
 
-  if (error) return { ok: false, error: error.message };
+  if (error) return { ok: false, error: plainWriteError(error) };
 
   revalidatePath("/settings");
   return { ok: true, message: `Role set to ${role}.` };
@@ -308,7 +309,7 @@ export async function acceptInvite(
       user_id: user.id,
       role: invite.role,
     });
-    if (memberError) return { ok: false, error: memberError.message };
+    if (memberError) return { ok: false, error: plainWriteError(memberError) };
   }
 
   // Stamped after the membership, not before: a stamped invitation whose

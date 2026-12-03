@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { plainWriteError } from "@/lib/data-error";
 import { createClient } from "@/lib/supabase/server";
 import { requireFeature } from "@/lib/org";
 import { listConnections } from "@/lib/connections";
@@ -161,7 +162,7 @@ export async function linkCatalog(formData: FormData): Promise<ActionResult> {
       .eq("id", connection.id)
       .eq("org_id", ctx.orgId);
 
-    if (error) return { ok: false, error: error.message };
+    if (error) return { ok: false, error: plainWriteError(error) };
 
     revalidatePath("/commerce");
     return {
@@ -248,7 +249,7 @@ export async function linkCatalogById(formData: FormData): Promise<ActionResult>
     .eq("id", connection.id)
     .eq("org_id", ctx.orgId);
 
-  if (error) return { ok: false, error: error.message };
+  if (error) return { ok: false, error: plainWriteError(error) };
 
   revalidatePath("/commerce");
   return {
@@ -773,7 +774,7 @@ export async function saveOrderShipping(formData: FormData): Promise<ActionResul
     .eq("org_id", ctx.orgId)
     .eq("id", orderId);
 
-  if (error) return { ok: false, error: error.message };
+  if (error) return { ok: false, error: plainWriteError(error) };
 
   revalidatePath("/commerce");
   return { ok: true, message: "Saved." };
@@ -857,7 +858,7 @@ export async function savePaymentSettings(formData: FormData): Promise<ActionRes
     { onConflict: "org_id" }
   );
 
-  if (error) return { ok: false, error: error.message };
+  if (error) return { ok: false, error: plainWriteError(error) };
 
   revalidatePath("/commerce");
   return {

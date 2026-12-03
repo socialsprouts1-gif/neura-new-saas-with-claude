@@ -1,6 +1,7 @@
 "use server";
 
 import { createHash, randomBytes } from "node:crypto";
+import { plainWriteError } from "@/lib/data-error";
 import { revalidatePath } from "next/cache";
 import { availableStarters } from "@/lib/faq-starters";
 import { checkScheduled } from "@/lib/scheduled-message";
@@ -89,7 +90,7 @@ export async function createAiAssistant(
     .select("id")
     .single();
 
-  if (error) return { ok: false, error: error.message };
+  if (error) return { ok: false, error: plainWriteError(error) };
   revalidatePath("/ai-assistant");
   return { ok: true, message: "Assistant created.", id: data.id };
 }
@@ -284,7 +285,7 @@ export async function saveAssistantSettings(formData: FormData): Promise<ActionR
     .eq("id", id)
     .eq("org_id", orgId);
 
-  if (error) return { ok: false, error: error.message };
+  if (error) return { ok: false, error: plainWriteError(error) };
   revalidatePath(`/ai-assistant/${id}`);
   revalidatePath("/ai-assistant");
   return { ok: true, message: "Assistant saved." };
@@ -334,7 +335,7 @@ export async function saveAssistantRules(formData: FormData): Promise<ActionResu
     .eq("id", id)
     .eq("org_id", orgId);
 
-  if (error) return { ok: false, error: error.message };
+  if (error) return { ok: false, error: plainWriteError(error) };
   revalidatePath(`/ai-assistant/${id}`);
   return { ok: true, message: "Agent rules saved." };
 }
@@ -377,7 +378,7 @@ export async function saveAssistantPersona(formData: FormData): Promise<ActionRe
     .eq("id", id)
     .eq("org_id", orgId);
 
-  if (error) return { ok: false, error: error.message };
+  if (error) return { ok: false, error: plainWriteError(error) };
 
   revalidatePath(`/ai-assistant/${id}`);
   return { ok: true, message: "Persona saved." };
@@ -438,7 +439,7 @@ export async function saveAssistantSafety(formData: FormData): Promise<ActionRes
     .eq("id", id)
     .eq("org_id", orgId);
 
-  if (error) return { ok: false, error: error.message };
+  if (error) return { ok: false, error: plainWriteError(error) };
   revalidatePath(`/ai-assistant/${id}`);
   return { ok: true, message: "Safety rules saved." };
 }
@@ -455,7 +456,7 @@ export async function toggleAiAssistant(formData: FormData): Promise<ActionResul
     .eq("id", id)
     .eq("org_id", orgId);
 
-  if (error) return { ok: false, error: error.message };
+  if (error) return { ok: false, error: plainWriteError(error) };
   revalidatePath("/ai-assistant");
   revalidatePath(`/ai-assistant/${id}`);
   return { ok: true, message: isActive ? "Assistant paused." : "Assistant is live." };
@@ -470,7 +471,7 @@ export async function deleteAiAssistant(formData: FormData): Promise<ActionResul
     .eq("id", String(formData.get("id") ?? ""))
     .eq("org_id", orgId);
 
-  if (error) return { ok: false, error: error.message };
+  if (error) return { ok: false, error: plainWriteError(error) };
   revalidatePath("/ai-assistant");
   return { ok: true, message: "Assistant deleted." };
 }
@@ -525,7 +526,7 @@ export async function saveKnowledgeEntry(formData: FormData): Promise<ActionResu
         .eq("org_id", orgId)
     : await supabase.from("assistant_knowledge").insert({ org_id: orgId, ...row });
 
-  if (error) return { ok: false, error: error.message };
+  if (error) return { ok: false, error: plainWriteError(error) };
   if (assistantId) revalidatePath(`/ai-assistant/${assistantId}`);
   revalidatePath("/ai-assistant");
   return { ok: true, message: existingId ? "Entry updated." : "Added to the knowledge base." };
@@ -542,7 +543,7 @@ export async function toggleKnowledgeEntry(formData: FormData): Promise<ActionRe
     .eq("id", String(formData.get("id") ?? ""))
     .eq("org_id", orgId);
 
-  if (error) return { ok: false, error: error.message };
+  if (error) return { ok: false, error: plainWriteError(error) };
   revalidatePath(`/ai-assistant/${String(formData.get("assistant_id") ?? "")}`);
   return { ok: true };
 }
@@ -557,7 +558,7 @@ export async function deleteKnowledgeEntry(formData: FormData): Promise<ActionRe
     .eq("id", String(formData.get("id") ?? ""))
     .eq("org_id", orgId);
 
-  if (error) return { ok: false, error: error.message };
+  if (error) return { ok: false, error: plainWriteError(error) };
   revalidatePath(`/ai-assistant/${String(formData.get("assistant_id") ?? "")}`);
   return { ok: true, message: "Entry removed." };
 }
@@ -636,7 +637,7 @@ export async function saveChatbotFlow(formData: FormData): Promise<ActionResult>
     if (error.code === "23505") {
       return { ok: false, error: "Another active bot already uses that trigger." };
     }
-    return { ok: false, error: error.message };
+    return { ok: false, error: plainWriteError(error) };
   }
 
   // The first bot in this workspace is worth a word. Deduped on the
@@ -684,7 +685,7 @@ export async function toggleChatbotFlow(formData: FormData): Promise<ActionResul
     if (error.code === "23505") {
       return { ok: false, error: "Another active bot already uses that trigger." };
     }
-    return { ok: false, error: error.message };
+    return { ok: false, error: plainWriteError(error) };
   }
 
   revalidatePath("/chatbot");
@@ -700,7 +701,7 @@ export async function deleteChatbotFlow(formData: FormData): Promise<ActionResul
     .eq("id", String(formData.get("id") ?? ""))
     .eq("org_id", orgId);
 
-  if (error) return { ok: false, error: error.message };
+  if (error) return { ok: false, error: plainWriteError(error) };
   revalidatePath("/chatbot");
   return { ok: true, message: "Bot deleted." };
 }
@@ -745,7 +746,7 @@ export async function saveFaqEntry(formData: FormData): Promise<ActionResult> {
       .eq("org_id", orgId)
       .select("id");
 
-    if (error) return { ok: false, error: error.message };
+    if (error) return { ok: false, error: plainWriteError(error) };
     if (!data || data.length === 0) {
       return { ok: false, error: "That question no longer exists in this workspace." };
     }
@@ -756,7 +757,7 @@ export async function saveFaqEntry(formData: FormData): Promise<ActionResult> {
 
   const { error } = await supabase.from("faq_entries").insert({ org_id: orgId, ...fields });
 
-  if (error) return { ok: false, error: error.message };
+  if (error) return { ok: false, error: plainWriteError(error) };
   revalidatePath("/faq-bot");
   return { ok: true, message: "FAQ added." };
 }
@@ -776,7 +777,7 @@ export async function toggleFaqEntry(formData: FormData): Promise<ActionResult> 
     .eq("org_id", orgId)
     .select("id");
 
-  if (error) return { ok: false, error: error.message };
+  if (error) return { ok: false, error: plainWriteError(error) };
   if (!data || data.length === 0) {
     return { ok: false, error: "That question no longer exists in this workspace." };
   }
@@ -794,7 +795,7 @@ export async function deleteFaqEntry(formData: FormData): Promise<ActionResult> 
     .eq("id", String(formData.get("id") ?? ""))
     .eq("org_id", orgId);
 
-  if (error) return { ok: false, error: error.message };
+  if (error) return { ok: false, error: plainWriteError(error) };
   revalidatePath("/faq-bot");
   return { ok: true, message: "FAQ deleted." };
 }
@@ -825,7 +826,7 @@ export async function saveReminder(formData: FormData): Promise<ActionResult> {
     remind_at: when.toISOString(),
   });
 
-  if (error) return { ok: false, error: error.message };
+  if (error) return { ok: false, error: plainWriteError(error) };
   revalidatePath("/reminders");
   return { ok: true, message: "Reminder scheduled." };
 }
@@ -839,7 +840,7 @@ export async function cancelReminder(formData: FormData): Promise<ActionResult> 
     .eq("id", String(formData.get("id") ?? ""))
     .eq("org_id", orgId);
 
-  if (error) return { ok: false, error: error.message };
+  if (error) return { ok: false, error: plainWriteError(error) };
   revalidatePath("/reminders");
   return { ok: true, message: "Reminder cancelled." };
 }
@@ -868,7 +869,7 @@ export async function acknowledgeReminder(formData: FormData): Promise<ActionRes
     .eq("org_id", orgId)
     .eq("status", "pending");
 
-  if (error) return { ok: false, error: error.message };
+  if (error) return { ok: false, error: plainWriteError(error) };
   revalidatePath("/reminders");
   return { ok: true, message: "Reminder cleared." };
 }
@@ -898,7 +899,7 @@ export async function snoozeReminder(formData: FormData): Promise<ActionResult> 
     .eq("org_id", orgId)
     .eq("status", "pending");
 
-  if (error) return { ok: false, error: error.message };
+  if (error) return { ok: false, error: plainWriteError(error) };
   revalidatePath("/reminders");
   return { ok: true, message: `Snoozed for ${minutes} minutes.` };
 }
@@ -957,7 +958,7 @@ export async function connectIntegration(formData: FormData): Promise<ActionResu
     { onConflict: "org_id,provider" }
   );
 
-  if (error) return { ok: false, error: error.message };
+  if (error) return { ok: false, error: plainWriteError(error) };
 
   // A webhook-based provider is only genuinely connected once the delivery
   // target exists, so create it in the same step.
@@ -1084,7 +1085,7 @@ export async function disconnectIntegration(formData: FormData): Promise<ActionR
     .eq("org_id", ctx.orgId)
     .eq("provider", String(formData.get("provider") ?? ""));
 
-  if (error) return { ok: false, error: error.message };
+  if (error) return { ok: false, error: plainWriteError(error) };
   revalidatePath("/integrations");
   return { ok: true, message: "Disconnected." };
 }
@@ -1113,7 +1114,7 @@ export async function createApiKey(formData: FormData): Promise<ActionResult> {
     created_by: ctx.user.id,
   });
 
-  if (error) return { ok: false, error: error.message };
+  if (error) return { ok: false, error: plainWriteError(error) };
 
   revalidatePath("/api-endpoints");
   return { ok: true, message: `Copy this now — it is shown only once:  ${key}` };
@@ -1130,7 +1131,7 @@ export async function revokeApiKey(formData: FormData): Promise<ActionResult> {
     .eq("id", String(formData.get("id") ?? ""))
     .eq("org_id", ctx.orgId);
 
-  if (error) return { ok: false, error: error.message };
+  if (error) return { ok: false, error: plainWriteError(error) };
   revalidatePath("/api-endpoints");
   return { ok: true, message: "Key revoked." };
 }
@@ -1162,7 +1163,7 @@ export async function createWebhook(formData: FormData): Promise<ActionResult> {
     secret: randomBytes(24).toString("base64url"),
   });
 
-  if (error) return { ok: false, error: error.message };
+  if (error) return { ok: false, error: plainWriteError(error) };
   revalidatePath("/integrations");
   return { ok: true, message: "Webhook created." };
 }
@@ -1178,7 +1179,7 @@ export async function deleteWebhook(formData: FormData): Promise<ActionResult> {
     .eq("id", String(formData.get("id") ?? ""))
     .eq("org_id", ctx.orgId);
 
-  if (error) return { ok: false, error: error.message };
+  if (error) return { ok: false, error: plainWriteError(error) };
   revalidatePath("/integrations");
   return { ok: true, message: "Webhook deleted." };
 }
@@ -1274,7 +1275,7 @@ export async function saveProduct(formData: FormData): Promise<ActionResult> {
 
     if (error) {
       if (error.code === "23505") return { ok: false, error: "That SKU already exists." };
-      return { ok: false, error: error.message };
+      return { ok: false, error: plainWriteError(error) };
     }
     if (!data || data.length === 0) {
       return { ok: false, error: "That product no longer exists in this workspace." };
@@ -1288,7 +1289,7 @@ export async function saveProduct(formData: FormData): Promise<ActionResult> {
 
   if (error) {
     if (error.code === "23505") return { ok: false, error: "That SKU already exists." };
-    return { ok: false, error: error.message };
+    return { ok: false, error: plainWriteError(error) };
   }
 
   revalidatePath("/commerce");
@@ -1304,7 +1305,7 @@ export async function deleteProduct(formData: FormData): Promise<ActionResult> {
     .eq("id", String(formData.get("id") ?? ""))
     .eq("org_id", orgId);
 
-  if (error) return { ok: false, error: error.message };
+  if (error) return { ok: false, error: plainWriteError(error) };
   revalidatePath("/commerce");
   return { ok: true, message: "Product deleted." };
 }
@@ -1328,7 +1329,7 @@ export async function saveMediaAsset(formData: FormData): Promise<ActionResult> 
     uploaded_by: user.id,
   });
 
-  if (error) return { ok: false, error: error.message };
+  if (error) return { ok: false, error: plainWriteError(error) };
   revalidatePath("/gallery");
   return { ok: true, message: "Media added." };
 }
@@ -1353,7 +1354,7 @@ export async function deleteMediaAsset(formData: FormData): Promise<ActionResult
     .eq("id", id)
     .eq("org_id", orgId);
 
-  if (error) return { ok: false, error: error.message };
+  if (error) return { ok: false, error: plainWriteError(error) };
 
   // Only files we uploaded. An asset added by pasting someone else's URL has
   // no storage_path and nothing of ours to clean up.
@@ -1409,7 +1410,7 @@ export async function recordUploadedMedia(input: {
     uploaded_by: user.id,
   });
 
-  if (error) return { ok: false, error: error.message };
+  if (error) return { ok: false, error: plainWriteError(error) };
 
   revalidatePath("/gallery");
   return { ok: true, message: `Uploaded ${name}.` };
@@ -1436,7 +1437,7 @@ export async function deleteMediaAssets(ids: string[]): Promise<ActionResult> {
     .in("id", ids)
     .eq("org_id", orgId);
 
-  if (error) return { ok: false, error: error.message };
+  if (error) return { ok: false, error: plainWriteError(error) };
 
   const paths = (assets ?? [])
     .map((a) => a.storage_path)
@@ -1485,7 +1486,7 @@ export async function saveFlowGraph(input: {
     if (error.code === "23505") {
       return { ok: false, error: "Another active bot already uses that trigger." };
     }
-    return { ok: false, error: error.message };
+    return { ok: false, error: plainWriteError(error) };
   }
 
   revalidatePath("/chatbot");
@@ -1555,7 +1556,7 @@ export async function generateFlowFromPrompt(
     .select("id")
     .single();
 
-  if (error) return { ok: false, error: error.message };
+  if (error) return { ok: false, error: plainWriteError(error) };
 
   revalidatePath("/chatbot");
   return { ok: true, id: data.id, warnings: result.warnings, message: "Bot built." };
@@ -1589,7 +1590,7 @@ export async function createFlow(): Promise<ActionResult & { id?: string }> {
     .select("id")
     .single();
 
-  if (error) return { ok: false, error: error.message };
+  if (error) return { ok: false, error: plainWriteError(error) };
 
   revalidatePath("/chatbot");
   return { ok: true, id: data.id, message: "Bot created." };
@@ -1680,7 +1681,7 @@ export async function createStarterFlow(): Promise<ActionResult & { id?: string 
     .select("id")
     .single();
 
-  if (error) return { ok: false, error: error.message };
+  if (error) return { ok: false, error: plainWriteError(error) };
 
   revalidatePath("/chatbot");
   return { ok: true, id: data.id, message: "Example bot created as a draft. Open it and read it before publishing." };
@@ -1820,7 +1821,7 @@ export async function createRelayFlow(): Promise<ActionResult & { id?: string }>
     .select("id")
     .single();
 
-  if (error) return { ok: false, error: error.message };
+  if (error) return { ok: false, error: plainWriteError(error) };
 
   revalidatePath("/chatbot");
   return {
@@ -1889,7 +1890,7 @@ export async function importFlow(raw: string): Promise<ActionResult & { id?: str
     .select("id")
     .single();
 
-  if (error) return { ok: false, error: error.message };
+  if (error) return { ok: false, error: plainWriteError(error) };
 
   revalidatePath("/chatbot");
   return { ok: true, id: data.id, message: `Imported "${name}" as a draft.` };
@@ -1994,7 +1995,7 @@ export async function scheduleMessage(formData: FormData): Promise<ActionResult>
     created_by: user.id,
   });
 
-  if (error) return { ok: false, error: error.message };
+  if (error) return { ok: false, error: plainWriteError(error) };
 
   revalidatePath("/scheduled");
   return {
@@ -2024,7 +2025,7 @@ export async function cancelScheduledMessage(formData: FormData): Promise<Action
     // a lie on the screen about what the customer received.
     .eq("status", "pending");
 
-  if (error) return { ok: false, error: error.message };
+  if (error) return { ok: false, error: plainWriteError(error) };
   revalidatePath("/scheduled");
   return { ok: true, message: "Cancelled. It will not be sent." };
 }
@@ -2062,7 +2063,7 @@ export async function addFaqStarters(): Promise<ActionResult> {
     }))
   );
 
-  if (error) return { ok: false, error: error.message };
+  if (error) return { ok: false, error: plainWriteError(error) };
 
   revalidatePath("/faq-bot");
   return {

@@ -1,6 +1,7 @@
 "use server";
 
 import { randomBytes } from "node:crypto";
+import { plainWriteError } from "@/lib/data-error";
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { requireOrg } from "@/lib/org";
@@ -115,7 +116,7 @@ export async function connectWaba(formData: FormData): Promise<ActionResult> {
     { onConflict: "phone_number_id" }
   );
 
-  if (error) return { ok: false, error: error.message };
+  if (error) return { ok: false, error: plainWriteError(error) };
 
   // Pasting a token is the fix for a credential rejection, so clear the
   // recorded failure. Kept out of the upsert above deliberately: these
@@ -150,7 +151,7 @@ export async function regenerateVerifyToken(formData: FormData): Promise<ActionR
     .eq("id", id)
     .eq("org_id", orgId);
 
-  if (error) return { ok: false, error: error.message };
+  if (error) return { ok: false, error: plainWriteError(error) };
 
   revalidatePath("/settings");
   return {
@@ -168,7 +169,7 @@ export async function disconnectWaba(formData: FormData): Promise<ActionResult> 
   const id = String(formData.get("id") ?? "");
   const supabase = await createClient();
   const { error } = await supabase.from("waba_connections").delete().eq("id", id).eq("org_id", orgId);
-  if (error) return { ok: false, error: error.message };
+  if (error) return { ok: false, error: plainWriteError(error) };
 
   revalidatePath("/settings");
   return { ok: true, message: "Number disconnected." };
@@ -185,7 +186,7 @@ export async function renameOrganization(formData: FormData): Promise<ActionResu
 
   const supabase = await createClient();
   const { error } = await supabase.from("organizations").update({ name }).eq("id", orgId);
-  if (error) return { ok: false, error: error.message };
+  if (error) return { ok: false, error: plainWriteError(error) };
 
   revalidatePath("/settings");
   return { ok: true, message: "Organization renamed." };
@@ -366,7 +367,7 @@ export async function createContact(formData: FormData): Promise<ActionResult> {
     .from("contacts")
     .upsert({ org_id: orgId, wa_id: waId, name: name || null, tags }, { onConflict: "org_id,wa_id" });
 
-  if (error) return { ok: false, error: error.message };
+  if (error) return { ok: false, error: plainWriteError(error) };
 
   revalidatePath("/contacts");
   return { ok: true, message: "Contact saved." };
@@ -378,7 +379,7 @@ export async function deleteContact(formData: FormData): Promise<ActionResult> {
 
   const supabase = await createClient();
   const { error } = await supabase.from("contacts").delete().eq("id", id).eq("org_id", orgId);
-  if (error) return { ok: false, error: error.message };
+  if (error) return { ok: false, error: plainWriteError(error) };
 
   revalidatePath("/contacts");
   return { ok: true, message: "Contact deleted." };
@@ -407,7 +408,7 @@ export async function createAutomation(formData: FormData): Promise<ActionResult
     is_active: true,
   });
 
-  if (error) return { ok: false, error: error.message };
+  if (error) return { ok: false, error: plainWriteError(error) };
 
   revalidatePath("/automations");
   return { ok: true, message: "Automation created." };
@@ -425,7 +426,7 @@ export async function toggleAutomation(formData: FormData): Promise<ActionResult
     .eq("id", id)
     .eq("org_id", orgId);
 
-  if (error) return { ok: false, error: error.message };
+  if (error) return { ok: false, error: plainWriteError(error) };
 
   revalidatePath("/automations");
   return { ok: true };
@@ -449,7 +450,7 @@ export async function createSupportTicket(formData: FormData): Promise<ActionRes
     priority: priority as "low" | "normal" | "high" | "urgent",
   });
 
-  if (error) return { ok: false, error: error.message };
+  if (error) return { ok: false, error: plainWriteError(error) };
 
   revalidatePath("/settings");
   return { ok: true, message: "Support ticket raised." };
@@ -467,7 +468,7 @@ export async function markConversationRead(id: string): Promise<ActionResult> {
     .eq("id", id)
     .eq("org_id", orgId);
 
-  if (error) return { ok: false, error: error.message };
+  if (error) return { ok: false, error: plainWriteError(error) };
   return { ok: true };
 }
 
@@ -497,7 +498,7 @@ export async function assignConversation(
     .eq("id", id)
     .eq("org_id", orgId);
 
-  if (error) return { ok: false, error: error.message };
+  if (error) return { ok: false, error: plainWriteError(error) };
   revalidatePath("/inbox");
   return { ok: true, message: userId ? "Assigned." : "Unassigned." };
 }
@@ -514,7 +515,7 @@ export async function setConversationStatus(
     .eq("id", id)
     .eq("org_id", orgId);
 
-  if (error) return { ok: false, error: error.message };
+  if (error) return { ok: false, error: plainWriteError(error) };
   revalidatePath("/inbox");
   return { ok: true, message: `Marked ${status}.` };
 }
@@ -532,7 +533,7 @@ export async function renameContact(id: string, name: string): Promise<ActionRes
     .eq("id", id)
     .eq("org_id", orgId);
 
-  if (error) return { ok: false, error: error.message };
+  if (error) return { ok: false, error: plainWriteError(error) };
   revalidatePath("/inbox");
   return { ok: true, message: "Contact renamed." };
 }
@@ -559,7 +560,7 @@ export async function setContactOptIn(id: string, optedIn: boolean): Promise<Act
     .eq("id", id)
     .eq("org_id", orgId);
 
-  if (error) return { ok: false, error: error.message };
+  if (error) return { ok: false, error: plainWriteError(error) };
   revalidatePath("/inbox");
   return { ok: true, message: optedIn ? "Opted in." : "Opted out of campaigns." };
 }
@@ -585,7 +586,7 @@ export async function toggleConversationBot(formData: FormData): Promise<ActionR
     .eq("id", id)
     .eq("org_id", orgId);
 
-  if (error) return { ok: false, error: error.message };
+  if (error) return { ok: false, error: plainWriteError(error) };
 
   revalidatePath("/inbox");
   return {

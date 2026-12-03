@@ -212,3 +212,120 @@ export function describeStorageFailure(message: string | null | undefined): {
   const fault = storageFaultFor(message);
   return { fault, message: plainStorageError(fault) };
 }
+
+// ---------------------------------------------------------------------
+// Writes, which fail differently from reads.
+//
+// A hundred and thirty-nine server actions ended with
+// `return { ok: false, error: error.message }`, and that string is what
+// a toast shows somebody who just pressed Save. Half of those messages
+// are actionable if you can read Postgres — `duplicate key value
+// violates unique constraint "tags_org_id_name_key"` means "you already
+// have a tag called that" — and none of them are if you cannot.
+//
+// So this keeps the actionable ones specific and makes the rest short.
+// Flattening everything to "something went wrong" would be worse than
+// the raw message, not better: somebody who typed a name that is taken
+// needs to be told that, not told to try again.
+
+export type WriteFault =
+  /** A name or code that has to be unique is already in use. */
+  | "duplicate"
+  /** Something the row points at is gone. */
+  | "missing_link"
+  /** A required field arrived empty. */
+  | "required_missing"
+  /** A value the database refuses. */
+  | "not_allowed"
+  /** Longer than the column holds. */
+  | "too_long"
+  /** The policy refused it. */
+  | "no_permission"
+  /** The table or column is not there yet. */
+  | "not_ready"
+  /** Nothing answered. */
+  | "unreachable"
+  | "unknown";
+
+/** The shape every Supabase error has, as much of it as matters here. */
+export interface WriteErrorLike {
+  message?: string | null;
+  code?: string | null;
+  details?: string | null;
+}
+
+/** Which kind of write failure this is. */
+export function writeFaultFor(error: WriteErrorLike | string | null | undefined): WriteFault {
+  const message = typeof error === "string" ? error : (error?.message ?? "");
+  const code = typeof error === "string" ? null : (error?.code ?? null);
+  const text = `${message} ${typeof error === "string" ? "" : (error?.details ?? "")}`.toLowerCase();
+
+  // SQLSTATE first: stable, and unambiguous in a way the wording is not.
+  switch (code) {
+    case "23505":
+      return "duplicate";
+    case "23503":
+      return "missing_link";
+    case "23502":
+      return "required_missing";
+    case "23514":
+    case "22P02":
+      return "not_allowed";
+    case "22001":
+      return "too_long";
+    case "42501":
+    case "PGRST301":
+    case "PGRST302":
+      return "no_permission";
+    case "42P01":
+    case "42703":
+    case "42883":
+      return "not_ready";
+  }
+
+  if (!text.trim()) return "unknown";
+
+  if (text.includes("duplicate key") || text.includes("already exists")) return "duplicate";
+  if (text.includes("foreign key")) return "missing_link";
+  if (text.includes("null value") || text.includes("not-null")) return "required_missing";
+  if (text.includes("violates check")) return "not_allowed";
+  if (text.includes("too long")) return "too_long";
+
+  // Reuse the read classifier for the rest, so a permission problem is
+  // never described one way on a read and another way on a write.
+  const asRead = loadFaultFor(message, code);
+  if (asRead === "no_permission") return "no_permission";
+  if (asRead === "not_ready") return "not_ready";
+  if (asRead === "unreachable") return "unreachable";
+
+  return "unknown";
+}
+
+/**
+ * The sentence shown next to the button that did not work.
+ *
+ * Short, because it appears in a toast. Specific where being specific
+ * saves somebody a guess.
+ */
+export function plainWriteError(error: WriteErrorLike | string | null | undefined): string {
+  switch (writeFaultFor(error)) {
+    case "duplicate":
+      return "You already have one with that name. Pick a different one.";
+    case "missing_link":
+      return "Something this is attached to has been deleted. Reload the page and try again.";
+    case "required_missing":
+      return "Something required was left empty.";
+    case "not_allowed":
+      return "One of those values isn't allowed here.";
+    case "too_long":
+      return "That text is too long. Shorten it and try again.";
+    case "no_permission":
+      return "You don't have permission to change this.";
+    case "not_ready":
+      return "This part of your workspace still needs to be set up.";
+    case "unreachable":
+      return "Couldn't reach the server. Try again in a moment.";
+    case "unknown":
+      return "That didn't save. Try again, and send us a ticket if it keeps happening.";
+  }
+}

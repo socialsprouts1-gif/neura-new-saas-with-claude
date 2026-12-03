@@ -1,6 +1,7 @@
 "use server";
 
 import { headers } from "next/headers";
+import { plainWriteError } from "@/lib/data-error";
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -293,7 +294,7 @@ export async function cancelSubscription(): Promise<ActionResult> {
     })
     .eq("org_id", ctx.orgId);
 
-  if (error) return { ok: false, error: error.message };
+  if (error) return { ok: false, error: plainWriteError(error) };
 
   revalidatePath("/billing");
   return {

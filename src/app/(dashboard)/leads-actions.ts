@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { plainWriteError } from "@/lib/data-error";
 import { createClient } from "@/lib/supabase/server";
 import { requireOrg } from "@/lib/org";
 import { LEAD_STAGES, type LeadStage } from "@/types/portal";
@@ -28,7 +29,7 @@ export async function moveLeadStage(
     .eq("id", contactId)
     .eq("org_id", orgId);
 
-  if (error) return { ok: false, error: error.message };
+  if (error) return { ok: false, error: plainWriteError(error) };
   revalidatePath("/leads/board");
   revalidatePath("/leads/status");
   return { ok: true };
@@ -49,7 +50,7 @@ export async function setLeadOwner(
     .eq("contact_id", contactId)
     .eq("org_id", orgId);
 
-  if (error) return { ok: false, error: error.message };
+  if (error) return { ok: false, error: plainWriteError(error) };
   revalidatePath("/leads/board");
   return { ok: true };
 }
@@ -257,7 +258,7 @@ export async function setMeetingStatus(
     .eq("id", id)
     .eq("org_id", orgId);
 
-  if (error) return { ok: false, error: error.message };
+  if (error) return { ok: false, error: plainWriteError(error) };
 
   // The same follow-up trigger as the Appointments screen. Both screens
   // write the same table, so a sequence wired to one of them has to fire
@@ -282,7 +283,7 @@ export async function deleteMeeting(formData: FormData): Promise<ActionResult> {
     .eq("id", String(formData.get("id") ?? ""))
     .eq("org_id", orgId);
 
-  if (error) return { ok: false, error: error.message };
+  if (error) return { ok: false, error: plainWriteError(error) };
   revalidatePath("/meetings");
   return { ok: true, message: "Meeting removed." };
 }
@@ -321,7 +322,7 @@ export async function saveTransaction(formData: FormData): Promise<ActionResult>
     occurred_at: when.toISOString(),
   });
 
-  if (error) return { ok: false, error: error.message };
+  if (error) return { ok: false, error: plainWriteError(error) };
   revalidatePath("/transactions");
   return { ok: true, message: "Transaction recorded." };
 }
@@ -338,7 +339,7 @@ export async function setTransactionStatus(
     .eq("id", id)
     .eq("org_id", orgId);
 
-  if (error) return { ok: false, error: error.message };
+  if (error) return { ok: false, error: plainWriteError(error) };
   revalidatePath("/transactions");
   return { ok: true };
 }
@@ -352,7 +353,7 @@ export async function deleteTransaction(formData: FormData): Promise<ActionResul
     .eq("id", String(formData.get("id") ?? ""))
     .eq("org_id", orgId);
 
-  if (error) return { ok: false, error: error.message };
+  if (error) return { ok: false, error: plainWriteError(error) };
   revalidatePath("/transactions");
   return { ok: true, message: "Transaction removed." };
 }

@@ -1,6 +1,7 @@
 "use server";
 
 import { headers } from "next/headers";
+import { plainWriteError } from "@/lib/data-error";
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { requireFeature } from "@/lib/org";
@@ -150,7 +151,7 @@ export async function saveInvoiceSettings(formData: FormData): Promise<ActionRes
     { onConflict: "org_id" }
   );
 
-  if (error) return { ok: false, error: error.message };
+  if (error) return { ok: false, error: plainWriteError(error) };
 
   revalidatePath("/invoice/settings");
   revalidatePath("/invoice/list");
@@ -275,7 +276,7 @@ export async function saveInvoice(
       .update(row)
       .eq("id", id)
       .eq("org_id", ctx.orgId);
-    if (error) return { ok: false, error: error.message };
+    if (error) return { ok: false, error: plainWriteError(error) };
   } else {
     const { data: created, error } = await supabase
       .from("invoices")
@@ -433,7 +434,7 @@ export async function setInvoiceStatus(formData: FormData): Promise<ActionResult
     .eq("org_id", ctx.orgId)
     .eq("id", invoiceId);
 
-  if (error) return { ok: false, error: error.message };
+  if (error) return { ok: false, error: plainWriteError(error) };
 
   revalidatePath("/invoice/list");
   return {
@@ -474,7 +475,7 @@ export async function deleteInvoice(formData: FormData): Promise<ActionResult> {
     .eq("org_id", ctx.orgId)
     .eq("id", invoiceId);
 
-  if (error) return { ok: false, error: error.message };
+  if (error) return { ok: false, error: plainWriteError(error) };
 
   revalidatePath("/invoice/list");
   return { ok: true, message: "Draft deleted." };
@@ -631,7 +632,7 @@ export async function saveRecurringInvoice(formData: FormData): Promise<ActionRe
         .eq("org_id", ctx.orgId)
     : await supabase.from("recurring_invoices").insert(row);
 
-  if (error) return { ok: false, error: error.message };
+  if (error) return { ok: false, error: plainWriteError(error) };
 
   revalidatePath("/invoice/recurring");
   return {
@@ -658,7 +659,7 @@ export async function deleteRecurringInvoice(formData: FormData): Promise<Action
     .eq("id", id)
     .eq("org_id", ctx.orgId);
 
-  if (error) return { ok: false, error: error.message };
+  if (error) return { ok: false, error: plainWriteError(error) };
 
   revalidatePath("/invoice/recurring");
   // The invoices it raised keep their numbers and their history; only the
@@ -681,7 +682,7 @@ export async function toggleRecurringInvoice(formData: FormData): Promise<Action
     .eq("id", id)
     .eq("org_id", ctx.orgId);
 
-  if (error) return { ok: false, error: error.message };
+  if (error) return { ok: false, error: plainWriteError(error) };
 
   revalidatePath("/invoice/recurring");
   return { ok: true, message: active ? "Resumed." : "Paused." };

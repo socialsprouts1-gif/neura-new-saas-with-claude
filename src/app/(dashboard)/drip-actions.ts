@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { plainWriteError } from "@/lib/data-error";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { requireFeature } from "@/lib/org";
@@ -116,7 +117,7 @@ export async function saveDrip(input: DripInput): Promise<ActionResult> {
       .update(row)
       .eq("id", campaignId)
       .eq("org_id", orgId);
-    if (error) return { ok: false, error: error.message };
+    if (error) return { ok: false, error: plainWriteError(error) };
 
     // Steps are replaced wholesale rather than diffed. They are a short
     // ordered list with no identity of their own — nothing references a
@@ -128,7 +129,7 @@ export async function saveDrip(input: DripInput): Promise<ActionResult> {
       .insert(row)
       .select("id")
       .single();
-    if (error) return { ok: false, error: error.message };
+    if (error) return { ok: false, error: plainWriteError(error) };
     campaignId = data.id;
   }
 
@@ -145,7 +146,7 @@ export async function saveDrip(input: DripInput): Promise<ActionResult> {
       send_at_days: step.sendAtDays,
     }))
   );
-  if (stepError) return { ok: false, error: stepError.message };
+  if (stepError) return { ok: false, error: plainWriteError(stepError) };
 
   revalidatePath("/drip");
   return {
@@ -170,7 +171,7 @@ export async function setDripStatus(
     .eq("id", id)
     .eq("org_id", orgId);
 
-  if (error) return { ok: false, error: error.message };
+  if (error) return { ok: false, error: plainWriteError(error) };
 
   revalidatePath("/drip");
   return {
@@ -194,7 +195,7 @@ export async function deleteDrip(id: string): Promise<ActionResult> {
     .eq("id", id)
     .eq("org_id", orgId);
 
-  if (error) return { ok: false, error: error.message };
+  if (error) return { ok: false, error: plainWriteError(error) };
 
   revalidatePath("/drip");
   return { ok: true, message: "Deleted, along with everybody's place in it." };
@@ -270,7 +271,7 @@ export async function unenrol(enrolmentId: string, campaignId: string): Promise<
     .eq("id", enrolmentId)
     .eq("org_id", orgId);
 
-  if (error) return { ok: false, error: error.message };
+  if (error) return { ok: false, error: plainWriteError(error) };
 
   revalidatePath(`/drip/${campaignId}`);
   return { ok: true, message: "Removed from the sequence." };

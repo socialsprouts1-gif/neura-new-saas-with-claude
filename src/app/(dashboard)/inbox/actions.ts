@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { plainWriteError } from "@/lib/data-error";
 import { createClient } from "@/lib/supabase/server";
 import { plainMessageText } from "@/lib/message-preview";
 import { requireOrg } from "@/lib/org";
@@ -252,7 +253,7 @@ export async function setAiMode(conversationId: string, mode: AiMode): Promise<A
     .eq("id", conversationId)
     .eq("org_id", orgId);
 
-  if (error) return { ok: false, error: error.message };
+  if (error) return { ok: false, error: plainWriteError(error) };
 
   await logEvent(
     supabase,
@@ -289,7 +290,7 @@ export async function setLeadStage(
     .eq("id", contactId)
     .eq("org_id", orgId);
 
-  if (error) return { ok: false, error: error.message };
+  if (error) return { ok: false, error: plainWriteError(error) };
 
   await logEvent(supabase, orgId, conversationId, "stage", `Stage set to ${stage}`, user.id);
   revalidatePath("/inbox");
@@ -309,7 +310,7 @@ export async function setPriority(
     .eq("id", conversationId)
     .eq("org_id", orgId);
 
-  if (error) return { ok: false, error: error.message };
+  if (error) return { ok: false, error: plainWriteError(error) };
   revalidatePath("/inbox");
   return { ok: true };
 }
@@ -331,7 +332,7 @@ export async function setConversationClosed(
     .eq("id", conversationId)
     .eq("org_id", orgId);
 
-  if (error) return { ok: false, error: error.message };
+  if (error) return { ok: false, error: plainWriteError(error) };
 
   await logEvent(
     supabase,
@@ -376,7 +377,7 @@ export async function updateContactDetails(
     .eq("id", contactId)
     .eq("org_id", orgId);
 
-  if (error) return { ok: false, error: error.message };
+  if (error) return { ok: false, error: plainWriteError(error) };
   revalidatePath("/inbox");
   return { ok: true, message: "Saved." };
 }
@@ -474,7 +475,7 @@ export async function addInternalNote(
     body: trimmed,
   });
 
-  if (error) return { ok: false, error: error.message };
+  if (error) return { ok: false, error: plainWriteError(error) };
   revalidatePath("/inbox");
   return { ok: true, message: "Note saved — the customer cannot see it." };
 }
@@ -488,7 +489,7 @@ export async function deleteInternalNote(id: string): Promise<ActionResult> {
     .eq("id", id)
     .eq("org_id", orgId);
 
-  if (error) return { ok: false, error: error.message };
+  if (error) return { ok: false, error: plainWriteError(error) };
   revalidatePath("/inbox");
   return { ok: true };
 }
@@ -514,7 +515,7 @@ export async function addReminder(
     remind_at: new Date(Date.now() + minutes * 60_000).toISOString(),
   });
 
-  if (error) return { ok: false, error: error.message };
+  if (error) return { ok: false, error: plainWriteError(error) };
 
   await logEvent(supabase, orgId, conversationId, "reminder", `Reminder set: ${title}`, user.id);
   revalidatePath("/inbox");
@@ -530,7 +531,7 @@ export async function cancelReminder(id: string): Promise<ActionResult> {
     .eq("id", id)
     .eq("org_id", orgId);
 
-  if (error) return { ok: false, error: error.message };
+  if (error) return { ok: false, error: plainWriteError(error) };
   revalidatePath("/inbox");
   return { ok: true };
 }
@@ -586,7 +587,7 @@ export async function bulkUpdate(
     .eq("org_id", orgId)
     .in("id", ids);
 
-  if (error) return { ok: false, error: error.message };
+  if (error) return { ok: false, error: plainWriteError(error) };
   revalidatePath("/inbox");
   return {
     ok: true,

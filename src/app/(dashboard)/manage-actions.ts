@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { plainWriteError } from "@/lib/data-error";
 import { createClient } from "@/lib/supabase/server";
 import { requireOrg } from "@/lib/org";
 import type { ActionResult } from "./actions";
@@ -42,7 +43,7 @@ export async function saveCannedMessage(formData: FormData): Promise<ActionResul
     .from("canned_messages")
     .upsert({ org_id: orgId, shortcut, title, body }, { onConflict: "org_id,shortcut" });
 
-  if (error) return { ok: false, error: error.message };
+  if (error) return { ok: false, error: plainWriteError(error) };
 
   revalidatePath("/canned-messages");
   return { ok: true, message: `Saved as /${shortcut}.` };
@@ -57,7 +58,7 @@ export async function deleteCannedMessage(formData: FormData): Promise<ActionRes
     .eq("id", String(formData.get("id") ?? ""))
     .eq("org_id", orgId);
 
-  if (error) return { ok: false, error: error.message };
+  if (error) return { ok: false, error: plainWriteError(error) };
   revalidatePath("/canned-messages");
   return { ok: true, message: "Reply deleted." };
 }
@@ -92,7 +93,7 @@ export async function saveContactGroup(formData: FormData): Promise<ActionResult
 
   if (error) {
     if (error.code === "23505") return { ok: false, error: "A group with that name already exists." };
-    return { ok: false, error: error.message };
+    return { ok: false, error: plainWriteError(error) };
   }
 
   revalidatePath("/groups");
@@ -108,7 +109,7 @@ export async function deleteContactGroup(formData: FormData): Promise<ActionResu
     .eq("id", String(formData.get("id") ?? ""))
     .eq("org_id", orgId);
 
-  if (error) return { ok: false, error: error.message };
+  if (error) return { ok: false, error: plainWriteError(error) };
   revalidatePath("/groups");
   return { ok: true, message: "Group deleted." };
 }
@@ -157,7 +158,7 @@ export async function updateContactGroup(formData: FormData): Promise<ActionResu
           "This database has no icon or logo column yet. Run supabase/updates/run-me-latest.sql in the Supabase SQL editor, then try again.",
       };
     }
-    return { ok: false, error: error.message };
+    return { ok: false, error: plainWriteError(error) };
   }
 
   if (!data || data.length === 0) {
@@ -203,7 +204,7 @@ export async function setGroupMemberRole(formData: FormData): Promise<ActionResu
           "This database has no role column on group members yet. Run supabase/updates/run-me-latest.sql in the Supabase SQL editor, then try again.",
       };
     }
-    return { ok: false, error: error.message };
+    return { ok: false, error: plainWriteError(error) };
   }
 
   // The table shipped with select, insert and delete policies and no
@@ -250,7 +251,7 @@ export async function addContactsToGroup(formData: FormData): Promise<ActionResu
     { onConflict: "group_id,contact_id" }
   );
 
-  if (error) return { ok: false, error: error.message };
+  if (error) return { ok: false, error: plainWriteError(error) };
 
   revalidatePath("/groups");
   revalidatePath(`/groups/${groupId}`);
@@ -279,7 +280,7 @@ export async function removeContactFromGroup(formData: FormData): Promise<Action
     .eq("contact_id", contactId)
     .eq("org_id", orgId);
 
-  if (error) return { ok: false, error: error.message };
+  if (error) return { ok: false, error: plainWriteError(error) };
 
   revalidatePath("/groups");
   revalidatePath(`/groups/${groupId}`);
@@ -301,7 +302,7 @@ export async function fillGroupFromTag(formData: FormData): Promise<ActionResult
     .eq("org_id", orgId)
     .contains("tags", [tag]);
 
-  if (readError) return { ok: false, error: readError.message };
+  if (readError) return { ok: false, error: plainWriteError(readError) };
   if (!contacts || contacts.length === 0) {
     return { ok: false, error: `No contacts are tagged "${tag}".` };
   }
@@ -311,7 +312,7 @@ export async function fillGroupFromTag(formData: FormData): Promise<ActionResult
     { onConflict: "group_id,contact_id" }
   );
 
-  if (error) return { ok: false, error: error.message };
+  if (error) return { ok: false, error: plainWriteError(error) };
   revalidatePath("/groups");
   return { ok: true, message: `Added ${contacts.length} contact${contacts.length === 1 ? "" : "s"}.` };
 }
@@ -348,7 +349,7 @@ export async function saveContactColumn(formData: FormData): Promise<ActionResul
     .from("contact_columns")
     .upsert({ org_id: orgId, key, label, field_type: fieldType, options }, { onConflict: "org_id,key" });
 
-  if (error) return { ok: false, error: error.message };
+  if (error) return { ok: false, error: plainWriteError(error) };
   revalidatePath("/columns");
   return { ok: true, message: `Saved. Use it as {{${key}}}.` };
 }
@@ -362,7 +363,7 @@ export async function deleteContactColumn(formData: FormData): Promise<ActionRes
     .eq("id", String(formData.get("id") ?? ""))
     .eq("org_id", orgId);
 
-  if (error) return { ok: false, error: error.message };
+  if (error) return { ok: false, error: plainWriteError(error) };
   revalidatePath("/columns");
   return {
     ok: true,
@@ -391,7 +392,7 @@ export async function setOptOut(formData: FormData): Promise<ActionResult> {
     .eq("id", id)
     .eq("org_id", orgId);
 
-  if (error) return { ok: false, error: error.message };
+  if (error) return { ok: false, error: plainWriteError(error) };
   revalidatePath("/opts");
   revalidatePath("/contacts");
   return { ok: true, message: optOut ? "Contact opted out." : "Contact opted back in." };
@@ -429,7 +430,7 @@ export async function broadcastToGroup(formData: FormData): Promise<ActionResult
     .eq("org_id", orgId)
     .limit(500);
 
-  if (readError) return { ok: false, error: readError.message };
+  if (readError) return { ok: false, error: plainWriteError(readError) };
   if (!allRows || allRows.length === 0) {
     return { ok: false, error: "This group has no contacts in it yet." };
   }

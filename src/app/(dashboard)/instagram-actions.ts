@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { plainWriteError } from "@/lib/data-error";
 import { createClient } from "@/lib/supabase/server";
 import { requireFeature } from "@/lib/org";
 import {
@@ -120,7 +121,7 @@ export async function saveCommentRule(input: RuleInput): Promise<ActionResult> {
           "The Instagram tables do not exist yet. Run supabase/updates/run-me-latest.sql in the SQL editor.",
       };
     }
-    return { ok: false, error: error.message };
+    return { ok: false, error: plainWriteError(error) };
   }
 
   revalidatePath("/instagram");
@@ -140,7 +141,7 @@ export async function setCommentRuleActive(
     .eq("id", id)
     .eq("org_id", orgId);
 
-  if (error) return { ok: false, error: error.message };
+  if (error) return { ok: false, error: plainWriteError(error) };
 
   revalidatePath("/instagram");
   return { ok: true, message: active ? "Switched on." : "Switched off." };
@@ -156,7 +157,7 @@ export async function deleteCommentRule(id: string): Promise<ActionResult> {
     .eq("id", id)
     .eq("org_id", orgId);
 
-  if (error) return { ok: false, error: error.message };
+  if (error) return { ok: false, error: plainWriteError(error) };
 
   revalidatePath("/instagram");
   return { ok: true, message: "Deleted. Comments it would have answered are left alone." };
@@ -267,7 +268,7 @@ export async function disconnectInstagram(id: string): Promise<ActionResult> {
     // and "matched nothing". Without it the two are the same answer.
     .select("username");
 
-  if (error) return { ok: false, error: error.message };
+  if (error) return { ok: false, error: plainWriteError(error) };
 
   if (!removed || removed.length === 0) {
     return {
@@ -320,7 +321,7 @@ export async function pauseInstagramAutomation(
     .eq("org_id", orgId)
     .select("id");
 
-  if (error) return { ok: false, error: error.message };
+  if (error) return { ok: false, error: plainWriteError(error) };
 
   // Never report a stop that did not happen. Somebody reading "Stopped"
   // walks away from the screen.
@@ -371,7 +372,7 @@ export async function saveInstagramLimits(formData: FormData): Promise<ActionRes
     .eq("org_id", orgId)
     .select("id");
 
-  if (error) return { ok: false, error: error.message };
+  if (error) return { ok: false, error: plainWriteError(error) };
   if (!changed || changed.length === 0) {
     return {
       ok: false,

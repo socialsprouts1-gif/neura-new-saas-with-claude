@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { plainWriteError } from "@/lib/data-error";
 import { createClient } from "@/lib/supabase/server";
 import { requireOrg } from "@/lib/org";
 import { resolveConnection, listConnections } from "@/lib/connections";
@@ -173,7 +174,7 @@ export async function setDefaultNumber(id: string): Promise<ActionResult> {
     .eq("id", id)
     .eq("org_id", orgId);
 
-  if (error) return { ok: false, error: error.message };
+  if (error) return { ok: false, error: plainWriteError(error) };
 
   refreshScreens();
   return { ok: true, message: "Default number updated." };
@@ -190,7 +191,7 @@ export async function renameNumber(id: string, label: string): Promise<ActionRes
     .eq("id", id)
     .eq("org_id", orgId);
 
-  if (error) return { ok: false, error: error.message };
+  if (error) return { ok: false, error: plainWriteError(error) };
 
   refreshScreens();
   return { ok: true, message: "Renamed." };
@@ -244,7 +245,7 @@ export async function setAutomationNumber(
           ? await supabase.from("automation_flows").update(patch).eq("id", id).eq("org_id", orgId)
           : await supabase.from("campaigns").update(patch).eq("id", id).eq("org_id", orgId);
 
-  if (error) return { ok: false, error: error.message };
+  if (error) return { ok: false, error: plainWriteError(error) };
 
   refreshScreens();
   return { ok: true, message: connectionId ? "Number set." : "Now runs on any number." };

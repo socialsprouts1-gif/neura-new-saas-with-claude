@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { plainWriteError } from "@/lib/data-error";
 import { createClient } from "@/lib/supabase/server";
 import { requireOrg } from "@/lib/org";
 import { loadEntitlement, loadUsage } from "@/lib/entitlement";
@@ -594,7 +595,7 @@ export async function removeTemplate(formData: FormData): Promise<ActionResult> 
     .eq("id", id)
     .eq("org_id", orgId);
 
-  if (error) return { ok: false, error: error.message };
+  if (error) return { ok: false, error: plainWriteError(error) };
   revalidatePath("/templates");
   return { ok: true, message: "Template deleted." };
 }
@@ -731,7 +732,7 @@ export async function createCampaign(input: {
     .select("id")
     .single();
 
-  if (error) return { ok: false, error: error.message };
+  if (error) return { ok: false, error: plainWriteError(error) };
 
   for (const [index, step] of input.steps.entries()) {
     await supabase.from("campaign_steps").insert({
@@ -807,7 +808,7 @@ async function resolveAudience(
   if (audience.kind === "tag") query = query.contains("tags", [audience.value]);
 
   const { data, error } = await query.limit(5000);
-  if (error) return { error: error.message };
+  if (error) return { error: plainWriteError(error) };
 
   let rows = (data ?? []).map((contact) => ({
     contactId: contact.id,
@@ -904,7 +905,7 @@ export async function setCampaignStatus(
     .eq("id", id)
     .eq("org_id", orgId);
 
-  if (error) return { ok: false, error: error.message };
+  if (error) return { ok: false, error: plainWriteError(error) };
 
   if (status === "cancelled") {
     // Only the unsent ones: a cancelled campaign should not rewrite the
@@ -929,7 +930,7 @@ export async function deleteCampaign(formData: FormData): Promise<ActionResult> 
     .eq("id", String(formData.get("id") ?? ""))
     .eq("org_id", orgId);
 
-  if (error) return { ok: false, error: error.message };
+  if (error) return { ok: false, error: plainWriteError(error) };
   revalidatePath("/campaigns");
   return { ok: true, message: "Campaign deleted." };
 }
