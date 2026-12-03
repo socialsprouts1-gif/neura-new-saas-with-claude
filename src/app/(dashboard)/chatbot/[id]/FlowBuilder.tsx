@@ -415,6 +415,27 @@ function KeywordsEditor({
       <p className="text-[11px] text-white/25 mt-1">
         Separate keywords with commas. Leave empty to match any message.
       </p>
+
+      {/* Three to press, when there are none.
+          An empty keyword box with "leave empty to match any message"
+          under it reads as optional, and a bot that answers every
+          message is how somebody concludes the keywords do not work. */}
+      {keywords.length === 0 && (
+        <p className="flex flex-wrap items-center gap-1.5 mt-2">
+          <span className="text-[11px] text-white/35">Try:</span>
+          {["hi", "hello", "price"].map((suggestion) => (
+            <button
+              key={suggestion}
+              type="button"
+              onClick={() => commit(suggestion)}
+              className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-full border border-dashed border-white/25 text-[11.5px] font-semibold text-white/55 hover:border-[var(--accent)] hover:text-[var(--accent-ink)] transition-colors"
+            >
+              <Plus className="w-2.5 h-2.5" />
+              {suggestion}
+            </button>
+          ))}
+        </p>
+      )}
     </div>
   );
 }
@@ -619,6 +640,56 @@ function FlowNodeCard({ id, data, selected }: NodeProps<BuilderNode>) {
     setEdges((edges) => edges.filter((e) => e.source !== id && e.target !== id));
   }, [id, setNodes, setEdges]);
 
+  /**
+   * Adds the next step and wires it up, from the outlet it belongs to.
+   *
+   * Dragging a step out of the palette and then dragging a line from the
+   * right handle to its left handle is two precise gestures, and the
+   * second one is impossible on touch. This is the same result in one
+   * press, which is also how somebody discovers that steps connect at
+   * all.
+   *
+   * It adds a plain text reply, because that is what follows almost
+   * every step, and because a chooser here would be the palette again in
+   * a smaller window.
+   */
+  const addNext = useCallback(
+    (sourceHandle: string | null) => {
+      const kind: FlowNodeKind = "send_text";
+      const def = nodeDef(kind);
+      if (!def) return;
+      const target = newId(kind);
+
+      setNodes((nodes) => {
+        const source = nodes.find((n) => n.id === id);
+        const x = (source?.position.x ?? 0) + 340;
+        // Below anything already standing in that column, rather than on
+        // top of it: a new step dropped underneath an existing one looks
+        // like nothing happened.
+        const column = nodes.filter((n) => n.id !== id && Math.abs(n.position.x - x) < 180);
+        const y = column.length
+          ? Math.max(...column.map((n) => n.position.y)) + 240
+          : (source?.position.y ?? 0);
+
+        return [
+          ...nodes.map((n) => (n.selected ? { ...n, selected: false } : n)),
+          {
+            id: target,
+            type: "flowNode" as const,
+            position: { x, y },
+            data: { kind, values: { ...def.defaults } },
+            selected: true,
+          },
+        ];
+      });
+
+      setEdges((edges) =>
+        addEdge({ source: id, sourceHandle, target, targetHandle: null, ...EDGE_STYLE }, edges)
+      );
+    },
+    [id, setNodes, setEdges]
+  );
+
   const duplicate = useCallback(() => {
     setNodes((nodes) => {
       const source = nodes.find((n) => n.id === id);
@@ -736,9 +807,18 @@ function FlowNodeCard({ id, data, selected }: NodeProps<BuilderNode>) {
           {outlets.map((outlet, index) => (
             <div
               key={outlet.id}
-              className="relative flex items-center justify-end px-3 py-1.5 text-[11px] text-white/50 border-b border-white/5 last:border-0"
+              className="relative flex items-center gap-2 px-3 py-1.5 text-[11px] text-white/50 border-b border-white/5 last:border-0"
             >
-              <span className="truncate">{outlet.label}</span>
+              <button
+                type="button"
+                onClick={() => addNext(outlet.id)}
+                className="nodrag w-5 h-5 shrink-0 rounded-full grid place-items-center border border-dashed border-white/25 text-white/40 hover:border-[var(--accent)] hover:text-[var(--accent-ink)] transition-colors"
+                aria-label={`Add the step after ${outlet.label}`}
+                title="Add the next step"
+              >
+                <Plus className="w-3 h-3" />
+              </button>
+              <span className="truncate flex-1 text-right">{outlet.label}</span>
               <Handle
                 type="source"
                 id={outlet.id}
@@ -751,11 +831,23 @@ function FlowNodeCard({ id, data, selected }: NodeProps<BuilderNode>) {
           ))}
         </div>
       ) : (
-        <Handle
-          type="source"
-          position={Position.Right}
-          className="!w-2.5 !h-2.5 !bg-accent2 !border-2 !border-[var(--surface-1)]"
-        />
+        <>
+          <div className="border-t border-white/8 px-3 py-2 flex justify-end">
+            <button
+              type="button"
+              onClick={() => addNext(null)}
+              className="nodrag inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border border-dashed border-white/25 text-[11.5px] font-semibold text-white/50 hover:border-[var(--accent)] hover:text-[var(--accent-ink)] transition-colors"
+            >
+              <Plus className="w-3 h-3" />
+              Next step
+            </button>
+          </div>
+          <Handle
+            type="source"
+            position={Position.Right}
+            className="!w-2.5 !h-2.5 !bg-accent2 !border-2 !border-[var(--surface-1)]"
+          />
+        </>
       )}
     </div>
   );
@@ -1203,7 +1295,38 @@ function Builder({
           )}
         </header>
 
-        <div ref={wrapper} className="flex-1 min-h-0">
+        <div ref={wrapper} className="flex-1 min-h-0 relative">
+          {/* An empty board, answered.
+              A dotted grid with a palette beside it does not say what to
+              do with either, and the first step is always the same one:
+              the trigger that decides when the bot speaks. Dashed,
+              because it is a space waiting to be filled rather than a
+              card; pointer-events only on the button, so the board
+              underneath still pans and accepts a drop. */}
+          {nodes.length === 0 && (
+            <div className="absolute inset-0 z-10 grid place-items-center pointer-events-none px-6">
+              <div className="rounded-[1.5rem] border-2 border-dashed border-white/20 px-7 py-8 text-center max-w-sm bg-[color-mix(in_oklab,var(--app-bg)_70%,transparent)]">
+                <h3 className="text-[19px] font-bold tracking-tight">
+                  What should the bot say first?
+                </h3>
+                <p className="text-[13px] text-white/50 leading-relaxed mt-1.5">
+                  Start with the step that decides when it speaks, then add the reply.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => tapToAdd("on_message")}
+                  className="btn-primary text-[13px] font-semibold mt-4 pointer-events-auto"
+                >
+                  <Plus className="w-4 h-4" />
+                  Add the first step
+                </button>
+                <p className="text-[12px] text-white/35 mt-3">
+                  Or drag any step from the list.
+                </p>
+              </div>
+            </div>
+          )}
+
           <ReactFlow
             nodes={nodes}
             edges={edges}
@@ -1390,6 +1513,22 @@ function NumbersEditor({
 
   return (
     <div className="nodrag space-y-1">
+      {/* The count as a badge rather than only as a sentence underneath.
+          With four numbers ticked one at a time, "which of these is this
+          bot on" is a counting exercise every time the card is reopened. */}
+      <div className="flex items-center justify-between gap-2 pb-1">
+        <span className="text-[11px] font-semibold text-white/45">Listens on</span>
+        <span
+          className={`text-[11px] font-bold px-2 py-0.5 rounded-full ${
+            selected.length === 0
+              ? "bg-[color-mix(in_oklab,var(--color-white)_8%,transparent)] text-white/50"
+              : "bg-[var(--accent)] text-[#0D110D]"
+          }`}
+        >
+          {selected.length === 0 ? `All ${numbers.length}` : `${selected.length} of ${numbers.length}`}
+        </span>
+      </div>
+
       {numbers.map((number) => {
         const checked = selected.includes(number.id);
         return (

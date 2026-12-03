@@ -145,21 +145,23 @@ export const NODE_DEFS: NodeDef[] = [
       },
       {
         name: "phoneNumbers",
-        label: "Phone Numbers",
+        label: "Listens on",
         kind: "numbers",
         hint: "Which of your WhatsApp numbers this bot listens on. None ticked means all of them.",
       },
       {
         name: "fuzzy",
-        label: "Fuzzy matching",
+        // "Fuzzy" is a word from the matching algorithm, not from the
+        // shop that is reading this screen.
+        label: "Typo-friendly matching",
         kind: "toggle",
-        hint: "Also match near-misses and typos, not just whole words.",
+        hint: "Also answer near-misses, so “pirce” still matches “price”.",
       },
       {
         name: "sensitivity",
-        label: "Match sensitivity",
+        label: "How close it has to be",
         kind: "number",
-        hint: "0–100. Higher is stricter. Only used with fuzzy matching.",
+        hint: "0–100. Higher is stricter. Only used with typo-friendly matching.",
       },
     ],
     accent: "#4F9E80",
