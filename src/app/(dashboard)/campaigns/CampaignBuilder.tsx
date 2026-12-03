@@ -64,6 +64,7 @@ export default function CampaignBuilder({
   numbers,
   onClose,
   initialGroup,
+  initialTemplate,
 }: {
   templates: TemplateOption[];
   tags: string[];
@@ -77,13 +78,26 @@ export default function CampaignBuilder({
    * group they were already looking at.
    */
   initialGroup?: string;
+  /**
+   * Opened from a template's card, where somebody has just read the
+   * message they want to send. Landing on the first template in the list
+   * instead means re-finding the one they came here holding.
+   */
+  initialTemplate?: string;
 }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
 
   const [name, setName] = useState("");
-  const [templateId, setTemplateId] = useState(templates[0]?.id ?? "");
+  // Checked against the list rather than trusted: the id arrives in a
+  // URL, and an id that is not on this workspace's list would leave the
+  // select showing nothing with no way to tell why.
+  const [templateId, setTemplateId] = useState(
+    (initialTemplate && templates.some((option) => option.id === initialTemplate)
+      ? initialTemplate
+      : templates[0]?.id) ?? ""
+  );
   const [connectionId, setConnectionId] = useState<string>("");
   const [variables, setVariables] = useState<string[]>([]);
 

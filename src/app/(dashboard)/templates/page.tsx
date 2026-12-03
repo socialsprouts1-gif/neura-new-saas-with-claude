@@ -1,4 +1,5 @@
-import { CheckCircle2, Clock, FileText, XCircle } from "lucide-react";
+import Link from "next/link";
+import { CheckCircle2, Clock, FileText, Send, XCircle } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import { requireFeature } from "@/lib/org";
 import { listActiveConnections, optionLabel } from "@/lib/connections";
@@ -7,12 +8,9 @@ import {
   Card,
   StatCard,
   Badge,
-  Table,
-  Td,
   EmptyState,
   statusTone,
 } from "@/components/ui/primitives";
-import { formatDate } from "@/types/admin";
 // Named or positional — a template made in WhatsApp Manager usually uses
 // {{customer_name}}, and counting only digits showed it as having none.
 import { variableCount } from "@/lib/template-variables";
@@ -104,60 +102,86 @@ export default async function TemplatesPage() {
           description={`${error.message}. If this mentions a missing relation, run supabase/setup.sql again.`}
         />
       ) : all.length > 0 ? (
-        <Table head={["Name", "Account", "Preview", "Category", "Language", "Status", "Created", ""]}>
+        /* Cards rather than a table.
+           A template is a message, and the question asked of this screen
+           is "what does it say" — which a 2-line clamp in a Preview
+           column answers badly. Shown as the bubble it will arrive as,
+           the answer is the card. */
+        <div className="grid sm:grid-cols-2 xl:grid-cols-3 gap-4">
           {all.map((template) => {
             // Meta's own copy first. A template written in WhatsApp
             // Manager syncs with components_json full and body_text
             // empty, so reading the column showed the row as blank.
             const body = resolveTemplateShape(template).bodyText;
+            const variables = variableCount(body);
+            const account = accountLabels.get(template.waba_id ?? "");
+            const approved = template.status === "approved";
+
             return (
-              <tr key={template.id} className="hover:bg-white/3 transition-colors align-top">
-                <Td>
-                  <EditTemplateButton
-                    template={template}
-                    liveAtMeta={Boolean(template.waba_template_id)}
-                    variant="name"
-                    numbers={numbers}
-                  />
-                  {template.rejected_reason && (
-                    <div className="text-[12px] text-[#F87171] mt-1 max-w-xs">
-                      {template.rejected_reason}
-                    </div>
-                  )}
-                </Td>
-                <Td className="text-xs">
-                  {accountLabels.get(template.waba_id ?? "") ? (
-                    <span className="text-white/55">
-                      {accountLabels.get(template.waba_id ?? "")}
-                    </span>
-                  ) : (
-                    <span className="text-white/25">
-                      {template.waba_id || "unknown"}
-                    </span>
-                  )}
-                </Td>
-                <Td className="text-white/55 text-xs max-w-sm">
-                  <span className="line-clamp-2">
-                    {body || <span className="text-white/25">Created in WhatsApp Manager</span>}
-                  </span>
-                  {variableCount(body) > 0 && (
-                    <span className="block text-[12px] text-white/35 mt-1">
-                      {variableCount(body)} variable
-                      {variableCount(body) === 1 ? "" : "s"}
-                    </span>
-                  )}
-                </Td>
-                <Td>
-                  <Badge tone="purple">{template.category}</Badge>
-                </Td>
-                <Td className="text-white/60 text-xs">{template.language}</Td>
-                <Td>
+              <div key={template.id} className="glass-card p-5 flex flex-col">
+                <div className="flex items-start justify-between gap-3 mb-3">
+                  <div className="min-w-0">
+                    <EditTemplateButton
+                      template={template}
+                      liveAtMeta={Boolean(template.waba_template_id)}
+                      variant="title"
+                      numbers={numbers}
+                    />
+                    <p className="text-[12px] text-white/40 mt-1 truncate">
+                      {account ?? template.waba_id ?? "Account unknown"}
+                    </p>
+                  </div>
                   <Badge tone={statusTone(template.status)}>{template.status}</Badge>
-                </Td>
-                <Td className="text-white/40 text-xs whitespace-nowrap">
-                  {formatDate(template.created_at)}
-                </Td>
-                <Td className="text-right whitespace-nowrap">
+                </div>
+
+                {/* The message as it arrives: one bubble, tail on the
+                    left, the width a phone gives it. Nothing else on this
+                    screen tells somebody what they are about to send to
+                    two thousand people. */}
+                <div
+                  className={`rounded-[1.1rem] rounded-tl-md px-4 py-3 text-[13px] leading-relaxed mb-4 whitespace-pre-wrap break-words ${
+                    body
+                      ? "bg-[var(--accent-soft)] text-[var(--accent-ink)]"
+                      : "bg-white/4 text-white/30 italic"
+                  }`}
+                >
+                  {body || "Created in WhatsApp Manager — open it to see the text."}
+                </div>
+
+                <div className="flex flex-wrap items-center gap-1.5 mb-4">
+                  <Badge tone="purple">{template.category}</Badge>
+                  <Badge>{template.language}</Badge>
+                  {variables > 0 && (
+                    <Badge>
+                      {variables} variable{variables === 1 ? "" : "s"}
+                    </Badge>
+                  )}
+                </div>
+
+                {template.rejected_reason && (
+                  <p className="text-[12px] text-[#F87171] leading-relaxed mb-4">
+                    {template.rejected_reason}
+                  </p>
+                )}
+
+                {/* Pushed to the bottom so every card in a row lines its
+                    buttons up, whatever length the message is. */}
+                <div className="flex items-center gap-2 mt-auto">
+                  {approved ? (
+                    <Link
+                      href={`/campaigns?template=${encodeURIComponent(template.id)}`}
+                      className="btn-primary !bg-[#0D110D] !text-[#FFFFFF] flex-1 justify-center text-[13px] font-semibold"
+                    >
+                      <Send className="w-3.5 h-3.5" />
+                      Use in campaign
+                    </Link>
+                  ) : (
+                    <span className="flex-1 text-[12px] text-white/35 leading-relaxed">
+                      {template.status === "pending"
+                        ? "Waiting on Meta. Press Sync to check."
+                        : "Only approved templates can be sent."}
+                    </span>
+                  )}
                   <EditTemplateButton
                     template={template}
                     liveAtMeta={Boolean(template.waba_template_id)}
@@ -165,11 +189,11 @@ export default async function TemplatesPage() {
                     numbers={numbers}
                   />
                   <DeleteTemplateButton id={template.id} name={template.name} />
-                </Td>
-              </tr>
+                </div>
+              </div>
             );
           })}
-        </Table>
+        </div>
       ) : (
         <EmptyState
           title="No templates yet"

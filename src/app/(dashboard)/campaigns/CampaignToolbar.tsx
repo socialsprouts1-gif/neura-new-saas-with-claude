@@ -17,6 +17,7 @@ export function NewCampaignButton({
   groups,
   numbers,
   initialGroup,
+  initialTemplate,
 }: {
   templates: TemplateOption[];
   tags: string[];
@@ -24,8 +25,10 @@ export function NewCampaignButton({
   numbers: Array<{ id: string; label: string }>;
   /** Arrived from a group page: open straight onto that group. */
   initialGroup?: string;
+  /** Arrived from a template card: open straight onto that template. */
+  initialTemplate?: string;
 }) {
-  const [open, setOpen] = useState(Boolean(initialGroup));
+  const [open, setOpen] = useState(Boolean(initialGroup || initialTemplate));
 
   return (
     <>
@@ -40,6 +43,7 @@ export function NewCampaignButton({
           groups={groups}
           numbers={numbers}
           initialGroup={initialGroup}
+          initialTemplate={initialTemplate}
           onClose={() => setOpen(false)}
         />
       )}

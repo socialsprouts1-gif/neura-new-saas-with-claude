@@ -30,13 +30,14 @@ import type { TemplateOption } from "./CampaignBuilder";
 export default async function CampaignsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ group?: string }>;
+  searchParams: Promise<{ group?: string; template?: string }>;
 }) {
   const { orgId } = await requireFeature("campaigns");
   // Arriving from a group's page, where the honest advice for contacts
   // outside the 24-hour window is "send a template instead". Following
   // that advice should not mean re-finding the group on another screen.
-  const { group: fromGroup } = await searchParams;
+  // ?template= arrives from a template's "Use in campaign" button.
+  const { group: fromGroup, template: fromTemplate } = await searchParams;
   const supabase = await createClient();
 
   const numbers = (await listActiveConnections(supabase, orgId)).map((connection) => ({
@@ -162,6 +163,7 @@ export default async function CampaignsPage({
               groups={groups ?? []}
               numbers={numbers}
               initialGroup={fromGroup}
+              initialTemplate={fromTemplate}
             />
           </div>
         }

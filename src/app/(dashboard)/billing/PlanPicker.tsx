@@ -241,40 +241,48 @@ export default function PlanPicker({
           const bullets = tier.features.length > 0 ? tier.features : limitLines(plan);
           const TierIcon = TIER_ICONS[Math.min(index, TIER_ICONS.length - 1)];
 
+          // The last tier shown, whichever it is — "Scale" is a name, the
+          // position is the fact.
+          const top = index === tiers.length - 1 && !featured;
+
           return (
             <div
               key={tier.name}
-              className={`relative rounded-2xl border flex flex-col h-full transition-all ${
-                featured ? "xl:-my-2 xl:shadow-2xl" : ""
+              // Three tiers, three materials: paper, green, ink.
+              //
+              // They used to be three tinted boxes that differed by about
+              // four percent of opacity, which leaves the reader to do all
+              // the comparing. Making the recommended one solid and the
+              // top one ink means the ladder is visible before a single
+              // price has been read.
+              className={`relative rounded-[1.75rem] flex flex-col h-full transition-all ${
+                featured ? "xl:-my-3 shadow-2xl" : ""
               } ${
-                plan.isCurrent
-                  ? "border-accent/45 bg-accent/8"
-                  : featured
-                    ? "border-accent/35 bg-gradient-to-b from-accent/[0.07] to-transparent"
-                    : "border-white/10 bg-white/3 hover:border-white/20"
-              }`}
+                featured
+                  ? "text-[#0D110D]"
+                  : top
+                    ? "on-ink"
+                    : "glass-card hover:border-white/25"
+              } ${plan.isCurrent && !featured ? "ring-2 ring-[var(--accent)]" : ""}`}
+              style={
+                featured
+                  ? {
+                      background: "linear-gradient(160deg, #5FD05E, #3FAA3E)",
+                      // The mirror of .on-ink. This app writes its muted
+                      // text as text-white/45, and on a solid green card
+                      // white at 45% is a smear. Redefining white as ink
+                      // for the subtree makes every one of those classes
+                      // read correctly without touching any of them.
+                      ["--color-white" as string]: "#0D110D",
+                      ["--accent-ink" as string]: "#0F3D12",
+                    }
+                  : undefined
+              }
             >
-              {/* A lit top edge on the recommended tier. Three identical
-                  boxes make the reader do the comparing; a ladder does
-                  some of it for them. */}
-              {featured && (
-                <span
-                  aria-hidden
-                  className="absolute inset-x-6 -top-px h-px"
-                  style={{
-                    background:
-                      "linear-gradient(90deg, transparent, var(--accent), transparent)",
-                  }}
-                />
-              )}
               <div className="p-5 flex flex-col h-full">
               {(plan.isCurrent || featured) && (
                 <span
-                  className={`absolute -top-2.5 left-5 px-2 py-0.5 rounded-full text-[11px] font-semibold uppercase tracking-wider ${
-                    plan.isCurrent
-                      ? "bg-accent text-black"
-                      : "bg-accent/15 text-accent-ink border border-accent/30"
-                  }`}
+                  className="absolute -top-3 left-6 px-3 py-1 rounded-full bg-[#0D110D] text-[#FFFFFF] text-[11.5px] font-bold uppercase tracking-wider"
                 >
                   {plan.isCurrent ? "Your plan" : "Most popular"}
                 </span>
@@ -284,23 +292,19 @@ export default function PlanPicker({
                 {/* The tier's mark, escalating with the tier, so the
                     ladder reads before the prices do. */}
                 <span
-                  className={`w-9 h-9 rounded-xl grid place-items-center flex-shrink-0 border ${
-                    featured || plan.isCurrent
-                      ? "border-accent/40 text-accent-ink"
-                      : "border-white/12 text-white/50"
+                  className={`w-11 h-11 rounded-full grid place-items-center flex-shrink-0 ${
+                    featured
+                      ? "bg-[#0D110D]/15 text-[#0D110D]"
+                      : top
+                        ? "bg-[var(--accent)] text-[#0D110D]"
+                        : "bg-[var(--accent-soft)] text-[var(--accent-ink)]"
                   }`}
-                  style={{
-                    background:
-                      featured || plan.isCurrent
-                        ? "linear-gradient(140deg, rgba(0,255,135,0.22), rgba(0,255,135,0.06))"
-                        : "rgba(255,255,255,0.04)",
-                  }}
                 >
                   <TierIcon className="w-4 h-4" strokeWidth={2.25} />
                 </span>
 
                 <div className="min-w-0">
-                <h3 className="font-semibold">{tier.name}</h3>
+                <h3 className="text-[17px] font-bold">{tier.name}</h3>
                 {tier.description && (
                   <p className="text-xs text-white/45 mt-1 leading-relaxed">{tier.description}</p>
                 )}
@@ -309,7 +313,7 @@ export default function PlanPicker({
 
               <div className="mb-5">
                 <div className="flex items-baseline gap-1.5">
-                  <span className="text-3xl font-bold tabular-nums">
+                  <span className="text-[2.25rem] leading-none font-extrabold tabular-nums tracking-tight">
                     {formatMoney(plan.priceCents, plan.currency)}
                   </span>
                   <span className="text-xs text-white/40">
@@ -328,10 +332,18 @@ export default function PlanPicker({
                 )}
               </div>
 
-              <ul className="space-y-2 mb-6 flex-1">
+              <ul className="space-y-2.5 mb-6 flex-1">
                 {bullets.map((line) => (
-                  <li key={line} className="flex items-start gap-2 text-xs text-white/65">
-                    <Check className="w-3.5 h-3.5 text-accent-ink shrink-0 mt-0.5" />
+                  <li key={line} className="flex items-start gap-2.5 text-[13px] text-white/70">
+                    <span
+                      className={`w-4 h-4 rounded-full grid place-items-center shrink-0 mt-0.5 ${
+                        featured
+                          ? "bg-[#0D110D]/18 text-[#0D110D]"
+                          : "bg-[var(--accent-soft)] text-[var(--accent-ink)]"
+                      }`}
+                    >
+                      <Check className="w-2.5 h-2.5" strokeWidth={3} />
+                    </span>
                     <span className="leading-relaxed">{line}</span>
                   </li>
                 ))}
@@ -339,7 +351,13 @@ export default function PlanPicker({
 
               {canManage ? (
                 plan.isCurrent ? (
-                  <div className="flex items-center justify-center gap-1.5 text-xs font-medium text-accent-ink py-2.5 border border-accent/25 bg-accent/8 rounded-xl">
+                  <div
+                    className={`flex items-center justify-center gap-1.5 text-xs font-semibold py-3 rounded-full ${
+                      featured
+                        ? "bg-[#0D110D]/12 text-[#0D110D]"
+                        : "bg-[var(--accent-soft)] text-[var(--accent-ink)]"
+                    }`}
+                  >
                     <Check className="w-3.5 h-3.5" strokeWidth={2.5} />
                     Currently active
                   </div>
@@ -348,9 +366,13 @@ export default function PlanPicker({
                     type="button"
                     disabled={pending}
                     onClick={() => buy(plan.id)}
-                    className={`group ${
-                      featured ? "btn-primary" : "btn-secondary"
-                    } w-full justify-center text-sm font-semibold disabled:opacity-50`}
+                    className={`group w-full justify-center text-sm font-semibold disabled:opacity-50 ${
+                      featured
+                        ? "btn-primary !bg-[#0D110D] !text-[#FFFFFF]"
+                        : top
+                          ? "btn-primary"
+                          : "btn-secondary"
+                    }`}
                   >
                     {busy === plan.id ? (
                       <Loader2 className="w-4 h-4 animate-spin" />

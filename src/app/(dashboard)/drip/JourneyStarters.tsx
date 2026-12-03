@@ -47,13 +47,13 @@ export default function JourneyStarters({
   );
 
   return (
-    <div className="rounded-3xl border border-white/10 bg-white/3 p-5">
-      <div className="flex items-start gap-3 mb-4">
-        <div className="w-9 h-9 rounded-xl bg-accent/15 flex items-center justify-center shrink-0">
-          <Sparkles className="w-4.5 h-4.5 text-accent-ink" />
+    <div className="glass-card p-5 md:p-6">
+      <div className="flex items-start gap-3 mb-5">
+        <div className="w-11 h-11 rounded-full bg-[var(--accent)] grid place-items-center shrink-0">
+          <Sparkles className="w-5 h-5 text-[#0D110D]" strokeWidth={2.25} />
         </div>
         <div className="min-w-0">
-          <h2 className="font-semibold">Start from a ready-made journey</h2>
+          <h2 className="text-[19px] font-bold">Start from a ready-made journey</h2>
           <p className="text-xs text-white/50 mt-0.5 leading-relaxed max-w-2xl">
             Pick what you do. The messages, the gaps and the WhatsApp templates are all written —
             they go to Meta for approval and the sequence waits as a draft until you switch it on.
@@ -64,15 +64,15 @@ export default function JourneyStarters({
       {/* The trade picker. Chips rather than a dropdown: the list is the
           answer to "is my kind of business in here", and a closed dropdown
           does not answer it. */}
-      <div className="flex flex-wrap gap-2 mb-4">
+      <div className="flex flex-wrap gap-2 mb-5">
         {trades.map((name) => (
           <button
             key={name}
             type="button"
             onClick={() => setTrade(name)}
-            className={`px-3 py-1.5 rounded-full text-xs font-medium border transition-all ${
+            className={`px-4 py-2 rounded-full text-[13px] font-semibold border transition-all ${
               trade === name
-                ? "border-accent/50 bg-accent/15 text-accent-ink"
+                ? "border-transparent bg-[var(--accent)] text-[#0D110D]"
                 : "border-white/12 bg-white/4 text-white/60 hover:border-white/25"
             }`}
           >
@@ -81,7 +81,7 @@ export default function JourneyStarters({
         ))}
       </div>
 
-      <div className="grid gap-3 lg:grid-cols-2">
+      <div className="grid gap-4 lg:grid-cols-2">
         {shown.map((starter) => (
           <StarterCard key={starter.key} starter={starter} onUse={() => setChosen(starter)} />
         ))}
@@ -105,29 +105,35 @@ function StarterCard({ starter, onUse }: { starter: JourneyStarter; onUse: () =>
   const event = APPOINTMENT_EVENTS.find((entry) => entry.key === starter.event);
 
   return (
-    <div className="rounded-2xl border border-white/10 bg-white/4 p-4 flex flex-col">
+    <div className="rounded-[1.5rem] border border-white/10 bg-[var(--card-bg)] p-5 flex flex-col">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <h3 className="text-sm font-semibold leading-snug">{starter.name}</h3>
-          <div className="flex flex-wrap items-center gap-2 mt-1.5">
-            <span className="text-[11px] px-2 py-0.5 rounded-full bg-white/8 text-white/60">
+          <h3 className="text-[15px] font-bold leading-snug">{starter.name}</h3>
+          <div className="flex flex-wrap items-center gap-2 mt-2">
+            <span className="text-[11.5px] font-semibold px-2.5 py-1 rounded-full bg-[var(--accent-soft)] text-[var(--accent-ink)]">
               {starter.industry}
             </span>
-            <span className="text-[11px] text-white/45">{describeStarter(starter)}</span>
+            <span className="text-[11.5px] text-white/45">{describeStarter(starter)}</span>
           </div>
         </div>
       </div>
 
-      <p className="text-xs text-white/50 mt-2.5 leading-relaxed">{starter.description}</p>
+      <p className="text-[13px] text-white/55 mt-3 leading-relaxed">{starter.description}</p>
 
-      <p className="text-[11px] text-white/40 mt-2">
-        Starts: <span className="text-white/60">{event?.label.toLowerCase() ?? starter.event}</span>
+      {/* The shape of the journey, before any of its words.
+          A sequence is "how many messages, how far apart", and that was
+          only answerable by expanding the card and adding up four wait
+          times by hand. Drawn as a rail it is one glance. */}
+      <StepRail starter={starter} />
+
+      <p className="text-[11.5px] text-white/40 mt-3">
+        Starts <span className="text-white/65">{event?.label.toLowerCase() ?? starter.event}</span>
       </p>
 
       <button
         type="button"
         onClick={() => setOpen((value) => !value)}
-        className="flex items-center gap-1.5 text-[11px] font-medium text-white/55 hover:text-white/80 mt-3 transition-colors"
+        className="flex items-center gap-1.5 text-[12px] font-semibold text-white/55 hover:text-white/85 mt-3 transition-colors"
       >
         <ChevronDown className={`w-3.5 h-3.5 transition-transform ${open ? "rotate-180" : ""}`} />
         {open ? "Hide the messages" : "Read the messages"}
@@ -164,13 +170,69 @@ function StarterCard({ starter, onUse }: { starter: JourneyStarter; onUse: () =>
         </div>
       )}
 
-      <div className="mt-4 pt-3 border-t border-white/8 flex justify-end">
-        <button type="button" onClick={onUse} className="btn-primary text-xs">
+      <div className="mt-auto pt-4 flex justify-end">
+        <button type="button" onClick={onUse} className="btn-primary text-[13px] font-semibold">
           <Wand2 className="w-3.5 h-3.5" />
-          Use this
+          Use this journey
         </button>
       </div>
     </div>
+  );
+}
+
+/**
+ * The journey as a numbered rail: a dot per message, the gap written
+ * underneath it.
+ *
+ * A step's waitMinutes is the gap to the NEXT message, not the wait
+ * before itself — which is why the last step in every starter stores
+ * zero, and why describeStarter sums all but the last one. So the moment
+ * a step arrives is the sum of the steps before it, and the last step's
+ * own number is never added to anything.
+ *
+ * Cumulative, because that is the question being asked. "Three days,
+ * then four days, then six months" is not a date; "day 7" is.
+ */
+function StepRail({ starter }: { starter: JourneyStarter }) {
+  const stops = starter.steps.map((step, index) => ({
+    key: step.slug,
+    number: index + 1,
+    when:
+      index === 0
+        ? "Same day"
+        : describeDuration(
+            starter.steps
+              .slice(0, index)
+              .reduce((total, earlier) => total + earlier.waitMinutes, 0)
+          ),
+  }));
+
+  return (
+    <ol className="flex items-start gap-1 mt-4">
+      {stops.map((stop, index) => (
+        <li key={stop.key} className="flex-1 min-w-0 flex flex-col items-center text-center">
+          <div className="flex items-center w-full">
+            {/* Half-width rules either side of each dot, so the line
+                starts and ends at the first and last dot rather than
+                running off the edge of the card. */}
+            <span
+              className={`h-px flex-1 ${index === 0 ? "bg-transparent" : "bg-white/15"}`}
+              aria-hidden
+            />
+            <span className="w-7 h-7 shrink-0 rounded-full bg-[var(--accent)] text-[#0D110D] text-[12px] font-bold grid place-items-center">
+              {stop.number}
+            </span>
+            <span
+              className={`h-px flex-1 ${index === stops.length - 1 ? "bg-transparent" : "bg-white/15"}`}
+              aria-hidden
+            />
+          </div>
+          <span className="text-[11px] text-white/45 mt-1.5 leading-tight px-0.5 break-words">
+            {stop.when}
+          </span>
+        </li>
+      ))}
+    </ol>
   );
 }
 

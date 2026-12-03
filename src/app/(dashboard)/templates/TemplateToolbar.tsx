@@ -93,7 +93,7 @@ export function DeleteTemplateButton({ id, name }: { id: string; name: string })
       type="button"
       onClick={() => setConfirming(true)}
       aria-label={`Delete ${name}`}
-      className="p-1.5 rounded-lg text-white/30 hover:text-[#F87171] hover:bg-white/8 transition-colors"
+      className="w-9 h-9 rounded-full grid place-items-center border border-white/12 text-white/45 hover:text-[#F87171] hover:border-[#F87171]/40 transition-colors"
     >
       <Trash2 className="w-3.5 h-3.5" />
     </button>
@@ -108,9 +108,13 @@ export function DeleteTemplateButton({ id, name }: { id: string; name: string })
  * now nothing mounted the builder with them: a template Meta refused could
  * only be deleted and retyped, which is the worst moment to lose the work.
  *
- * Rendered twice per row — around the name, because that is what people try
- * to click, and as a pencil beside delete, because a name that opens an
- * editor is not discoverable on its own.
+ * Rendered twice per card — around the name, because that is what people
+ * try to click, and as a pencil in the footer, because a name that opens
+ * an editor is not discoverable on its own.
+ *
+ * "title" is the card heading: the same button, at the weight a card
+ * heading needs. The old "name" variant drew it as monospace code, which
+ * is right in a table of identifiers and wrong as the title of a card.
  */
 export function EditTemplateButton({
   template,
@@ -120,14 +124,25 @@ export function EditTemplateButton({
 }: {
   template: StoredTemplate;
   liveAtMeta: boolean;
-  variant: "name" | "icon";
+  variant: "name" | "title" | "icon";
   numbers?: TemplateTarget[];
 }) {
   const [open, setOpen] = useState(false);
 
   return (
     <>
-      {variant === "name" ? (
+      {variant === "title" ? (
+        <button
+          type="button"
+          onClick={() => setOpen(true)}
+          className="text-left block w-full group"
+          title={`Open ${template.name}`}
+        >
+          <span className="text-[15px] font-bold break-words group-hover:text-accent-ink transition-colors">
+            {template.name}
+          </span>
+        </button>
+      ) : variant === "name" ? (
         <button
           type="button"
           onClick={() => setOpen(true)}
@@ -143,7 +158,7 @@ export function EditTemplateButton({
           type="button"
           onClick={() => setOpen(true)}
           aria-label={`Edit ${template.name}`}
-          className="p-1.5 rounded-lg text-white/30 hover:text-accent-ink hover:bg-white/8 transition-colors"
+          className="w-9 h-9 rounded-full grid place-items-center border border-white/12 text-white/45 hover:text-accent-ink hover:border-accent/40 transition-colors"
         >
           <Pencil className="w-3.5 h-3.5" />
         </button>
