@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useSyncExternalStore } from "react";
 import { Moon, Sun } from "lucide-react";
 
 export type Theme = "dark" | "light";
@@ -27,32 +27,62 @@ export function readTheme(): Theme {
   return document.documentElement.getAttribute("data-theme") === "light" ? "light" : "dark";
 }
 
-/** Current theme, kept in sync with whatever the toggle last wrote. */
+/**
+ * The data-theme attribute, watched.
+ *
+ * The attribute is the single source of truth — the blocking script sets
+ * it before first paint and the toggle rewrites it — so anything that
+ * changes it, including another tab writing storage, is picked up here.
+ */
+function subscribe(onChange: () => void): () => void {
+  const observer = new MutationObserver(onChange);
+  observer.observe(document.documentElement, {
+    attributes: true,
+    attributeFilter: ["data-theme"],
+  });
+  return () => observer.disconnect();
+}
+
+/**
+ * Current theme, kept in sync with whatever the toggle last wrote.
+ *
+ * useSyncExternalStore rather than an effect that calls setState. The
+ * theme is a value that lives outside React — in a DOM attribute set by
+ * a script that runs before React exists — which is exactly what this
+ * hook is for. The effect version had to set state on mount to pick the
+ * real value up, which React 19 reports as a cascading render, and it
+ * read the wrong value for one commit on every single page.
+ */
 export function useTheme(): Theme {
-  const [theme, setTheme] = useState<Theme>("light");
+  return useSyncExternalStore(subscribe, readTheme, serverTheme);
+}
 
-  useEffect(() => {
-    setTheme(readTheme());
-    // The attribute is the single source of truth, so anything that changes
-    // it — including another tab writing storage — is picked up here.
-    const observer = new MutationObserver(() => setTheme(readTheme()));
-    observer.observe(document.documentElement, {
-      attributes: true,
-      attributeFilter: ["data-theme"],
-    });
-    return () => observer.disconnect();
-  }, []);
+/**
+ * What the server renders with, and the client's first commit matches.
+ *
+ * The server cannot know which theme the browser chose. Returning the
+ * light default here and the real attribute from readTheme is how this
+ * hook is meant to be used: React renders the server value during
+ * hydration and swaps in the real one immediately after, with no
+ * mismatch warning and no setState.
+ */
+function serverTheme(): Theme {
+  return "light";
+}
 
-  return theme;
+/**
+ * The same value, but null until hydration has happened.
+ *
+ * For the toggle itself, which draws a moon or a sun. Rendering either
+ * one from the server default means showing the wrong icon for a frame
+ * on half of all page loads; null lets it hold the space instead.
+ */
+function useThemeOnceMounted(): Theme | null {
+  return useSyncExternalStore(subscribe, readTheme, () => null);
 }
 
 export default function ThemeToggle() {
-  const theme = useTheme();
-  const [mounted, setMounted] = useState(false);
-
-  // The server has no idea which theme the browser chose, so rendering the
-  // real icon before hydration guarantees a mismatch. Hold the space instead.
-  useEffect(() => setMounted(true), []);
+  const theme = useThemeOnceMounted();
 
   const flip = () => {
     const next: Theme = readTheme() === "light" ? "dark" : "light";
@@ -68,18 +98,16 @@ export default function ThemeToggle() {
     <button
       type="button"
       onClick={flip}
-      aria-label={theme === "light" ? "Switch to dark mode" : "Switch to light mode"}
-      title={theme === "light" ? "Switch to dark mode" : "Switch to light mode"}
-      className="w-9 h-9 rounded-xl border border-white/12 bg-white/4 hover:bg-white/8 hover:border-white/25 transition-colors flex items-center justify-center text-white/60 hover:text-white"
+      aria-label={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
+      title={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
+      className="w-9 h-9 rounded-full border border-white/12 bg-white/4 hover:bg-white/8 hover:border-white/25 transition-colors flex items-center justify-center text-white/60 hover:text-white"
     >
-      {mounted ? (
-        theme === "light" ? (
-          <Moon className="w-4 h-4" />
-        ) : (
-          <Sun className="w-4 h-4" />
-        )
-      ) : (
+      {theme === null ? (
         <span className="w-4 h-4" />
+      ) : theme === "light" ? (
+        <Moon className="w-4 h-4" />
+      ) : (
+        <Sun className="w-4 h-4" />
       )}
     </button>
   );

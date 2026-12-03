@@ -4,12 +4,9 @@ import { useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   ShoppingCart,
-  Heart,
   GraduationCap,
   Home,
   Building2,
-  Users,
-  Briefcase,
   Stethoscope,
 } from "lucide-react";
 import Link from "next/link";

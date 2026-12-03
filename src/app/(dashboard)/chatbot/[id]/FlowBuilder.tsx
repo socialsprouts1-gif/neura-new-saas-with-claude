@@ -332,7 +332,12 @@ function KeywordsEditor({
   onChange: (next: unknown) => void;
   placeholder?: string;
 }) {
-  const keywords: string[] = Array.isArray(value) ? (value as string[]) : [];
+  // Memoised rather than rebuilt each render: `commit` below depends on
+  // it, and a fresh [] every render means a fresh callback every render.
+  const keywords = useMemo<string[]>(
+    () => (Array.isArray(value) ? (value as string[]) : []),
+    [value]
+  );
   const [draft, setDraft] = useState("");
 
   // One place decides what a keyword is, so a paste of "hi, hey,, HEY" and a

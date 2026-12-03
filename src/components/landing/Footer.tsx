@@ -1,4 +1,3 @@
-import BrandMark from "@/components/ui/BrandMark";
 import Link from "next/link";
 import BrandWordmark from "./BrandWordmark";
 import { DEFAULT_BRAND, brandName, type BrandContent } from "@/lib/site-content";
