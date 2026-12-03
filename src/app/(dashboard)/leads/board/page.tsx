@@ -1,6 +1,6 @@
 import { createClient } from "@/lib/supabase/server";
 import { requireFeature } from "@/lib/org";
-import { HeroHeader, EmptyState } from "@/components/ui/primitives";
+import { EmptyState, HeroHeader, LoadFailed } from "@/components/ui/primitives";
 import LeadBoard, { type LeadCard } from "./LeadBoard";
 import type { LeadStage } from "@/types/portal";
 
@@ -54,10 +54,7 @@ export default async function LeadBoardPage() {
       />
 
       {error ? (
-        <EmptyState
-          title="Couldn't load leads"
-          description={`${error.message}. If this mentions a missing column, run the latest migration in supabase/setup.sql.`}
-        />
+        <LoadFailed error={error.message} />
       ) : leads.length === 0 ? (
         <EmptyState
           title="No leads yet"

@@ -2,7 +2,7 @@ import { createClient } from "@/lib/supabase/server";
 import { requireFeature } from "@/lib/org";
 import { setOptOut } from "../manage-actions";
 import ActionForm from "@/components/ui/ActionForm";
-import { PageHeader, Card, StatCard, Badge, Table, Td, EmptyState } from "@/components/ui/primitives";
+import { Badge, Card, EmptyState, LoadFailed, PageHeader, StatCard, Table, Td } from "@/components/ui/primitives";
 import { formatDateTime } from "@/types/admin";
 
 export default async function OptsPage() {
@@ -50,10 +50,7 @@ export default async function OptsPage() {
       </Card>
 
       {error ? (
-        <EmptyState
-          title="Couldn't load contacts"
-          description={`${error.message}. If this mentions a missing column, run supabase/setup.sql again.`}
-        />
+        <LoadFailed error={error.message} />
       ) : all.length > 0 ? (
         <Table head={["Contact", "Number", "Status", "Since", "Reason", ""]}>
           {all.map((contact) => (

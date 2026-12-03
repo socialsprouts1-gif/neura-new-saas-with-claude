@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import { requireFeature } from "@/lib/org";
-import { HeroHeader, EmptyState, StatCard } from "@/components/ui/primitives";
+import { EmptyState, HeroHeader, LoadFailed, StatCard } from "@/components/ui/primitives";
 import { LEAD_STAGES, type LeadStage } from "@/types/portal";
 
 const STAGE_LABEL: Record<LeadStage, string> = {
@@ -68,10 +68,7 @@ export default async function LeadStatusPage() {
       />
 
       {error ? (
-        <EmptyState
-          title="Couldn't load leads"
-          description={`${error.message}. If this mentions a missing column, run the latest migration in supabase/setup.sql.`}
-        />
+        <LoadFailed error={error.message} />
       ) : total === 0 ? (
         <EmptyState
           title="No leads yet"

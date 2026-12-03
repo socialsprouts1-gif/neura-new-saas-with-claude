@@ -2,7 +2,7 @@ import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import { requireFeature } from "@/lib/org";
 import { listActiveConnections, optionLabel } from "@/lib/connections";
-import { PageHeader, Card, StatCard, EmptyState } from "@/components/ui/primitives";
+import { Card, EmptyState, LoadFailed, PageHeader, StatCard } from "@/components/ui/primitives";
 import { shipmentStage, describeQueue, type ShipmentRow } from "@/lib/shipment-stage";
 import ShipmentList, { type ShipmentOrder } from "./ShipmentList";
 import NewShipmentOrder from "./NewShipmentOrder";
@@ -118,10 +118,7 @@ export default async function ShipmentsPage() {
       )}
 
       {error ? (
-        <EmptyState
-          title="Couldn't load shipments"
-          description={`${error.message}. If this mentions a missing column, run supabase/updates/run-me-latest.sql.`}
-        />
+        <LoadFailed error={error.message} />
       ) : orders.length === 0 ? (
         <EmptyState
           title="Nothing to ship"

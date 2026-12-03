@@ -3,7 +3,7 @@ import { createClient } from "@/lib/supabase/server";
 import { requireOrg } from "@/lib/org";
 import { createContact, deleteContact, importContacts } from "../actions";
 import ActionForm, { Field } from "@/components/ui/ActionForm";
-import { PageHeader, Card, Badge, Table, Td, EmptyState } from "@/components/ui/primitives";
+import { Badge, Card, EmptyState, LoadFailed, PageHeader, Table, Td } from "@/components/ui/primitives";
 import { formatDate } from "@/types/admin";
 
 export default async function ContactsPage({
@@ -55,10 +55,7 @@ export default async function ContactsPage({
           </form>
 
           {error ? (
-            <EmptyState
-              title="Couldn't load contacts"
-              description={`${error.message}. If this mentions a missing relation, the database migrations haven't been applied yet.`}
-            />
+            <LoadFailed error={error.message} />
           ) : contacts && contacts.length > 0 ? (
             <Table head={["Name", "WhatsApp number", "Tags", "Added", ""]}>
               {contacts.map((c) => (

@@ -3,7 +3,7 @@ import { requireFeature } from "@/lib/org";
 import { listActiveConnections, optionLabel } from "@/lib/connections";
 import { saveFaqEntry, addFaqStarters } from "../portal-actions";
 import ActionForm, { Field, SelectField, TextareaField } from "@/components/ui/ActionForm";
-import { PageHeader, Card, StatCard, EmptyState } from "@/components/ui/primitives";
+import { Card, LoadFailed, PageHeader, StatCard } from "@/components/ui/primitives";
 import FaqCard from "./FaqCard";
 import type { FaqEntry } from "@/types/portal";
 
@@ -67,10 +67,7 @@ export default async function FaqBotPage() {
       <div className="grid lg:grid-cols-[1fr_360px] gap-6 items-start">
         <div className="order-2 lg:order-1 space-y-3">
           {error ? (
-            <EmptyState
-              title="Couldn't load FAQs"
-              description={`${error.message}. If this mentions a missing relation, the portal migration hasn't been applied yet.`}
-            />
+            <LoadFailed error={error.message} />
           ) : all.length > 0 ? (
             all.map((entry) => (
               <FaqCard key={entry.id} entry={entry} numbers={numbers} />

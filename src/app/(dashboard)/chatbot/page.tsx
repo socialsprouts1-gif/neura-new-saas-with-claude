@@ -4,7 +4,7 @@ import { listActiveConnections, optionLabel } from "@/lib/connections";
 import { claimedNumbers } from "@/lib/number-claims";
 import BotToolbar from "./BotToolbar";
 import ChatbotTable, { type BotRow } from "./ChatbotTable";
-import { PageHeader, StatCard, EmptyState } from "@/components/ui/primitives";
+import { EmptyState, LoadFailed, PageHeader, StatCard } from "@/components/ui/primitives";
 import { Bot, Power, Smartphone, Workflow } from "lucide-react";
 import type { FlowNode } from "@/types/flow";
 
@@ -88,10 +88,7 @@ export default async function ChatbotPage() {
       </div>
 
       {error ? (
-        <EmptyState
-          title="Couldn't load chatbots"
-          description={`${error.message}. If this mentions a missing relation or column, run supabase/setup.sql again — the flow builder added columns.`}
-        />
+        <LoadFailed error={error.message} />
       ) : rows.length > 0 ? (
         <ChatbotTable bots={rows} numbers={numbers} />
       ) : (

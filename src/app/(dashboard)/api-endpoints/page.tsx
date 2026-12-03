@@ -3,7 +3,7 @@ import { createClient } from "@/lib/supabase/server";
 import { requireFeature } from "@/lib/org";
 import { createApiKey, revokeApiKey } from "../portal-actions";
 import ActionForm, { Field } from "@/components/ui/ActionForm";
-import { PageHeader, Card, Badge, Table, Td, EmptyState } from "@/components/ui/primitives";
+import { Badge, Card, EmptyState, LoadFailed, PageHeader, Table, Td } from "@/components/ui/primitives";
 import { formatDate } from "@/types/admin";
 
 const ENDPOINTS = [
@@ -61,10 +61,7 @@ export default async function ApiEndpointsPage() {
               API keys
             </h2>
             {error ? (
-              <EmptyState
-                title="Couldn't load API keys"
-                description={`${error.message}. If this mentions a missing relation, the portal migration hasn't been applied yet.`}
-              />
+              <LoadFailed error={error.message} />
             ) : keys && keys.length > 0 ? (
               <Table head={["Name", "Key", "Scopes", "Last used", "State", ""]}>
                 {keys.map((k) => {

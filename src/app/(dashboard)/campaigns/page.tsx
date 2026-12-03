@@ -3,10 +3,11 @@ import { createClient } from "@/lib/supabase/server";
 import { requireFeature } from "@/lib/org";
 import { listActiveConnections, optionLabel } from "@/lib/connections";
 import {
-  PageHeader,
-  StatCard,
   Badge,
   EmptyState,
+  LoadFailed,
+  PageHeader,
+  StatCard,
   statusTone,
 } from "@/components/ui/primitives";
 import { formatDate } from "@/types/admin";
@@ -185,10 +186,7 @@ export default async function CampaignsPage({
       </div>
 
       {error ? (
-        <EmptyState
-          title="Couldn't load campaigns"
-          description={`${error.message}. If this mentions a missing relation, run supabase/setup.sql again.`}
-        />
+        <LoadFailed error={error.message} />
       ) : rows.length > 0 ? (
         /* Cards, because a broadcast is not one row of facts.
            It carries a progress bar, a template that may not be approved

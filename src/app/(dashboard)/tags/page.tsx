@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import { requireOrg } from "@/lib/org";
-import { PageHeader, Card, StatCard, EmptyState } from "@/components/ui/primitives";
+import { Card, EmptyState, LoadFailed, PageHeader, StatCard } from "@/components/ui/primitives";
 
 export default async function TagsPage() {
   const { orgId } = await requireOrg();
@@ -42,10 +42,7 @@ export default async function TagsPage() {
       </div>
 
       {error ? (
-        <EmptyState
-          title="Couldn't load tags"
-          description={`${error.message}. If this mentions a missing column, run supabase/setup.sql again.`}
-        />
+        <LoadFailed error={error.message} />
       ) : tags.length > 0 ? (
         <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
           {tags.map(([tag, count]) => (

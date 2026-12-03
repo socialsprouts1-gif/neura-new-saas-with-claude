@@ -3,7 +3,7 @@ import { requireFeature } from "@/lib/org";
 import { saveMediaAsset } from "../portal-actions";
 import ActionForm, { Field, SelectField } from "@/components/ui/ActionForm";
 import GalleryBrowser from "./GalleryBrowser";
-import { Card, EmptyState } from "@/components/ui/primitives";
+import { Card, LoadFailed } from "@/components/ui/primitives";
 import type { MediaAsset } from "@/types/portal";
 
 export default async function GalleryPage() {
@@ -36,10 +36,7 @@ export default async function GalleryPage() {
   return (
     <div className="p-6 md:p-8">
       {error ? (
-        <EmptyState
-          title="Couldn't load media"
-          description={`${error.message}. If this mentions a missing relation or column, run supabase/setup.sql again — uploads added a storage bucket and a column.`}
-        />
+        <LoadFailed error={error.message} />
       ) : (
         <GalleryBrowser assets={all} orgId={orgId} stats={stats} />
       )}

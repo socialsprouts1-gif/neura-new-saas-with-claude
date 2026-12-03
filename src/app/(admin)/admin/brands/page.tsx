@@ -2,7 +2,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { requirePlatformAdmin } from "@/lib/org";
 import { addBrandOwner, removeBrandOwner, saveBrand } from "../brand-actions";
 import ActionForm, { Field } from "@/components/ui/ActionForm";
-import { PageHeader, Card, Badge, EmptyState } from "@/components/ui/primitives";
+import { Badge, Card, EmptyState, LoadFailed, PageHeader } from "@/components/ui/primitives";
 import { toBrandRow } from "@/lib/brand-access";
 
 // White-label front doors.
@@ -72,10 +72,7 @@ export default async function AdminBrandsPage() {
       <div className="grid lg:grid-cols-[1fr_360px] gap-6 items-start">
         <div className="order-2 lg:order-1 space-y-4">
           {error ? (
-            <EmptyState
-              title="Couldn't load brands"
-              description={`${error.message} — if this mentions a missing table, run supabase/updates/run-me-latest.sql.`}
-            />
+            <LoadFailed error={error.message} />
           ) : brands.length === 0 ? (
             <EmptyState
               title="No brands yet"

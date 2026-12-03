@@ -3,7 +3,7 @@ import { requireFeature } from "@/lib/org";
 import { saveReminder, cancelReminder } from "../portal-actions";
 import ActionForm, { Field, SelectField, TextareaField } from "@/components/ui/ActionForm";
 import { AlertTriangle, Bell, Check, Clock } from "lucide-react";
-import { PageHeader, Card, StatCard, Badge, EmptyState, statusTone } from "@/components/ui/primitives";
+import { Badge, Card, EmptyState, LoadFailed, PageHeader, StatCard, statusTone } from "@/components/ui/primitives";
 
 function formatWhen(iso: string) {
   return new Date(iso).toLocaleString("en-IN", {
@@ -66,10 +66,7 @@ export default async function RemindersPage() {
       <div className="grid lg:grid-cols-[1fr_340px] gap-6 items-start">
         <div className="order-2 lg:order-1">
           {error ? (
-            <EmptyState
-              title="Couldn't load reminders"
-              description={`${error.message}. If this mentions a missing relation, the portal migration hasn't been applied yet.`}
-            />
+            <LoadFailed error={error.message} />
           ) : all.length > 0 ? (
             /* Cards in one column. The old table's widest column was
                the title and its narrowest was the note underneath it,

@@ -1,6 +1,6 @@
 import { createClient } from "@/lib/supabase/server";
 import { requireFeature } from "@/lib/org";
-import { HeroHeader, EmptyState, StatCard } from "@/components/ui/primitives";
+import { EmptyState, HeroHeader, LoadFailed, StatCard } from "@/components/ui/primitives";
 import ActionForm, { Field, SelectField, TextareaField } from "@/components/ui/ActionForm";
 import { saveTransaction } from "../leads-actions";
 import TransactionRow, { type TransactionItem } from "./TransactionRow";
@@ -71,10 +71,7 @@ export default async function TransactionsPage() {
       <div className="grid lg:grid-cols-[1fr_340px] gap-6 items-start">
         <div className="order-2 lg:order-1">
           {error ? (
-            <EmptyState
-              title="Couldn't load transactions"
-              description={`${error.message}. If this mentions a missing relation, run the latest migration in supabase/setup.sql.`}
-            />
+            <LoadFailed error={error.message} />
           ) : items.length === 0 ? (
             <EmptyState
               title="No transactions yet"

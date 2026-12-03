@@ -2,7 +2,7 @@ import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import { requireOrg } from "@/lib/org";
 import { listConnections, optionLabel } from "@/lib/connections";
-import { EmptyState } from "@/components/ui/primitives";
+import { EmptyState, LoadFailed } from "@/components/ui/primitives";
 import ConversationList, {
   type ConversationRow,
   type Teammate,
@@ -58,10 +58,7 @@ export default async function InboxPage({
   if (error) {
     return (
       <div className="p-6 md:p-8">
-        <EmptyState
-          title="Couldn't load conversations"
-          description={`${error.message}. If this mentions a missing column, run the latest migration in supabase/setup.sql — the inbox added assignment and read tracking.`}
-        />
+        <LoadFailed error={error.message} />
       </div>
     );
   }

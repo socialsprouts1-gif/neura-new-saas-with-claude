@@ -1,6 +1,6 @@
 import { createAdminClient } from "@/lib/supabase/admin";
 import { requirePlatformAdmin } from "@/lib/org";
-import { PageHeader, StatCard, Card, Badge, Table, Td, EmptyState } from "@/components/ui/primitives";
+import { Badge, Card, EmptyState, LoadFailed, PageHeader, StatCard, Table, Td } from "@/components/ui/primitives";
 import { explainEmailFailure, NEVER_ATTEMPTED } from "@/lib/email-errors";
 import { checkFrom, ACCEPTED_NOT_DELIVERED } from "@/lib/deliverability";
 import { isEmailConfigured, emailIdentity } from "@/lib/email";
@@ -191,10 +191,7 @@ export default async function AdminEmailsPage() {
       </div>
 
       {error ? (
-        <EmptyState
-          title="Couldn't load the email log"
-          description={`${error.message}. If this mentions a missing relation, run supabase/updates/2026-09.sql — the email_log table comes from it.`}
-        />
+        <LoadFailed error={error.message} />
       ) : all.length > 0 ? (
         <Table head={["When", "To", "What", "Workspace", "Status", "Sent as", "What came back"]}>
           {all.map((row) => {

@@ -4,11 +4,12 @@ import { createClient } from "@/lib/supabase/server";
 import { requireFeature } from "@/lib/org";
 import { listActiveConnections, optionLabel } from "@/lib/connections";
 import {
-  PageHeader,
-  Card,
-  StatCard,
   Badge,
+  Card,
   EmptyState,
+  LoadFailed,
+  PageHeader,
+  StatCard,
   statusTone,
 } from "@/components/ui/primitives";
 // Named or positional — a template made in WhatsApp Manager usually uses
@@ -97,10 +98,7 @@ export default async function TemplatesPage() {
       )}
 
       {error ? (
-        <EmptyState
-          title="Couldn't load templates"
-          description={`${error.message}. If this mentions a missing relation, run supabase/setup.sql again.`}
-        />
+        <LoadFailed error={error.message} />
       ) : all.length > 0 ? (
         /* Cards rather than a table.
            A template is a message, and the question asked of this screen

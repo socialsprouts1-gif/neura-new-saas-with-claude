@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { describeLoadFailure } from "@/lib/data-error";
 import type { ReactNode } from "react";
 import type { LucideIcon } from "lucide-react";
 import { Banner, type SceneName } from "./Dimension";
@@ -107,6 +108,55 @@ export function EmptyState({
       <h3 className="font-semibold mb-1.5">{title}</h3>
       <p className="text-sm text-white/50 max-w-sm mx-auto">{description}</p>
       {action && <div className="mt-5">{action}</div>}
+    </div>
+  );
+}
+
+/**
+ * A screen whose data would not load.
+ *
+ * Every one of these used to print the database's own sentence and then
+ * name a SQL file to run — written for whoever installed the product and
+ * read by whoever is paying for it. The plain cause is what the screen
+ * says now; the original is still on the page, inside a disclosure that
+ * nobody has to open and no client ever will.
+ *
+ * `what` names the screen, so the heading can be about the thing somebody
+ * came for rather than about a query.
+ */
+export function LoadFailed({
+  error,
+  code,
+  what,
+}: {
+  /** Whatever the query handed back. */
+  error: string | null | undefined;
+  /** Postgres's SQLSTATE, when the caller has it. More reliable than text. */
+  code?: string | null;
+  /** "templates", "reminders" — lower case, plural, as a person would say it. */
+  what?: string;
+}) {
+  const fault = describeLoadFailure(error, code);
+
+  return (
+    <div className="glass-card p-8 sm:p-12 text-center">
+      <h3 className="font-semibold mb-1.5">
+        {what && fault.fault === "unknown" ? `Couldn't load your ${what}` : fault.heading}
+      </h3>
+      <p className="text-sm text-white/50 max-w-sm mx-auto leading-relaxed">{fault.message}</p>
+
+      {/* Native <details>, so this works in a server component with no
+          JavaScript at all — and so it is shut until somebody opens it. */}
+      {error && (
+        <details className="mt-5 text-left max-w-sm mx-auto">
+          <summary className="text-[12px] text-white/30 hover:text-white/60 cursor-pointer transition-colors list-none">
+            Technical details
+          </summary>
+          <p className="text-[12px] text-white/35 mt-2 leading-relaxed break-words font-mono">
+            {error}
+          </p>
+        </details>
+      )}
     </div>
   );
 }

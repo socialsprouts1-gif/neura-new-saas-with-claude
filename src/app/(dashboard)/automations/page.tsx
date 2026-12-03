@@ -2,7 +2,7 @@ import { createClient } from "@/lib/supabase/server";
 import { requireFeature } from "@/lib/org";
 import { createAutomation, toggleAutomation } from "../actions";
 import ActionForm, { Field, SelectField, TextareaField } from "@/components/ui/ActionForm";
-import { PageHeader, Card, Badge, Table, Td, EmptyState } from "@/components/ui/primitives";
+import { Badge, Card, EmptyState, LoadFailed, PageHeader, Table, Td } from "@/components/ui/primitives";
 import { formatDateTime } from "@/types/admin";
 
 const TRIGGER_LABELS: Record<string, string> = {
@@ -59,10 +59,7 @@ export default async function AutomationsPage() {
       <div className="grid lg:grid-cols-[1fr_340px] gap-6 items-start">
         <div className="order-2 lg:order-1">
           {error ? (
-            <EmptyState
-              title="Couldn't load automations"
-              description={`${error.message}. If this mentions a missing relation, the database migrations haven't been applied yet.`}
-            />
+            <LoadFailed error={error.message} />
           ) : flows && flows.length > 0 ? (
             <Table head={["Name", "Trigger", "Reply", "State", ""]}>
               {flows.map((f) => {

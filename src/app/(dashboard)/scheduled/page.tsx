@@ -7,11 +7,12 @@ import { scheduleMessage, cancelScheduledMessage } from "../portal-actions";
 import ActionForm from "@/components/ui/ActionForm";
 import ScheduleForm from "./ScheduleForm";
 import {
-  PageHeader,
-  Card,
-  StatCard,
   Badge,
+  Card,
   EmptyState,
+  LoadFailed,
+  PageHeader,
+  StatCard,
 } from "@/components/ui/primitives";
 import { describeWhen, dueForSend } from "@/lib/scheduled-message";
 import DueRunner from "./DueRunner";
@@ -124,10 +125,7 @@ export default async function ScheduledPage() {
       <div className="grid lg:grid-cols-[1fr_380px] gap-6 items-start">
         <div className="order-2 lg:order-1">
           {error ? (
-            <EmptyState
-              title="Couldn't load scheduled messages"
-              description={`${error.message}. If this mentions a missing relation, run supabase/updates/2026-09.sql — the scheduled_messages table comes from it.`}
-            />
+            <LoadFailed error={error.message} />
           ) : all.length > 0 ? (
             /* One card per message, in a single column.
                The old table put the message body in a third column

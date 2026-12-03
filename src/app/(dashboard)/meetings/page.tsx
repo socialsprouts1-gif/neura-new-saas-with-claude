@@ -1,6 +1,6 @@
 import { createClient } from "@/lib/supabase/server";
 import { requireFeature } from "@/lib/org";
-import { HeroHeader, EmptyState, StatCard } from "@/components/ui/primitives";
+import { HeroHeader, LoadFailed, StatCard } from "@/components/ui/primitives";
 import ActionForm, { Field, SelectField, TextareaField } from "@/components/ui/ActionForm";
 import { saveMeeting } from "../leads-actions";
 import { MEETING_PLATFORMS, PLATFORM_LABEL } from "@/lib/meeting-platform";
@@ -76,10 +76,7 @@ export default async function MeetingsPage() {
       <div className="grid lg:grid-cols-[1fr_340px] gap-6 items-start">
         <div className="order-2 lg:order-1 space-y-6">
           {error ? (
-            <EmptyState
-              title="Couldn't load meetings"
-              description={`${error.message}. If this mentions a missing relation, run the latest migration in supabase/setup.sql.`}
-            />
+            <LoadFailed error={error.message} />
           ) : (
             <>
               <section>

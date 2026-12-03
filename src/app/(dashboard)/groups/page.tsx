@@ -6,7 +6,7 @@ import { saveContactGroup, fillGroupFromTag } from "../manage-actions";
 import { listConnections } from "@/lib/connections";
 import { optionLabel } from "@/lib/number-identity";
 import ActionForm, { Field, SelectField } from "@/components/ui/ActionForm";
-import { PageHeader, Card, StatCard, EmptyState, Badge } from "@/components/ui/primitives";
+import { Badge, Card, EmptyState, LoadFailed, PageHeader, StatCard } from "@/components/ui/primitives";
 import { readRole } from "@/lib/group-identity";
 import GroupAvatar from "./GroupAvatar";
 import IconPicker from "./IconPicker";
@@ -105,10 +105,7 @@ export default async function GroupsPage() {
       <div className="grid lg:grid-cols-[1fr_360px] gap-6 items-start">
         <div className="order-2 lg:order-1 space-y-3">
           {error ? (
-            <EmptyState
-              title="Couldn't load groups"
-              description={`${error.message}. If this mentions a missing relation or column, run supabase/updates/run-me-latest.sql in the Supabase SQL editor.`}
-            />
+            <LoadFailed error={error.message} />
           ) : all.length > 0 ? (
             all.map((group) => {
               const tally = counts.get(group.id) ?? { total: 0, admins: 0 };

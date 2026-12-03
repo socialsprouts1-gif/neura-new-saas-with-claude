@@ -2,7 +2,7 @@ import { createClient } from "@/lib/supabase/server";
 import { requireFeature } from "@/lib/org";
 import { saveCannedMessage, deleteCannedMessage } from "../manage-actions";
 import ActionForm, { Field, TextareaField } from "@/components/ui/ActionForm";
-import { PageHeader, Card, StatCard, EmptyState } from "@/components/ui/primitives";
+import { Card, EmptyState, LoadFailed, PageHeader, StatCard } from "@/components/ui/primitives";
 
 export default async function CannedMessagesPage() {
   const { orgId } = await requireFeature("canned");
@@ -32,10 +32,7 @@ export default async function CannedMessagesPage() {
       <div className="grid lg:grid-cols-[1fr_360px] gap-6 items-start">
         <div className="order-2 lg:order-1 space-y-3">
           {error ? (
-            <EmptyState
-              title="Couldn't load replies"
-              description={`${error.message}. If this mentions a missing relation, run supabase/setup.sql again.`}
-            />
+            <LoadFailed error={error.message} />
           ) : all.length > 0 ? (
             all.map((reply) => (
               <Card key={reply.id}>

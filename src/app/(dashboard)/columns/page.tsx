@@ -2,7 +2,7 @@ import { createClient } from "@/lib/supabase/server";
 import { requireOrg } from "@/lib/org";
 import { saveContactColumn, deleteContactColumn } from "../manage-actions";
 import ActionForm, { Field, SelectField } from "@/components/ui/ActionForm";
-import { PageHeader, Card, StatCard, Badge, Table, Td, EmptyState } from "@/components/ui/primitives";
+import { Badge, Card, EmptyState, LoadFailed, PageHeader, StatCard, Table, Td } from "@/components/ui/primitives";
 import { COLUMN_TYPES } from "@/types/portal";
 
 export default async function ColumnsPage() {
@@ -33,10 +33,7 @@ export default async function ColumnsPage() {
       <div className="grid lg:grid-cols-[1fr_360px] gap-6 items-start">
         <div className="order-2 lg:order-1">
           {error ? (
-            <EmptyState
-              title="Couldn't load columns"
-              description={`${error.message}. If this mentions a missing relation, run supabase/setup.sql again.`}
-            />
+            <LoadFailed error={error.message} />
           ) : all.length > 0 ? (
             <Table head={["Label", "Variable", "Type", "Options", ""]}>
               {all.map((column) => (

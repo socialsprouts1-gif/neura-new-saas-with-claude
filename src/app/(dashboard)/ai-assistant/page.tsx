@@ -1,7 +1,7 @@
 import { createClient } from "@/lib/supabase/server";
 import { requireFeature } from "@/lib/org";
 import { listActiveConnections, optionLabel } from "@/lib/connections";
-import { PageHeader, StatCard, EmptyState } from "@/components/ui/primitives";
+import { LoadFailed, PageHeader, StatCard } from "@/components/ui/primitives";
 import { Power, Smartphone, Sparkles, Target } from "lucide-react";
 import AssistantTable, { type AssistantRow } from "./AssistantTable";
 import NumberConflicts from "../_components/NumberConflicts";
@@ -76,10 +76,7 @@ export default async function AiAssistantPage() {
       />
 
       {error ? (
-        <EmptyState
-          title="Couldn't load assistants"
-          description={`${error.message}. If this mentions a missing column, run the latest migration in supabase/setup.sql.`}
-        />
+        <LoadFailed error={error.message} />
       ) : (
         <AssistantTable assistants={assistants} numbers={numbers} />
       )}

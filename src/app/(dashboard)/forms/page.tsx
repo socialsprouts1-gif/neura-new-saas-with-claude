@@ -2,13 +2,14 @@ import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import { requireFeature } from "@/lib/org";
 import {
-  PageHeader,
-  Card,
-  StatCard,
   Badge,
+  Card,
+  EmptyState,
+  LoadFailed,
+  PageHeader,
+  StatCard,
   Table,
   Td,
-  EmptyState,
 } from "@/components/ui/primitives";
 import { Pencil } from "lucide-react";
 import { formatDate } from "@/types/admin";
@@ -91,10 +92,7 @@ export default async function FormsPage() {
       )}
 
       {error ? (
-        <EmptyState
-          title="Couldn't load forms"
-          description={`${error.message}. If this mentions a missing relation, run supabase/setup.sql again.`}
-        />
+        <LoadFailed error={error.message} />
       ) : all.length > 0 ? (
         <Table head={["Form", "Category", "Screens", "Number", "Status", "Created", ""]}>
           {all.map((flow) => {

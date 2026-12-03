@@ -1,7 +1,7 @@
 import { createClient } from "@/lib/supabase/server";
 import { requireOrg } from "@/lib/org";
 import { listActiveConnections, optionLabel } from "@/lib/connections";
-import { PageHeader, Card, Badge, EmptyState } from "@/components/ui/primitives";
+import { Badge, Card, EmptyState, LoadFailed, PageHeader } from "@/components/ui/primitives";
 import { Plug, Radio, Clock } from "lucide-react";
 import LocalTime from "@/components/ui/LocalTime";
 import { describeOutcome } from "@/lib/events";
@@ -162,10 +162,7 @@ export default async function ConnectionsPage() {
         </div>
 
         {eventsError ? (
-          <EmptyState
-            title="Couldn't load the log"
-            description={`${eventsError.message} — if this mentions a missing table, run supabase/updates/run-me-latest.sql.`}
-          />
+          <LoadFailed error={eventsError.message} />
         ) : eventRows.length === 0 ? (
           <EmptyState
             title="Nothing yet"

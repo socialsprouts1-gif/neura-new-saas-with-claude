@@ -19,7 +19,7 @@ import {
   X,
 } from "lucide-react";
 import ActionForm, { Field, SelectField, TextareaField } from "@/components/ui/ActionForm";
-import { Badge, EmptyState } from "@/components/ui/primitives";
+import { Badge, EmptyState, LoadFailed } from "@/components/ui/primitives";
 import { formatMoney } from "@/types/admin";
 import { parseCsv } from "@/lib/audience";
 import { parseProductSheet } from "@/lib/product-import";
@@ -258,10 +258,7 @@ function ProductsTab({
         )}
 
         {productsError ? (
-          <EmptyState
-            title="Couldn't load products"
-            description={`${productsError}. If this mentions a missing relation, the commerce migration has not been applied yet.`}
-          />
+          <LoadFailed error={productsError} />
         ) : products.length === 0 ? (
           <EmptyState
             title="No products yet"
