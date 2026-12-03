@@ -2,6 +2,7 @@ import { createClient } from "@/lib/supabase/server";
 import { requireOrg } from "@/lib/org";
 import { createSupportTicket } from "../actions";
 import ActionForm, { Field, SelectField, TextareaField } from "@/components/ui/ActionForm";
+import { Check, Clock, Flag, LifeBuoy } from "lucide-react";
 import { PageHeader, Card, StatCard, Badge, EmptyState, statusTone } from "@/components/ui/primitives";
 import { formatDate } from "@/types/admin";
 
@@ -19,15 +20,31 @@ export default async function SupportPage() {
 
   const all = tickets ?? [];
 
+  const openCount = all.filter((ticket) => ticket.status === "open").length;
+
   return (
     <div className="p-6 md:p-8">
       <PageHeader title="My support" subtitle="Raise an issue with the Neura Chat team and track it here." />
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
-        <StatCard label="Open" value={all.filter((t) => t.status === "open").length} />
-        <StatCard label="In progress" value={all.filter((t) => t.status === "pending").length} />
-        <StatCard label="Resolved" value={all.filter((t) => t.status === "resolved").length} />
-        <StatCard label="Total" value={all.length} />
+        <StatCard
+          label="Open"
+          value={openCount}
+          icon={Flag}
+          tone={openCount > 0 ? "alert" : "plain"}
+        />
+        <StatCard
+          label="In progress"
+          value={all.filter((t) => t.status === "pending").length}
+          icon={Clock}
+        />
+        <StatCard
+          label="Resolved"
+          value={all.filter((t) => t.status === "resolved").length}
+          icon={Check}
+          tone="ink"
+        />
+        <StatCard label="All tickets" value={all.length} icon={LifeBuoy} />
       </div>
 
       <div className="grid lg:grid-cols-[1fr_360px] gap-6 items-start">

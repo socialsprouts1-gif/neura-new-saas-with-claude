@@ -1,3 +1,4 @@
+import { FileCheck, Megaphone, MessageSquare, Send } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import { requireFeature } from "@/lib/org";
 import { listActiveConnections, optionLabel } from "@/lib/connections";
@@ -167,11 +168,13 @@ export default async function CampaignsPage({
       />
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
-        <StatCard label="Campaigns" value={rows.length} />
-        <StatCard label="Live" value={live} hint="Running or scheduled" />
-        <StatCard label="Messages sent" value={totalSent.toLocaleString()} />
+        <StatCard label="Campaigns" value={rows.length} icon={Megaphone} />
+        <StatCard label="Live now" value={live} hint="Running or scheduled" icon={Send} tone="ink" />
+        <StatCard label="Messages sent" value={totalSent.toLocaleString()} icon={MessageSquare} />
         <StatCard
           label="Approved templates"
+          tone="accent"
+          icon={FileCheck}
           value={approved}
           hint={
             options.length > approved

@@ -1,3 +1,4 @@
+import { CheckCircle2, Clock, FileText, XCircle } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import { requireFeature } from "@/lib/org";
 import { listActiveConnections, optionLabel } from "@/lib/connections";
@@ -52,6 +53,9 @@ export default async function TemplatesPage() {
     isDefault: connection.isDefault,
   }));
 
+  const approvedCount = all.filter((template) => template.status === "approved").length;
+  const rejectedCount = all.filter((template) => template.status === "rejected").length;
+
   return (
     <div className="p-6 md:p-8">
       <PageHeader
@@ -61,10 +65,25 @@ export default async function TemplatesPage() {
       />
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
-        <StatCard label="Templates" value={all.length} />
-        <StatCard label="Approved" value={all.filter((t) => t.status === "approved").length} />
-        <StatCard label="In review" value={all.filter((t) => t.status === "pending").length} />
-        <StatCard label="Rejected" value={all.filter((t) => t.status === "rejected").length} />
+        <StatCard label="Templates" value={all.length} icon={FileText} />
+        <StatCard
+          label="Approved"
+          value={`${approvedCount}/${all.length}`}
+          icon={CheckCircle2}
+          tone="accent"
+          hint="Only these can be sent"
+        />
+        <StatCard
+          label="In review"
+          value={all.filter((t) => t.status === "pending").length}
+          icon={Clock}
+        />
+        <StatCard
+          label="Rejected"
+          value={rejectedCount}
+          icon={XCircle}
+          tone={rejectedCount > 0 ? "alert" : "plain"}
+        />
       </div>
 
       {/* Without a connected number there is no WhatsApp account to submit

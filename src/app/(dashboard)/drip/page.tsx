@@ -167,8 +167,8 @@ export default async function DripPage() {
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <StatCard icon={Droplets} label="Sequences" value={String((campaigns ?? []).length)} />
-        <StatCard icon={Send} label="Running" value={String(live)} />
-        <StatCard icon={Users} label="People in a sequence" value={String(totalActive)} />
+        <StatCard icon={Send} label="Running now" value={String(live)} tone="ink" />
+        <StatCard icon={Users} label="People in a sequence" value={String(totalActive)} tone={totalActive > 0 ? "accent" : "plain"} />
         <StatCard icon={CheckCircle2} label="Finished" value={String(totalDone)} />
       </div>
 

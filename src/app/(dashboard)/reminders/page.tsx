@@ -2,6 +2,7 @@ import { createClient } from "@/lib/supabase/server";
 import { requireFeature } from "@/lib/org";
 import { saveReminder, cancelReminder } from "../portal-actions";
 import ActionForm, { Field, SelectField, TextareaField } from "@/components/ui/ActionForm";
+import { AlertTriangle, Bell, Check, Clock } from "lucide-react";
 import { PageHeader, Card, StatCard, Badge, Table, Td, EmptyState, statusTone } from "@/components/ui/primitives";
 
 function formatWhen(iso: string) {
@@ -44,10 +45,22 @@ export default async function RemindersPage() {
       />
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
-        <StatCard label="Pending" value={pending.length} />
-        <StatCard label="Overdue" value={overdue.length} hint={overdue.length ? "Needs attention" : undefined} />
-        <StatCard label="Sent" value={all.filter((r) => r.status === "sent").length} />
-        <StatCard label="Total" value={all.length} />
+        <StatCard label="Pending" value={pending.length} icon={Clock} />
+        <StatCard
+          label="Overdue"
+          value={overdue.length}
+          hint={overdue.length ? "Past their time" : undefined}
+          icon={AlertTriangle}
+          // Only an alarm when there is one to raise.
+          tone={overdue.length > 0 ? "alert" : "plain"}
+        />
+        <StatCard
+          label="Sent"
+          value={all.filter((r) => r.status === "sent").length}
+          icon={Check}
+          tone="ink"
+        />
+        <StatCard label="All reminders" value={all.length} icon={Bell} tone="accent" />
       </div>
 
       <div className="grid lg:grid-cols-[1fr_340px] gap-6 items-start">
