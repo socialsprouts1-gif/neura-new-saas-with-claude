@@ -5,7 +5,7 @@ import { usePathname } from "next/navigation";
 import BrandMark from "@/components/ui/BrandMark";
 import type { AppBrand } from "@/lib/app-brand";
 import { pathAllowed } from "@/lib/features";
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import {
   Bell,
   BookOpen,
@@ -22,7 +22,9 @@ import {
   Image as ImageIcon,
   LayoutDashboard,
   LifeBuoy,
+  Megaphone,
   MessageCircle,
+  MoreHorizontal,
   Phone,
   Plug,
   Radio,
@@ -152,7 +154,38 @@ const MAIN: NavItem[] = [
 ];
 
 /**
- * Everything below the brand mark. Shared by the desktop rail and the
+ * The eight that earn a permanent place.
+ *
+ * The full list is thirty entries, which is right for a product that
+ * does thirty things and wrong as the thing you steer with: a rail you
+ * have to read top to bottom is a rail you stop reading. These are the
+ * screens somebody opens during a working day; everything else is one
+ * press away under More, and nothing is removed.
+ *
+ * `match` is a path prefix, for the entries whose section has pages
+ * under it — /chatbot/<id> is still Chatbots, and /invoice/recurring is
+ * still Invoices. Entries without one light up on an exact path only,
+ * so Settings does not glow on every screen that happens to start with
+ * the same letters.
+ */
+const RAIL: Array<{
+  icon: (props: { className?: string }) => ReactNode;
+  label: string;
+  href: string;
+  match?: string;
+}> = [
+  { icon: LayoutDashboard, label: "Home", href: "/overview" },
+  { icon: MessageCircle, label: "Inbox", href: "/inbox" },
+  { icon: Bot, label: "Chatbots", href: "/chatbot", match: "/chatbot" },
+  { icon: Megaphone, label: "Broadcasts", href: "/campaigns" },
+  { icon: Users, label: "Contacts", href: "/contacts" },
+  { icon: CalendarCheck, label: "Bookings", href: "/appointments" },
+  { icon: DollarSign, label: "Invoices", href: "/invoice/list", match: "/invoice" },
+  { icon: Settings, label: "Settings", href: "/settings" },
+];
+
+/**
+ * Everything below the brand mark. Shared by the More drawer and the
  * mobile drawer so the two can never drift — one list, rendered twice.
  */
 export function SidebarNav({
@@ -273,12 +306,17 @@ export function SidebarBrand({ brand }: { brand?: AppBrand }) {
 }
 
 /**
- * The permanent rail, on screens wide enough to spare 240px for it.
+ * The permanent rail: eight icons with their names under them.
  *
- * Below that it is not rendered at all rather than hidden with CSS — on a
- * phone it was taking most of the screen and pushing every page off the
- * right edge, which is what made the whole product unusable on a phone.
- * The same list appears in MobileNav's drawer instead.
+ * Below the desktop breakpoint it is not rendered at all rather than
+ * hidden with CSS — on a phone it was taking most of the screen and
+ * pushing every page off the right edge, which is what made the whole
+ * product unusable on a phone. MobileNav's drawer carries the same list
+ * instead.
+ *
+ * Labels under the icons, not tooltips. An icon rail without words is a
+ * guessing game for anybody who did not build it, and a tooltip is
+ * something nobody on a trackpad ever sees.
  */
 export default function Sidebar({
   isPlatformAdmin = false,
@@ -293,20 +331,107 @@ export default function Sidebar({
   courierConnected?: boolean;
   brand?: AppBrand;
 }) {
+  const pathname = usePathname();
+  const [moreOpen, setMoreOpen] = useState(false);
+
+  // Escape shuts it, because it covers the page and the first thing
+  // anybody does to a thing covering the page is press Escape.
+  useEffect(() => {
+    if (!moreOpen) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setMoreOpen(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [moreOpen]);
+
+  // Hidden here and refused on the page itself, same as the full list.
+  const items = RAIL.filter((item) => pathAllowed(item.href, features));
+
   return (
-    // A floating ink rail, not a bordered column. The gap around it and
-    // the radius are what make the page read as cards on a surface; a
-    // full-height panel flush to the edge with a hairline border is the
-    // same colours arranged as a spreadsheet.
-    <aside className="on-ink hidden lg:flex flex-col w-60 rounded-[1.75rem] my-3 ml-3 h-[calc(100dvh-1.5rem)] sticky top-3 flex-shrink-0 overflow-hidden">
-      <SidebarBrand brand={brand} />
-      <SidebarNav
-        isPlatformAdmin={isPlatformAdmin}
-        ownsBrand={ownsBrand}
-        features={features}
-        courierConnected={courierConnected}
-      />
-    </aside>
+    <>
+      {/* A floating ink rail, not a bordered column. The gap around it
+          and the radius are what make the page read as cards on a
+          surface; a full-height panel flush to the edge with a hairline
+          border is the same colours arranged as a spreadsheet. */}
+      <aside className="on-ink hidden lg:flex flex-col items-center w-[5.75rem] rounded-[1.75rem] my-3 ml-3 h-[calc(100dvh-1.5rem)] sticky top-3 flex-shrink-0 overflow-hidden">
+        <Link href="/overview" className="h-16 flex items-center flex-shrink-0" aria-label="Dashboard">
+          <BrandMark size={34} src={brand?.logoUrl} alt={brand?.name?.trim() || "Neura Chat"} />
+        </Link>
+
+        <nav className="flex-1 overflow-y-auto overscroll-contain w-full px-2 pb-2 space-y-1">
+          {items.map((item) => {
+            const active = item.match
+              ? pathname === item.href || pathname.startsWith(`${item.match}/`)
+              : pathname === item.href;
+
+            return (
+              <Link
+                key={item.href}
+                href={item.href}
+                // A solid pill, not a tinted outline. On a dark rail a
+                // 10% wash reads as "slightly different" at a glance;
+                // the point of the marker is to be findable without
+                // reading, which is what the filled shape does.
+                className={`flex flex-col items-center gap-1 py-2.5 rounded-2xl transition-colors ${
+                  active
+                    ? "bg-[var(--accent)] text-[#0D110D]"
+                    : "text-white/55 hover:text-[#FFFFFF] hover:bg-white/8"
+                }`}
+              >
+                <item.icon className="w-5 h-5" />
+                <span className="text-[10.5px] font-semibold leading-none text-center">
+                  {item.label}
+                </span>
+              </Link>
+            );
+          })}
+        </nav>
+
+        {/* Everything else. Not a dustbin: the whole product is in here,
+            including the eight above it, so nothing has to be
+            remembered as "that one that used to be in the list". */}
+        <div className="w-full px-2 pb-3 flex-shrink-0">
+          <button
+            type="button"
+            onClick={() => setMoreOpen(true)}
+            aria-expanded={moreOpen}
+            className={`w-full flex flex-col items-center gap-1 py-2.5 rounded-2xl transition-colors ${
+              moreOpen
+                ? "bg-white/12 text-[#FFFFFF]"
+                : "text-white/55 hover:text-[#FFFFFF] hover:bg-white/8"
+            }`}
+          >
+            <MoreHorizontal className="w-5 h-5" />
+            <span className="text-[10.5px] font-semibold leading-none">More</span>
+          </button>
+        </div>
+      </aside>
+
+      {moreOpen && (
+        <>
+          {/* Dimmed, so the drawer reads as being in front of the page
+              rather than as part of it, and so a press anywhere shuts
+              it. */}
+          <button
+            type="button"
+            aria-label="Close the menu"
+            onClick={() => setMoreOpen(false)}
+            className="hidden lg:block fixed inset-0 z-40 bg-black/45 cursor-default"
+          />
+          <div className="on-ink hidden lg:flex fixed left-[6.5rem] top-3 bottom-3 z-50 w-64 rounded-[1.75rem] flex-col overflow-hidden shadow-2xl">
+            <SidebarBrand brand={brand} />
+            <SidebarNav
+              isPlatformAdmin={isPlatformAdmin}
+              ownsBrand={ownsBrand}
+              features={features}
+              courierConnected={courierConnected}
+              onNavigate={() => setMoreOpen(false)}
+            />
+          </div>
+        </>
+      )}
+    </>
   );
 }
 
