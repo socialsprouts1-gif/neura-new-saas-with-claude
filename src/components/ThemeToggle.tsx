@@ -17,16 +17,19 @@ export const THEME_STORAGE_KEY = "neura-theme";
  */
 export const THEME_INIT_SCRIPT = `(function(){try{var t=localStorage.getItem(${JSON.stringify(
   THEME_STORAGE_KEY
-)});if(!t){t=window.matchMedia("(prefers-color-scheme: light)").matches?"light":"dark";}document.documentElement.setAttribute("data-theme",t);}catch(e){document.documentElement.setAttribute("data-theme","dark");}})()`;
+)});if(!t){t=window.matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light";}document.documentElement.setAttribute("data-theme",t);}catch(e){document.documentElement.setAttribute("data-theme","light");}})()`;
 
 export function readTheme(): Theme {
-  if (typeof document === "undefined") return "dark";
+  // Light is the product's own look now, so it is what the server and a
+  // browser with no preference both assume. Dark is the alternative, not
+  // the default it used to be.
+  if (typeof document === "undefined") return "light";
   return document.documentElement.getAttribute("data-theme") === "light" ? "light" : "dark";
 }
 
 /** Current theme, kept in sync with whatever the toggle last wrote. */
 export function useTheme(): Theme {
-  const [theme, setTheme] = useState<Theme>("dark");
+  const [theme, setTheme] = useState<Theme>("light");
 
   useEffect(() => {
     setTheme(readTheme());

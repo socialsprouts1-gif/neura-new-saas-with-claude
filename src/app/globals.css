@@ -36,10 +36,10 @@
   --text-sm: 0.9375rem;      /* 15px, was 14 */
   --text-sm--line-height: 1.375rem;
 
-  --color-accent: #2E9E78;
-  --color-accent-ink: #58CFA3;
+  --color-accent: #50C34D;
+  --color-accent-ink: #1E7A2C;
   --color-accent2: #4E7FB5;
-  --color-accent2-ink: #7FADE0;
+  --color-accent2-ink: #1F5F8B;
 }
 
 /* Theming
@@ -85,76 +85,119 @@
 
    Every value below was checked against its background: nothing here sits
    under 4.5:1. */
-:root {
-  --brand-green: #2E9E78;
+:root,
+[data-theme="light"] {
+  /* Paper, ink and one green.
+     ---------------------------------------------------------------------
+     Sampled from the design rather than guessed at, which is why the
+     page is a pale sage and not a grey: the warmth is what stops a
+     screen full of white cards reading as a spreadsheet.
+
+     Every pair here was measured. The two that decide whether this works:
+     near-black on the green reaches 8.4:1, and white on the same green
+     reaches 2.3:1 — so text on the accent is always ink, never white.
+     That one rule is the difference between this palette and the neon
+     look it would otherwise collapse into. */
+  --brand-green: #50C34D;
   --brand-blue: #4E7FB5;
-  --brand-purple: #7A6CA8;
-  --dark-950: #0B0C0E;
-  --dark-900: #121416;
-  --dark-800: #1A1D20;
-  --dark-700: #23272B;
+  --brand-purple: #8376BB;
 
-  --app-bg: #0B0C0E;
-  --surface-1: #121416;
-  --surface-2: #0F1113;
-  --surface-3: #1A1D20;
+  /* The ink family. Used for the rail, for message bubbles and for any
+     card that has to pull rank on a page of white ones. */
+  --ink-950: #0D110D;
+  --ink-900: #141814;
+  --ink-800: #1D221D;
+  --ink-700: #2A302A;
+  --dark-950: #0D110D;
+  --dark-900: #141814;
+  --dark-800: #1D221D;
+  --dark-700: #2A302A;
 
-  --card-bg: rgba(255, 255, 255, 0.035);
-  --card-border: rgba(255, 255, 255, 0.08);
+  --app-bg: #E4E8D9;
+  --surface-1: #FDFDFD;
+  --surface-2: #EFF2E6;
+  /* Deliberately the ink, not a third tint: a dark panel on a pale page
+     is how the design separates "what you are reading" from "what you
+     are doing". */
+  --surface-3: #0D110D;
+
+  --card-bg: #FDFDFD;
+  --card-border: rgba(13, 17, 13, 0.07);
+  --card-shadow: 0 1px 2px rgba(13, 17, 13, 0.04), 0 10px 30px rgba(13, 17, 13, 0.06);
+
+  --btn-glow: 0 1px 2px rgba(13, 17, 13, 0.08);
+  --btn-glow-hover: 0 4px 14px rgba(13, 17, 13, 0.14);
+
+  /* --accent is a fill and carries ink. --accent-ink is the same green
+     doing the other job — being read as text on paper — which is a
+     different contrast problem and therefore a different value. */
+  --accent: #50C34D;
+  --accent-ink: #1E7A2C;
+  --accent-strong: #45B043;
+  /* What sits on top of the accent. Never white. */
+  --accent-on: #0D110D;
+  --accent-soft: #DBF4D4;
+  --accent-2: #4E7FB5;
+  --accent-2-ink: #1F5F8B;
+  --warn: #FDCA3E;
+  --warn-ink: #7A5B00;
+
+  /* Tailwind reads these, and the text-white trick below depends on them
+     being literals rather than var() indirections. */
+  --color-accent: #50C34D;
+  --color-accent-ink: #1E7A2C;
+  --color-accent2: #4E7FB5;
+  --color-accent2-ink: #1F5F8B;
+
+  /* The trick that makes a thousand `text-white/50`s work on paper.
+     Tailwind's white becomes ink, so every muted label written against a
+     dark background keeps its exact opacity and simply inverts. */
+  --color-white: #16181B;
+
+  --scrollbar: rgba(13, 17, 13, 0.2);
+
+  color-scheme: light;
+}
+
+[data-theme="dark"] {
+  /* The same product after dark. Same green, same shapes, same spacing —
+     only the paper changes. A dark mode that switches hue as well as
+     brightness reads as a second product. */
+  --color-white: #FFFFFF;
+
+  --app-bg: #0B0E0B;
+  --surface-1: #141814;
+  --surface-2: #101410;
+  --surface-3: #1D221D;
+
+  --card-bg: rgba(255, 255, 255, 0.04);
+  --card-border: rgba(255, 255, 255, 0.09);
   --card-shadow: 0 1px 2px rgba(0, 0, 0, 0.5), 0 12px 32px rgba(0, 0, 0, 0.35),
     inset 0 1px 0 rgba(255, 255, 255, 0.04);
 
-  /* Depth, not light. A real shadow under the button instead of a halo
-     around it. */
   --btn-glow: 0 1px 2px rgba(0, 0, 0, 0.5), 0 4px 12px rgba(0, 0, 0, 0.35);
   --btn-glow-hover: 0 2px 4px rgba(0, 0, 0, 0.5), 0 10px 24px rgba(0, 0, 0, 0.45);
 
-  /* The fill carries near-black text; the -ink variant is the same colour
-     doing the other job, which is being read as text on the page. They are
-     different values because those are different contrast problems. */
-  --accent: #2E9E78;
-  --accent-ink: #58CFA3;
-  --accent-strong: #268665;
+  /* The fill is the same green; the ink variant lifts so it stays legible
+     against black rather than sinking into it. */
+  --accent: #50C34D;
+  --accent-ink: #7BD978;
+  --accent-strong: #45B043;
+  --accent-on: #0D110D;
+  --accent-soft: rgba(80, 195, 77, 0.16);
   --accent-2: #4E7FB5;
   --accent-2-ink: #7FADE0;
+  --warn: #FDCA3E;
+  --warn-ink: #FDCA3E;
+
+  --color-accent: #50C34D;
+  --color-accent-ink: #7BD978;
+  --color-accent2: #4E7FB5;
+  --color-accent2-ink: #7FADE0;
+
   --scrollbar: rgba(255, 255, 255, 0.14);
 
   color-scheme: dark;
-}
-
-[data-theme="light"] {
-  /* Neutral ink, not the green-black it was. A page whose every border and
-     muted label carries a hint of the brand hue looks tinted rather than
-     designed. */
-  --color-white: #16181B;
-
-  --app-bg: #F6F7F8;
-  --surface-1: #FFFFFF;
-  --surface-2: #F0F1F3;
-  --surface-3: #E7E9EC;
-
-  --card-bg: #FFFFFF;
-  --card-border: rgba(22, 24, 27, 0.11);
-  --card-shadow: 0 1px 2px rgba(22, 24, 27, 0.05), 0 8px 24px rgba(22, 24, 27, 0.06);
-
-  --btn-glow: 0 1px 2px rgba(22, 24, 27, 0.12);
-  --btn-glow-hover: 0 4px 12px rgba(22, 24, 27, 0.18);
-
-  /* Fill stays light enough for near-black text to sit on it; the -ink
-     variants are the ones that have to survive on white. */
-  --accent: #1F9A72;
-  --accent-ink: #0E6B4E;
-  --accent-strong: #1A8763;
-  --accent-2: #4E7FB5;
-  --accent-2-ink: #1F5F8B;
-
-  --color-accent: #1F9A72;
-  --color-accent-ink: #0E6B4E;
-  --color-accent2: #4E7FB5;
-  --color-accent2-ink: #1F5F8B;
-  --scrollbar: rgba(22, 24, 27, 0.22);
-
-  color-scheme: light;
 }
 
 * {
@@ -200,7 +243,10 @@ body {
     backdrop-filter: blur(20px);
     background: var(--card-bg);
     border: 1px solid var(--card-border);
-    border-radius: 1rem;
+    /* 24px. The single biggest reason the design reads as friendly
+       rather than as a dashboard: at 16px a card is a box, at 24px it
+       is a card. */
+    border-radius: 1.5rem;
     box-shadow: var(--card-shadow);
   }
 
@@ -226,9 +272,14 @@ body {
     align-items: center;
     gap: 0.5rem;
     padding: 0.75rem 1.5rem;
-    border-radius: 0.75rem;
+    /* A pill. Every button in the design is one, and a rounded
+       rectangle next to a pill looks like a mistake rather than a
+       variation. */
+    border-radius: 999px;
     font-weight: 600;
-    color: #07080A;
+    /* Ink, never white: white on this green measures 2.3:1 and is
+       unreadable at any weight. */
+    color: var(--accent-on, #0D110D);
     background: var(--accent);
     transition: all 0.2s;
     box-shadow: var(--btn-glow);
@@ -247,7 +298,7 @@ body {
     align-items: center;
     gap: 0.5rem;
     padding: 0.75rem 1.5rem;
-    border-radius: 0.75rem;
+    border-radius: 999px;
     font-weight: 600;
     color: var(--color-white);
     backdrop-filter: blur(12px);
@@ -277,7 +328,7 @@ body {
     align-items: center;
     gap: 0.5rem;
     padding: 0.75rem 1.5rem;
-    border-radius: 0.75rem;
+    border-radius: 999px;
     font-weight: 600;
     color: color-mix(in oklab, var(--color-white) 75%, transparent);
     background: color-mix(in oklab, var(--color-white) 5%, transparent);
@@ -303,7 +354,7 @@ body {
     align-items: center;
     gap: 0.5rem;
     padding: 0.75rem 1.5rem;
-    border-radius: 0.75rem;
+    border-radius: 999px;
     font-weight: 600;
     color: color-mix(in oklab, #F87171 78%, var(--color-white));
     background: color-mix(in oklab, var(--color-white) 4%, transparent);
