@@ -6,8 +6,6 @@ import {
   PageHeader,
   StatCard,
   Badge,
-  Table,
-  Td,
   EmptyState,
   statusTone,
 } from "@/components/ui/primitives";
@@ -192,7 +190,12 @@ export default async function CampaignsPage({
           description={`${error.message}. If this mentions a missing relation, run supabase/setup.sql again.`}
         />
       ) : rows.length > 0 ? (
-        <Table head={["Campaign", "Template", "Audience", "Progress", "Status", "Created", ""]}>
+        /* Cards, because a broadcast is not one row of facts.
+           It carries a progress bar, a template that may not be approved
+           yet, and a plain-language breakdown of what went wrong — and
+           all of that was crammed into the first two cells of a
+           seven-column table, which is why it had to be read sideways. */
+        <div className="grid gap-4 xl:grid-cols-2">
           {rows.map((campaign) => {
             const template = campaign.message_templates as {
               name: string;
@@ -210,65 +213,65 @@ export default async function CampaignsPage({
               sent,
               groups.map((group) => ({ reason: group.heading, count: group.count }))
             );
+            const running = campaign.status === "running" || campaign.status === "scheduled";
 
             return (
-              <tr key={campaign.id} className="hover:bg-white/3 transition-colors align-top">
-                <Td>
-                  <span className="font-medium">{campaign.name ?? "Untitled"}</span>
-                  {campaign.is_drip && (
-                    <span className="ml-2 text-[11px] uppercase tracking-widest text-white/35">
-                      drip
+              <div
+                key={campaign.id}
+                // A live broadcast is tinted. On a screen of twenty, the
+                // one still sending is the only one anybody is looking
+                // for, and a status word in the sixth column is not how
+                // it gets found.
+                className={`rounded-[1.5rem] border p-5 flex flex-col ${
+                  running
+                    ? "border-[color-mix(in_oklab,var(--accent)_40%,transparent)] bg-[color-mix(in_oklab,var(--accent)_7%,var(--card-bg))]"
+                    : "glass-card"
+                }`}
+              >
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <h3 className="text-[15px] font-bold leading-snug break-words">
+                      {campaign.name ?? "Untitled"}
+                      {campaign.is_drip && (
+                        <span className="ml-2 align-middle text-[11px] font-bold uppercase tracking-widest text-white/35">
+                          drip
+                        </span>
+                      )}
+                    </h3>
+                    <p className="text-[12px] text-white/40 mt-1">
+                      {formatDate(campaign.scheduled_at ?? campaign.created_at)}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <Badge tone={statusTone(campaign.status)}>{campaign.status}</Badge>
+                    <CampaignRowActions id={campaign.id} status={campaign.status} />
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2 mt-3.5">
+                  {template ? (
+                    <span className="px-2.5 py-1 rounded-full bg-[color-mix(in_oklab,var(--color-white)_7%,transparent)] text-[11.5px] font-semibold text-white/65">
+                      {template.name}
+                    </span>
+                  ) : (
+                    <span className="px-2.5 py-1 rounded-full bg-[color-mix(in_oklab,var(--color-white)_7%,transparent)] text-[11.5px] font-semibold text-white/30">
+                      No template
                     </span>
                   )}
-                  {campaign.last_error && (
-                    <div className="text-[12px] text-[#F87171] mt-1 max-w-xs">
-                      {campaign.last_error}
-                    </div>
-                  )}
+                  <span className="text-[12.5px] text-white/50">
+                    {describeAudience(campaign.audience)}
+                  </span>
+                </div>
 
-                  {/* Grouped by cause, in plain words. This used to print
-                      Meta's own sentence per reason — error codes, the word
-                      "Meta", and twelve identical paragraphs — which reads
-                      as a fault in the product rather than twelve numbers
-                      that are not on WhatsApp. */}
-                  {groups.length > 0 && (
-                    <div className="mt-2 max-w-md space-y-1.5">
-                      {outcome && (
-                        <p className="text-[12px] text-white/50 leading-relaxed">{outcome}</p>
-                      )}
-                      {groups.map((group) => (
-                        <p key={group.kind} className="text-[12px] leading-relaxed">
-                          <span className="text-[#F87171]">
-                            <span className="tabular-nums">{group.count.toLocaleString()}</span>
-                            {" · "}
-                            {group.heading}
-                          </span>
-                          {group.advice && (
-                            <span className="text-white/40"> {group.advice}</span>
-                          )}
-                        </p>
-                      ))}
-                    </div>
-                  )}
-                </Td>
-                <Td className="text-xs">
-                  {template ? (
-                    <>
-                      <code className="text-accent2-ink">{template.name}</code>
-                      {/* A campaign sitting at nought sent with nothing on
-                          screen explaining why reads as broken. */}
-                      {templateReadiness(template.status) !== "ready" && (
-                        <div className="text-[12px] text-[#FACC15] mt-1 max-w-xs leading-relaxed">
-                          {describeReadiness(template.status)}
-                        </div>
-                      )}
-                    </>
-                  ) : (
-                    <span className="text-white/30">—</span>
-                  )}
-                </Td>
-                <Td className="text-xs text-white/55">{describeAudience(campaign.audience)}</Td>
-                <Td>
+                {/* A campaign sitting at nought sent with nothing on
+                    screen explaining why reads as broken. */}
+                {template && templateReadiness(template.status) !== "ready" && (
+                  <p className="text-[12.5px] text-[#FACC15] mt-2.5 leading-relaxed">
+                    {describeReadiness(template.status)}
+                  </p>
+                )}
+
+                <div className="mt-4">
                   <ProgressBar
                     sent={sent}
                     failed={failed}
@@ -278,20 +281,40 @@ export default async function CampaignsPage({
                     replied={replied}
                     campaignId={campaign.id}
                   />
-                </Td>
-                <Td>
-                  <Badge tone={statusTone(campaign.status)}>{campaign.status}</Badge>
-                </Td>
-                <Td className="text-white/40 text-xs whitespace-nowrap">
-                  {formatDate(campaign.scheduled_at ?? campaign.created_at)}
-                </Td>
-                <Td className="text-right">
-                  <CampaignRowActions id={campaign.id} status={campaign.status} />
-                </Td>
-              </tr>
+                </div>
+
+                {campaign.last_error && (
+                  <p className="text-[12.5px] text-[#F87171] mt-3 leading-relaxed">
+                    {campaign.last_error}
+                  </p>
+                )}
+
+                {/* Grouped by cause, in plain words. This used to print
+                    Meta's own sentence per reason — error codes, the word
+                    "Meta", and twelve identical paragraphs — which reads
+                    as a fault in the product rather than twelve numbers
+                    that are not on WhatsApp. */}
+                {groups.length > 0 && (
+                  <div className="mt-3 space-y-1.5">
+                    {outcome && (
+                      <p className="text-[12.5px] text-white/55 leading-relaxed">{outcome}</p>
+                    )}
+                    {groups.map((group) => (
+                      <p key={group.kind} className="text-[12.5px] leading-relaxed">
+                        <span className="text-[#F87171] font-semibold">
+                          <span className="tabular-nums">{group.count.toLocaleString()}</span>
+                          {" · "}
+                          {group.heading}
+                        </span>
+                        {group.advice && <span className="text-white/45"> {group.advice}</span>}
+                      </p>
+                    ))}
+                  </div>
+                )}
+              </div>
             );
           })}
-        </Table>
+        </div>
       ) : (
         <EmptyState
           title="No campaigns yet"
