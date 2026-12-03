@@ -17,11 +17,22 @@ export function PageHeader({
   subtitle?: string;
   action?: ReactNode;
 }) {
+  // A card rather than a bare title row.
+  //
+  // In the design every screen opens with the title and its actions on a
+  // sheet of their own, and the page tint shows above and around it. As
+  // loose text on the background it reads as the top of a document; on a
+  // card it reads as the header of an application, which is what it is.
   return (
-    <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-start sm:justify-between gap-3 sm:gap-4 mb-6">
+    <div className="glass-card px-5 py-4 sm:px-6 sm:py-5 mb-5 flex flex-col sm:flex-row sm:flex-wrap sm:items-center sm:justify-between gap-3 sm:gap-4">
       <div className="min-w-0">
-        <h1 className="text-xl sm:text-2xl font-bold tracking-tight">{title}</h1>
-        {subtitle && <p className="text-sm text-white/50 mt-1">{subtitle}</p>}
+        {/* The breadcrumb line the designs carry above every title. */}
+        {subtitle && (
+          <p className="text-[12px] uppercase tracking-widest text-white/40 mb-1">{subtitle}</p>
+        )}
+        <h1 className="text-[26px] sm:text-[30px] font-bold tracking-tight leading-none">
+          {title}
+        </h1>
       </div>
       {/* Below sm the action drops under the title and fills the width
           rather than being squeezed onto the same line as a long heading. */}
@@ -105,10 +116,21 @@ export function StatCard({
   hint,
   icon: Icon,
   meter,
+  tone = "plain",
 }: {
   label: string;
   value: string | number;
   hint?: string;
+  /**
+   * How loudly this one speaks.
+   *
+   * A row of identical white tiles gives every number the same weight,
+   * and they never have the same weight — one of them is the headline
+   * and the rest are context. "accent" is the headline, "ink" is the one
+   * that has to be noticed without being the headline, "plain" is the
+   * rest. At most one accent per row, or the row is shouting.
+   */
+  tone?: "plain" | "accent" | "ink";
   /** A glyph for the thing being counted. Anchors a row of these. */
   icon?: LucideIcon;
   /**
@@ -122,22 +144,50 @@ export function StatCard({
   const share =
     meter && meter.of > 0 ? Math.max(0, Math.min(1, meter.value / meter.of)) : null;
 
+  const accent = tone === "accent";
+  const ink = tone === "ink";
+
   return (
-    <div className="glass-card p-5 sm:p-6 min-w-0">
+    <div
+      className={`p-5 sm:p-6 min-w-0 rounded-[1.5rem] ${
+        accent ? "text-[#0D110D]" : ink ? "on-ink" : "glass-card"
+      }`}
+      style={accent ? { background: "linear-gradient(150deg, #5FD05E, #41AC40)" } : undefined}
+    >
       <div className="flex items-start justify-between gap-3">
+        {Icon && (
+          <span
+            className={`w-10 h-10 rounded-full grid place-items-center flex-shrink-0 order-2 ${
+              accent ? "bg-[#0D110D]/15" : ink ? "bg-[var(--accent)]" : "bg-[var(--accent-soft)]"
+            }`}
+          >
+            <Icon
+              className={`w-[18px] h-[18px] ${
+                accent ? "text-[#0D110D]" : ink ? "text-[#0D110D]" : "text-[var(--accent-ink)]"
+              }`}
+            />
+          </span>
+        )}
         {/* Wraps rather than truncating: two of these sit side by side on a
             phone, and half a word is worse than two lines. */}
-        <div className="text-[11px] sm:text-[12px] font-semibold uppercase tracking-wider sm:tracking-widest text-white/40 leading-tight">
+        <div
+          className={`text-[11px] sm:text-[12px] font-semibold uppercase tracking-wider sm:tracking-widest leading-tight order-1 ${
+            accent ? "text-[#0D110D]/70" : "text-white/40"
+          }`}
+        >
           {label}
         </div>
-        {Icon && <Icon className="w-4 h-4 text-white/25 flex-shrink-0" />}
       </div>
 
       {/* Proportional figures, not tabular: tabular-nums gives every digit
           the width of a zero, which makes a standalone number like 121
           look loose at this size. Tabular is for columns that must line
           up vertically. */}
-      <div className="text-2xl sm:text-3xl font-bold mt-2.5 truncate">{value}</div>
+      {/* Big enough to read across a desk. The number is the reason the
+          card exists; the label is how you know what it counts. */}
+      <div className="text-[34px] sm:text-[40px] font-extrabold mt-2 leading-none truncate tracking-tight">
+        {value}
+      </div>
 
       {share !== null && (
         <div
@@ -169,7 +219,13 @@ export function StatCard({
         </div>
       )}
 
-      {hint && <div className="text-xs text-white/40 mt-2">{hint}</div>}
+      {hint && (
+        // On the green card white is still ink, so a 40% wash of it lands
+        // at about 2:1 — present but not readable. Lifted to 70% there.
+        <div className={`text-[12.5px] mt-2 ${accent ? "text-[#0D110D]/70" : "text-white/45"}`}>
+          {hint}
+        </div>
+      )}
     </div>
   );
 }
@@ -188,7 +244,7 @@ export type Tone = keyof typeof TONES;
 export function Badge({ children, tone = "grey" }: { children: ReactNode; tone?: Tone }) {
   return (
     <span
-      className={`inline-flex items-center px-2.5 py-0.5 rounded-lg text-[12px] font-medium border ${TONES[tone]}`}
+      className={`inline-flex items-center px-3 py-1 rounded-full text-[12.5px] font-semibold border ${TONES[tone]}`}
     >
       {children}
     </span>

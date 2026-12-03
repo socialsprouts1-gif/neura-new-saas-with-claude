@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { CheckCircle2, MessageSquare, ShieldCheck, Smartphone } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import { requireOrg } from "@/lib/org";
 import { listConnections, hasNumberColumns } from "@/lib/connections";
@@ -42,6 +43,8 @@ export default async function NumbersPage() {
 
   const active = connections.filter((connection) => connection.status === "active");
 
+  const needsAttention = connections.filter((connection) => connection.lastError).length;
+
   return (
     <div className="p-6 md:p-8">
       <PageHeader
@@ -50,14 +53,32 @@ export default async function NumbersPage() {
         action={<RefreshAllButton />}
       />
 
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
-        <StatCard label="Numbers" value={connections.length} />
-        <StatCard label="Active" value={active.length} />
+      {/* Ordered by what somebody opening this screen is asking.
+          Conversations leads because it is the number that says whether
+          any of this is working; "needs attention" is the one that has to
+          be noticed, so it is ink when there is something in it and plain
+          when there is not — a red-adjacent card showing zero trains
+          people to ignore it. */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-5">
         <StatCard
-          label="Needs attention"
-          value={connections.filter((connection) => connection.lastError).length}
+          label="Conversations across all numbers"
+          value={conversations?.length ?? 0}
+          icon={MessageSquare}
+          tone="accent"
         />
-        <StatCard label="Conversations" value={conversations?.length ?? 0} />
+        <StatCard label="Numbers connected" value={connections.length} icon={Smartphone} />
+        <StatCard
+          label="Active and sending"
+          value={`${active.length}/${connections.length}`}
+          icon={CheckCircle2}
+          tone="ink"
+        />
+        <StatCard
+          label="Need attention"
+          value={needsAttention}
+          icon={ShieldCheck}
+          hint={needsAttention === 0 ? "All healthy" : "Open Diagnose on the card below"}
+        />
       </div>
 
       {/* Without the migration the page still lists numbers, but naming,
