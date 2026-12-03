@@ -10,7 +10,7 @@ import {
   Split,
   type LucideIcon,
 } from "lucide-react";
-import { HeroHeader } from "@/components/ui/primitives";
+import { PageHeader } from "@/components/ui/primitives";
 import { GUIDES, totalMinutes, type Guide } from "@/lib/guides";
 
 // The manual, in the sidebar rather than in a support email.
@@ -35,14 +35,16 @@ export const GUIDE_ICONS: Record<Guide["icon"], LucideIcon> = {
 export default function GuidesPage() {
   return (
     <div className="p-6 md:p-8">
-      <HeroHeader
-        title="Guides"
-        subtitle="How this all works, in plain language. Start at the top if you are new — the first two explain most of what people get stuck on."
-      />
+      <PageHeader title="Guides" subtitle="Umm Clothing · Help" />
 
-      <p className="text-[14px] text-white/35 mt-6 mb-5">
-        {GUIDES.length} guides · about {totalMinutes()} minutes to read all of them
-      </p>
+      {/* One of them is the one to read first, and saying so is worth
+          more than listing six equally. */}
+      <div className="flex flex-wrap items-center gap-3 mb-5">
+        <span className="text-[15px] font-bold">More guides</span>
+        <span className="px-3 py-1 rounded-full text-[12.5px] font-medium bg-[var(--card-bg)] border border-[var(--card-border)] text-white/55">
+          {GUIDES.length} guides · about {totalMinutes()} min in all
+        </span>
+      </div>
 
       <div className="grid md:grid-cols-2 xl:grid-cols-3 gap-4">
         {GUIDES.map((guide, index) => {

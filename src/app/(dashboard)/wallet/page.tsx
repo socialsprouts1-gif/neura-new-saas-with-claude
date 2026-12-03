@@ -1,7 +1,7 @@
 import { createClient } from "@/lib/supabase/server";
 import { requireOrg } from "@/lib/org";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { Card, EmptyState, HeroHeader, StatCard, Table, Td } from "@/components/ui/primitives";
+import { Card, EmptyState, PageHeader, StatCard, Table, Td } from "@/components/ui/primitives";
 import Link from "next/link";
 import { ArrowRight, Wallet, TrendingDown, MessageSquare, Coins } from "lucide-react";
 import {
@@ -77,12 +77,7 @@ export default async function WalletPage() {
 
   return (
     <div className="p-6 md:p-8 space-y-6">
-      <HeroHeader
-        eyebrow="Billing"
-        title="WhatsApp Wallet"
-        subtitle="What you have added, and what every message has taken off it. Meta charges per conversation; this is that bill, shown as it is spent rather than at the end of the month."
-        scene="wallet"
-      />
+      <PageHeader title="WhatsApp wallet" subtitle="Umm Clothing · Money" />
 
       {needsMigration ? (
         <Card>

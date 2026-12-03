@@ -1,6 +1,7 @@
 import { createClient } from "@/lib/supabase/server";
 import { requireFeature } from "@/lib/org";
-import { HeroHeader, StatCard } from "@/components/ui/primitives";
+import { CalendarCheck, CalendarDays, Clock, MessageSquare } from "lucide-react";
+import { PageHeader, StatCard } from "@/components/ui/primitives";
 import {
   DEFAULT_SETTINGS,
   generateSlots,
@@ -114,18 +115,21 @@ export default async function AppointmentsPage() {
 
   return (
     <div className="p-6 md:p-8">
-      <HeroHeader
-        title="Appointment booking"
-        subtitle="What you offer, when you are free, and a booking conversation your customers can finish on WhatsApp without you."
-      />
+      <PageHeader title="Appointments" subtitle="Umm Clothing · Bookings" />
 
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
-        <StatCard label="Upcoming" value={upcoming.length} />
-        <StatCard label="Today" value={today.length} />
-        <StatCard label="Booked on WhatsApp" value={
-          bookings.filter((booking) => booking.source === "whatsapp").length
-        } />
-        <StatCard label="Slots free" value={free.length} />
+      {/* The headline is the one that says the product is working: a
+          booking the business did not have to take. */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-5">
+        <StatCard
+          label="Booked on WhatsApp, without you"
+          value={bookings.filter((booking) => booking.source === "whatsapp").length}
+          icon={MessageSquare}
+          tone="accent"
+          hint={`${free.length} slots free`}
+        />
+        <StatCard label="Upcoming" value={upcoming.length} icon={CalendarDays} />
+        <StatCard label="Today" value={today.length} icon={Clock} tone="ink" />
+        <StatCard label="Slots free" value={free.length} icon={CalendarCheck} />
       </div>
 
       <AppointmentsBrowser

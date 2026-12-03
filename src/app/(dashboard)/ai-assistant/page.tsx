@@ -1,7 +1,8 @@
 import { createClient } from "@/lib/supabase/server";
 import { requireFeature } from "@/lib/org";
 import { listActiveConnections, optionLabel } from "@/lib/connections";
-import { HeroHeader, EmptyState } from "@/components/ui/primitives";
+import { PageHeader, StatCard, EmptyState } from "@/components/ui/primitives";
+import { Power, Smartphone, Sparkles, Target } from "lucide-react";
 import AssistantTable, { type AssistantRow } from "./AssistantTable";
 import NumberConflicts from "../_components/NumberConflicts";
 import type { AiAssistant } from "@/types/portal";
@@ -33,17 +34,34 @@ export default async function AiAssistantPage() {
 
   return (
     <div className="p-6 md:p-8">
-      <HeroHeader
-        eyebrow="Intelligence"
-        title="AI assistants"
-        subtitle="An assistant reads what the customer actually wrote and answers in their language. Give it a persona, a model and the things it is allowed to say."
-        scene="agent"
-        stats={[
-          { label: assistants.length === 1 ? "Assistant" : "Assistants", value: assistants.length },
-          { label: "Switched on", value: assistants.filter((row) => row.is_active).length },
-          { label: numbers.length === 1 ? "Number" : "Numbers", value: numbers.length },
-        ]}
-      />
+      <PageHeader title="AI assistants" subtitle="Umm Clothing · Automate" />
+
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-5">
+        <StatCard
+          label="Assistants"
+          value={assistants.length}
+          icon={Sparkles}
+          tone="accent"
+          hint="They read what was written and answer in the customer's language"
+        />
+        <StatCard
+          label="Switched on"
+          value={assistants.filter((row) => row.is_active).length}
+          icon={Power}
+          tone="ink"
+        />
+        <StatCard label="Numbers covered" value={numbers.length} icon={Smartphone} />
+        <StatCard
+          label="With their own number"
+          value={assistants.filter((row) => row.connection_id).length}
+          icon={Target}
+          hint={
+            assistants.filter((row) => row.is_active && !row.connection_id).length > 1
+              ? "The rest share Any number"
+              : undefined
+          }
+        />
+      </div>
 
       <NumberConflicts
         noun="assistant"

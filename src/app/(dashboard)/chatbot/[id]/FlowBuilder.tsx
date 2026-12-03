@@ -1223,14 +1223,17 @@ function Builder({
             colorMode={theme}
           >
             <Background variant={BackgroundVariant.Dots} gap={20} size={1} color="color-mix(in oklab, var(--color-white) 16%, transparent)" />
-            <Controls className="!bg-[var(--surface-1)] !border !border-white/10 [&_button]:!bg-transparent [&_button]:!border-white/10 [&_button]:!fill-white/60" />
+            {/* Rounded and on paper, like everything else on the screen.
+                React Flow's default is a square grey strip that belongs
+                to a different application. */}
+            <Controls className="!bg-[var(--card-bg)] !border !border-[var(--card-border)] !rounded-2xl !overflow-hidden !shadow-lg [&_button]:!bg-transparent [&_button]:!border-[var(--card-border)] [&_button]:!fill-white/55 [&_button:hover]:!bg-[color-mix(in_oklab,var(--color-white)_7%,transparent)]" />
             {/* Hidden on a phone: it covers a corner of a canvas that is
                 already small, and panning a map of a map is nobody's idea
                 of a feature. */}
             <MiniMap
               pannable
               zoomable
-              className="!hidden lg:!block !bg-[var(--surface-1)] !border !border-white/10"
+              className="!hidden lg:!block !bg-[var(--card-bg)] !border !border-[var(--card-border)] !rounded-2xl !overflow-hidden !shadow-lg"
               nodeColor={(n) => nodeDef((n.data as NodeData).kind)?.accent ?? "#ffffff30"}
               maskColor="color-mix(in oklab, var(--app-bg) 60%, transparent)"
             />
