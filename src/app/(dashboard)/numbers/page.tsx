@@ -4,11 +4,12 @@ import { createClient } from "@/lib/supabase/server";
 import { requireOrg } from "@/lib/org";
 import { listConnections, hasNumberColumns } from "@/lib/connections";
 import {
-  PageHeader,
-  Card,
-  StatCard,
   Badge,
+  Card,
   EmptyState,
+  PageHeader,
+  SetupNeeded,
+  StatCard,
   type Tone,
 } from "@/components/ui/primitives";
 import { formatDateTime } from "@/types/admin";
@@ -85,18 +86,13 @@ export default async function NumbersPage() {
           defaults and quality ratings have nowhere to be stored — so say
           that plainly rather than letting the controls fail silently. */}
       {!migrated && (
-        <Card className="mb-6 border-[#FACC15]/25">
-          <h2 className="font-semibold mb-1">One migration still to run</h2>
-          <p className="text-sm text-white/50 leading-relaxed mb-3">
-            Naming a number, choosing a default and pinning a chatbot to one number all need
-            the <code className="text-white/70">20260905090000_multi_number</code> migration.
-            Until it runs, this screen is read-only and the number pickers stay hidden.
-          </p>
-          <p className="text-xs text-white/40">
-            Run <code className="text-white/60">supabase/setup.sql</code> in the Supabase SQL
-            editor — it is safe to re-run and ends by reloading the schema cache.
-          </p>
-        </Card>
+        <div className="mb-6">
+          <SetupNeeded
+            what="Naming and pinning numbers"
+            migration="supabase/setup.sql"
+            detail="Needs the 20260905090000_multi_number migration. Until it runs, this screen is read-only and the number pickers stay hidden. setup.sql is safe to re-run and ends by reloading the schema cache."
+          />
+        </div>
       )}
 
       {connections.length === 0 ? (

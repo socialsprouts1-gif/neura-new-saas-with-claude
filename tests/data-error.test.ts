@@ -5,6 +5,8 @@ import {
   loadHeading,
   plainLoadError,
   describeLoadFailure,
+  storageFaultFor,
+  plainStorageError,
 } from "../src/lib/data-error.ts";
 
 // Forty screens tell somebody about their own data from this mapping, so
@@ -99,4 +101,30 @@ test("describeLoadFailure turns a Postgres sentence into a plain one", () => {
   assert.equal(described.heading, loadHeading("not_ready"));
   assert.ok(!described.message.includes("relation"));
   assert.ok(!described.message.includes("reminders"));
+});
+
+test("storage failures are told apart", () => {
+  assert.equal(storageFaultFor("Bucket not found"), "not_set_up");
+  assert.equal(
+    storageFaultFor("new row violates row-level security policy"),
+    "refused"
+  );
+  assert.equal(storageFaultFor("The object exceeded the maximum allowed size"), "too_large");
+  assert.equal(storageFaultFor("mime type image/heic is not supported"), "wrong_type");
+  assert.equal(storageFaultFor(null), "unknown");
+});
+
+test("no storage message names a SQL file or a bucket", () => {
+  const faults = ["not_set_up", "refused", "too_large", "wrong_type", "unknown"] as const;
+  for (const fault of faults) {
+    const message = plainStorageError(fault);
+    assert.ok(message.length > 0, fault);
+    assert.ok(message.length <= 120, `${fault}: "${message}"`);
+    for (const word of ["supabase", "sql", "bucket", "policy", "rls", "mime", "storage.objects"]) {
+      assert.ok(
+        !message.toLowerCase().includes(word),
+        `${fault} says "${word}": "${message}"`
+      );
+    }
+  }
 });

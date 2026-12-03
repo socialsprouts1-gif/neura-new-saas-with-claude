@@ -140,3 +140,75 @@ export function describeLoadFailure(
   const fault = loadFaultFor(message, code);
   return { fault, heading: loadHeading(fault), message: plainLoadError(fault) };
 }
+
+// ---------------------------------------------------------------------
+// Files, which fail in their own small set of ways.
+
+export type StorageFault =
+  /** No bucket: storage was never set up on this project. */
+  | "not_set_up"
+  /** A policy refused the read or the write. */
+  | "refused"
+  /** Over the size limit. */
+  | "too_large"
+  /** The file type is not allowed. */
+  | "wrong_type"
+  | "unknown";
+
+/** Which kind of upload or read failure this is. */
+export function storageFaultFor(message: string | null | undefined): StorageFault {
+  const text = (message ?? "").toLowerCase();
+  if (!text) return "unknown";
+
+  // Checked first: "bucket not found" also matches "not found".
+  if (text.includes("bucket")) return "not_set_up";
+  if (
+    text.includes("row-level security") ||
+    text.includes("row level security") ||
+    text.includes("policy") ||
+    text.includes("denied") ||
+    text.includes("unauthor") ||
+    text.includes("forbidden")
+  ) {
+    return "refused";
+  }
+  if (text.includes("too large") || text.includes("exceeded") || text.includes("payload")) {
+    return "too_large";
+  }
+  if (text.includes("mime") || text.includes("content type") || text.includes("not supported")) {
+    return "wrong_type";
+  }
+  if (text.includes("not found")) return "not_set_up";
+  return "unknown";
+}
+
+/**
+ * The sentence shown to whoever tried to upload.
+ *
+ * Both of the old messages ended in "run supabase/setup.sql" — advice for
+ * one person on the planet, shown to everybody who ever drags a photo
+ * into this product.
+ */
+export function plainStorageError(fault: StorageFault): string {
+  switch (fault) {
+    case "not_set_up":
+      return "File uploads aren't switched on for this workspace yet.";
+    case "refused":
+      return "That upload was refused. Ask an owner of this workspace to check your access.";
+    case "too_large":
+      return "That file is too big. Try a smaller one.";
+    case "wrong_type":
+      return "That kind of file can't be uploaded here.";
+    case "unknown":
+      return "The upload didn't go through. Try again in a moment.";
+  }
+}
+
+/** Both at once, from whatever storage said. */
+export function describeStorageFailure(message: string | null | undefined): {
+  fault: StorageFault;
+  message: string;
+} {
+  const fault = storageFaultFor(message);
+  return { fault, message: plainStorageError(fault) };
+}

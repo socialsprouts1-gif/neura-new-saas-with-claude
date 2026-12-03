@@ -1,6 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
+import { plainStorageError, storageFaultFor } from "@/lib/data-error";
 import { ImagePlus, Loader2, X } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { withAlpha } from "@/lib/group-identity";
@@ -58,15 +59,10 @@ export default function LogoField({
         .upload(path, file, { contentType: file.type || undefined, upsert: false });
 
       if (error) {
-        // The two failures worth telling apart, because the fix differs:
-        // one is a bucket that was never created, the other is policies.
-        setProblem(
-          /bucket|not found/i.test(error.message)
-            ? "Storage has no “media” bucket yet. Run supabase/setup.sql in the Supabase SQL editor, then try again."
-            : /row-level security|policy|denied|unauthor/i.test(error.message)
-              ? "Storage refused the upload. Run supabase/setup.sql again — it installs the media policies."
-              : error.message
-        );
+        // Classified in one shared place, so this message and the
+        // gallery's cannot drift apart — and so neither of them names
+        // a SQL file at somebody who is trying to upload a logo.
+        setProblem(plainStorageError(storageFaultFor(error.message)));
         return;
       }
 

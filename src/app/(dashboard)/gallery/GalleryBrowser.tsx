@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
+import { plainStorageError, storageFaultFor } from "@/lib/data-error";
 import { useRouter } from "next/navigation";
 import {
   Check,
@@ -129,11 +130,7 @@ export default function GalleryBrowser({
     void (async () => {
       const { error } = await createClient().storage.from("media").list("", { limit: 1 });
       if (cancelled || !error) return;
-      setStorageError(
-        /bucket|not found/i.test(error.message)
-          ? "Storage isn't set up yet: this project has no \u201cmedia\u201d bucket. Run supabase/setup.sql in the Supabase SQL editor, then reload."
-          : `Storage rejected a read: ${error.message}. If this mentions row-level security, run supabase/setup.sql again \u2014 uploads need a select policy on storage.objects.`
-      );
+      setStorageError(plainStorageError(storageFaultFor(error.message)));
     })();
     return () => {
       cancelled = true;
@@ -176,13 +173,10 @@ export default function GalleryBrowser({
           .upload(path, file, { contentType: file.type || undefined, upsert: false });
 
         if (uploadError) {
-          const raw = uploadError.message;
-          const hint = /bucket|not found/i.test(raw)
-            ? " The \u201cmedia\u201d bucket does not exist \u2014 run supabase/setup.sql."
-            : /row-level security|policy|denied|unauthor/i.test(raw)
-              ? " Storage refused the write \u2014 run supabase/setup.sql again to install the media policies."
-              : "";
-          say(false, `${file.name}: ${raw}.${hint}`);
+          // The file's own name stays — with twenty selected, which
+          // one failed is the first thing anybody needs. The cause is
+          // said in words rather than in storage's.
+          say(false, `${file.name}: ${plainStorageError(storageFaultFor(uploadError.message))}`);
           continue;
         }
 

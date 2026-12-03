@@ -1,7 +1,7 @@
 import { createClient } from "@/lib/supabase/server";
 import { requireOrg } from "@/lib/org";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { Card, EmptyState, PageHeader, StatCard, Table, Td } from "@/components/ui/primitives";
+import { Card, EmptyState, PageHeader, SetupNeeded, StatCard, Table, Td } from "@/components/ui/primitives";
 import Link from "next/link";
 import { ArrowRight, Wallet, TrendingDown, MessageSquare, Coins } from "lucide-react";
 import {
@@ -80,17 +80,10 @@ export default async function WalletPage() {
       <PageHeader title="WhatsApp wallet" subtitle="Umm Clothing · Money" />
 
       {needsMigration ? (
-        <Card>
-          <h2 className="font-semibold mb-2">The wallet needs the latest database update</h2>
-          <p className="text-sm text-white/60 leading-relaxed">
-            The tables it keeps the balance and the statement in do not exist yet. Run{" "}
-            <span className="text-white/85 font-mono text-[13px]">
-              supabase/updates/run-me-latest.sql
-            </span>{" "}
-            in the Supabase SQL editor — the whole file, it is safe to run more than once — and
-            this page will have something to show.
-          </p>
-        </Card>
+        <SetupNeeded
+          what="The WhatsApp wallet"
+          migration="supabase/updates/run-me-latest.sql"
+        />
       ) : state === "off" ? (
         <Card>
           <h2 className="font-semibold mb-2">The wallet is switched off</h2>

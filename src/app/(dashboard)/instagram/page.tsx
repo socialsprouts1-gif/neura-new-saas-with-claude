@@ -196,7 +196,7 @@ export default async function InstagramPage({
       {accounts.length > 0 && !limitsReady && (
         <div className="mb-5 rounded-2xl border border-[#EF4444]/40 bg-[#EF4444]/10 p-5">
           <p className="text-[15px] font-semibold text-[#FCA5A5]">
-            Database update needed — direct messages are not being sent
+            Direct messages are being held back
           </p>
           <p className="mt-2 text-[13.5px] leading-relaxed text-white/70">
             The table that counts what each account has sent is missing, so the sending
@@ -204,10 +204,15 @@ export default async function InstagramPage({
             direct message and private reply back. Public replies under your posts still
             go out, which is why the automations look half-broken rather than stopped.
           </p>
-          <p className="mt-2 text-[13.5px] leading-relaxed text-white/70">
-            Run <code className="text-white/90">supabase/updates/run-me-latest.sql</code> in
-            the Supabase SQL editor, then reload this page. Nothing else needs doing.
-          </p>
+          <details className="mt-2">
+            <summary className="text-[12.5px] text-white/45 hover:text-white/70 cursor-pointer transition-colors list-none">
+              How to fix it
+            </summary>
+            <p className="text-[12.5px] text-white/50 mt-2 leading-relaxed">
+              Run supabase/updates/run-me-latest.sql in the Supabase SQL editor, then reload
+              this page. Nothing else needs doing.
+            </p>
+          </details>
         </div>
       )}
 
@@ -256,10 +261,17 @@ export default async function InstagramPage({
       {needsMigration && (
         <Card className="mb-5 border-[#FACC15]/35">
           <p className="text-sm text-white/70 leading-relaxed">
-            One more step: run{" "}
-            <code className="text-white">supabase/updates/run-me-latest.sql</code> in the Supabase
-            SQL editor, then reload.
+            One more setup step is needed before this works. Ask whoever set up your
+            workspace to finish it.
           </p>
+          <details className="mt-3">
+            <summary className="text-[12px] text-white/30 hover:text-white/60 cursor-pointer transition-colors list-none">
+              Setup details
+            </summary>
+            <p className="text-[12px] text-white/40 mt-2 leading-relaxed">
+              Run supabase/updates/run-me-latest.sql in the Supabase SQL editor, then reload.
+            </p>
+          </details>
         </Card>
       )}
 

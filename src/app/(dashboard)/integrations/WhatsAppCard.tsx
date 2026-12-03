@@ -83,13 +83,22 @@ export default function WhatsAppCard({
             <div className="text-sm font-medium text-[#FF8A8A] mb-1">
               Couldn&apos;t read the WhatsApp connection
             </div>
-            <p className="text-xs text-white/60 leading-relaxed mb-2">
-              Your number may well be connected — this is the lookup failing, not the
-              connection. If the message below mentions a missing column, run{" "}
-              <span className="font-mono text-white/75">supabase/setup.sql</span> again;
-              connection health tracking added two columns.
+            <p className="text-xs text-white/60 leading-relaxed">
+              Your number is probably still connected — this is the panel failing to read it,
+              not WhatsApp. Reload the page, and send us a ticket if it keeps happening.
             </p>
-            <p className="text-xs text-white/40 font-mono break-words">{loadError}</p>
+            <details className="mt-3">
+              <summary className="text-[11.5px] text-white/30 hover:text-white/60 cursor-pointer transition-colors list-none">
+                Technical details
+              </summary>
+              <p className="text-[11.5px] text-white/35 mt-2 leading-relaxed">
+                If this mentions a missing column, run supabase/setup.sql again — connection
+                health tracking added two columns.
+              </p>
+              <p className="text-[11.5px] text-white/35 mt-1.5 font-mono break-words">
+                {loadError}
+              </p>
+            </details>
           </div>
         </div>
       ) : connected ? (
@@ -214,11 +223,15 @@ export default function WhatsAppCard({
           ))}
 
           {healthUnavailable && (
-            <p className="text-[12px] text-white/35 leading-relaxed">
-              Connection health tracking is off — run{" "}
-              <span className="font-mono text-white/55">supabase/setup.sql</span> to add the
-              two columns it needs. Everything else on this page works without it.
-            </p>
+            <details>
+              <summary className="text-[12px] text-white/30 hover:text-white/60 cursor-pointer transition-colors list-none">
+                Health checks are off
+              </summary>
+              <p className="text-[12px] text-white/35 mt-2 leading-relaxed">
+                Run supabase/setup.sql to add the two columns health tracking needs. Everything
+                else on this page works without it.
+              </p>
+            </details>
           )}
 
           {/* Embedded Signup is not only for the first number. Adding a
