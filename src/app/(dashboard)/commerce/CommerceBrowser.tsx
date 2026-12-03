@@ -19,7 +19,7 @@ import {
   X,
 } from "lucide-react";
 import ActionForm, { Field, SelectField, TextareaField } from "@/components/ui/ActionForm";
-import { Badge, EmptyState, LoadFailed } from "@/components/ui/primitives";
+import { Badge, EmptyState, LoadFailed, SetupNeeded } from "@/components/ui/primitives";
 import { formatMoney } from "@/types/admin";
 import { parseCsv } from "@/lib/audience";
 import { parseProductSheet } from "@/lib/product-import";
@@ -91,18 +91,11 @@ export default function CommerceBrowser({
 
   if (!ordersMigrated) {
     return (
-      <div className="glass-card p-6 flex items-start gap-3">
-        <AlertTriangle className="w-5 h-5 text-[#FACC15] flex-shrink-0 mt-0.5" />
-        <div className="text-sm text-white/65 leading-relaxed">
-          <div className="font-semibold text-white mb-1">The commerce tables are missing</div>
-          <p className="mb-2">
-            Run <code className="text-accent-ink">supabase/updates/2026-09.sql</code> in the
-            Supabase SQL editor, then reload. Platform staff can see exactly what is missing under
-            Admin → Database.
-          </p>
-          {ordersError && <p className="text-xs text-white/40 break-words">{ordersError}</p>}
-        </div>
-      </div>
+      <SetupNeeded
+        what="Commerce"
+        migration="supabase/updates/2026-09.sql"
+        detail={ordersError}
+      />
     );
   }
 

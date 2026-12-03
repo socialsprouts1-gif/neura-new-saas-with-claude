@@ -1,7 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { AlertTriangle, Building2, Hash, Landmark, MessageSquare } from "lucide-react";
+import { SetupNeeded } from "@/components/ui/primitives";
+import { Building2, Hash, Landmark, MessageSquare } from "lucide-react";
 import ActionForm, { Field, TextareaField } from "@/components/ui/ActionForm";
 import { formatInvoiceNumber, isValidGstin } from "@/lib/invoices";
 import type { InvoiceSettings } from "@/types/portal";
@@ -42,18 +43,11 @@ export default function InvoiceSettingsForm({
 
   if (!migrated) {
     return (
-      <div className="glass-card p-6 flex items-start gap-3">
-        <AlertTriangle className="w-5 h-5 text-[#FACC15] flex-shrink-0 mt-0.5" />
-        <div className="text-sm text-white/65 leading-relaxed">
-          <div className="font-semibold text-white mb-1">The invoice tables are missing</div>
-          <p className="mb-2">
-            Run <code className="text-accent-ink">supabase/updates/2026-09.sql</code> in the
-            Supabase SQL editor, then reload. Platform staff can see exactly what is missing under
-            Admin → Database.
-          </p>
-          {migrationError && <p className="text-xs text-white/40 break-words">{migrationError}</p>}
-        </div>
-      </div>
+      <SetupNeeded
+        what="Invoices"
+        migration="supabase/updates/2026-09.sql"
+        detail={migrationError}
+      />
     );
   }
 

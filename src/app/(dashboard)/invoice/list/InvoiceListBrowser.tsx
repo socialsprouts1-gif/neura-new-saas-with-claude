@@ -1,8 +1,8 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { AlertTriangle, FilePlus, Search } from "lucide-react";
-import { EmptyState } from "@/components/ui/primitives";
+import { FilePlus, Search } from "lucide-react";
+import { EmptyState, SetupNeeded } from "@/components/ui/primitives";
 import { isOverdue } from "@/lib/invoices";
 import InvoiceBuilder from "./InvoiceBuilder";
 import InvoiceRow, { type InvoiceListRow } from "./InvoiceRow";
@@ -62,18 +62,11 @@ export default function InvoiceListBrowser({
 
   if (!migrated) {
     return (
-      <div className="glass-card p-6 flex items-start gap-3">
-        <AlertTriangle className="w-5 h-5 text-[#FACC15] flex-shrink-0 mt-0.5" />
-        <div className="text-sm text-white/65 leading-relaxed">
-          <div className="font-semibold text-white mb-1">The invoice tables are missing</div>
-          <p className="mb-2">
-            Run <code className="text-accent-ink">supabase/updates/2026-09.sql</code> in the
-            Supabase SQL editor, then reload. Platform staff can see exactly what is missing under
-            Admin → Database.
-          </p>
-          {migrationError && <p className="text-xs text-white/40 break-words">{migrationError}</p>}
-        </div>
-      </div>
+      <SetupNeeded
+        what="Invoices"
+        migration="supabase/updates/2026-09.sql"
+        detail={migrationError}
+      />
     );
   }
 

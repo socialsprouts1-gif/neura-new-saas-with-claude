@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { describeLoadFailure } from "@/lib/data-error";
 import type { ReactNode } from "react";
-import type { LucideIcon } from "lucide-react";
+import { AlertTriangle, type LucideIcon } from "lucide-react";
 import { Banner, type SceneName } from "./Dimension";
 
 export { Banner, Scene, Tile, Spark, Grain } from "./Dimension";
@@ -108,6 +108,66 @@ export function EmptyState({
       <h3 className="font-semibold mb-1.5">{title}</h3>
       <p className="text-sm text-white/50 max-w-sm mx-auto">{description}</p>
       {action && <div className="mt-5">{action}</div>}
+    </div>
+  );
+}
+
+/**
+ * A feature whose tables are not in the database yet.
+ *
+ * Six screens said "The invoice tables are missing. Run
+ * supabase/updates/2026-09.sql in the Supabase SQL editor" — to whoever
+ * happened to open Invoices, which on a reseller's workspace is their
+ * client. It reads as a half-installed product, and the person reading it
+ * has no Supabase login and nothing to do about it.
+ *
+ * The plain sentence is what the screen says. The file to run is still
+ * here, one press away, for the one person who can run it.
+ */
+export function SetupNeeded({
+  what,
+  migration,
+  detail,
+}: {
+  /** "Invoices", "Appointments" — the feature, as the nav calls it. */
+  what: string;
+  /** The SQL file that creates the tables, for whoever installs this. */
+  migration?: string;
+  /** Whatever the failed query said, if the caller has it. */
+  detail?: string | null;
+}) {
+  return (
+    <div className="glass-card p-6 flex items-start gap-4 border-[#FACC15]/30">
+      <span className="w-11 h-11 rounded-full bg-[#FACC15]/15 text-[#FACC15] grid place-items-center flex-shrink-0">
+        <AlertTriangle className="w-5 h-5" />
+      </span>
+      <div className="min-w-0">
+        <h3 className="font-semibold mb-1">{what} isn&apos;t switched on yet</h3>
+        <p className="text-sm text-white/55 leading-relaxed">
+          This part of your workspace still needs to be set up. Nothing else is affected, and
+          nothing you have saved is lost.
+        </p>
+
+        {(migration || detail) && (
+          <details className="mt-4">
+            <summary className="text-[12px] text-white/30 hover:text-white/60 cursor-pointer transition-colors list-none">
+              Setup details
+            </summary>
+            {migration && (
+              <p className="text-[12px] text-white/45 mt-2 leading-relaxed">
+                Run <span className="font-mono text-white/70">{migration}</span> in the Supabase SQL
+                editor, then reload. Platform staff can see exactly what is missing under Admin →
+                Database.
+              </p>
+            )}
+            {detail && (
+              <p className="text-[12px] text-white/35 mt-2 leading-relaxed break-words font-mono">
+                {detail}
+              </p>
+            )}
+          </details>
+        )}
+      </div>
     </div>
   );
 }

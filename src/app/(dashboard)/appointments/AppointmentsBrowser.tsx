@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { SetupNeeded } from "@/components/ui/primitives";
 import { AlertTriangle, CalendarOff, Plus } from "lucide-react";
 import ActionForm, { Field } from "@/components/ui/ActionForm";
 import type { AppointmentSettings, Slot } from "@/lib/appointments";
@@ -66,24 +67,11 @@ export default function AppointmentsBrowser({
 
   if (!migrated) {
     return (
-      <div className="glass-card p-6 flex items-start gap-3">
-        <AlertTriangle className="w-5 h-5 text-[#FACC15] flex-shrink-0 mt-0.5" />
-        <div className="text-sm text-white/65 leading-relaxed">
-          <div className="font-semibold text-white mb-1">The appointment tables are missing</div>
-          <p className="mb-2">
-            Run <code className="text-accent-ink">supabase/updates/2026-09.sql</code> in the
-            Supabase SQL editor, then reload this page. Nothing else on the workspace is affected —
-            booking is simply off until it has run.
-          </p>
-          <p className="mb-2 text-xs text-white/50">
-            Platform staff can see exactly which tables are missing, and which file creates each,
-            under Admin → Database.
-          </p>
-          {migrationError && (
-            <p className="text-xs text-white/40 break-words">{migrationError}</p>
-          )}
-        </div>
-      </div>
+      <SetupNeeded
+        what="Appointments"
+        migration="supabase/updates/2026-09.sql"
+        detail={migrationError}
+      />
     );
   }
 

@@ -2,10 +2,10 @@ import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import { requireFeature } from "@/lib/org";
 import { loadPaymentSettings } from "@/lib/commerce";
-import { HeroHeader, StatCard, Badge, EmptyState } from "@/components/ui/primitives";
+import { Badge, EmptyState, HeroHeader, SetupNeeded, StatCard } from "@/components/ui/primitives";
 import { formatAmount } from "@/lib/orders";
 import { PAYMENT_LABEL, type PaymentProvider } from "@/lib/provider-meta";
-import { AlertTriangle, ArrowRight, CreditCard, Link2, Smartphone } from "lucide-react";
+import { ArrowRight, CreditCard, Link2, Smartphone } from "lucide-react";
 import ChargeForm from "./ChargeForm";
 
 // Getting paid, on its own screen.
@@ -68,16 +68,7 @@ export default async function WaPayPage() {
       />
 
       {!migrated ? (
-        <div className="glass-card p-6 flex items-start gap-3">
-          <AlertTriangle className="w-5 h-5 text-[#FACC15] flex-shrink-0 mt-0.5" />
-          <div className="text-sm text-white/65 leading-relaxed">
-            <div className="font-semibold text-white mb-1">The payment tables are missing</div>
-            <p>
-              Run <code className="text-accent-ink">supabase/updates/2026-09.sql</code> in the
-              Supabase SQL editor, then reload.
-            </p>
-          </div>
-        </div>
+        <SetupNeeded what="WhatsApp Pay" migration="supabase/updates/2026-09.sql" />
       ) : (
         <>
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
