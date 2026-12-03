@@ -1,3 +1,4 @@
+import { AlertTriangle, Check, Clock, X } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import { requireOrg } from "@/lib/org";
 import { listConnections } from "@/lib/connections";
@@ -72,6 +73,8 @@ export default async function ScheduledPage() {
   // is non-zero, so an empty queue costs nothing.
   const dueNow = dueForSend(all, now).length;
 
+  const failedCount = all.filter((row) => row.status === "failed").length;
+
   return (
     <div className="p-6 md:p-8">
       <PageHeader
@@ -94,10 +97,30 @@ export default async function ScheduledPage() {
       </Card>
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
-        <StatCard label="Waiting" value={pending.length} hint={dueNow > 0 ? `${dueNow} due now` : undefined} />
-        <StatCard label="Sent" value={all.filter((r) => r.status === "sent").length} />
-        <StatCard label="Failed" value={all.filter((r) => r.status === "failed").length} />
-        <StatCard label="Cancelled" value={all.filter((r) => r.status === "cancelled").length} />
+        <StatCard
+          label="Waiting to send"
+          value={pending.length}
+          hint={dueNow > 0 ? `${dueNow} due now` : undefined}
+          icon={Clock}
+        />
+        <StatCard
+          label="Sent"
+          value={all.filter((r) => r.status === "sent").length}
+          icon={Check}
+          tone="accent"
+        />
+        <StatCard
+          label="Failed"
+          value={failedCount}
+          icon={AlertTriangle}
+          tone={failedCount > 0 ? "alert" : "plain"}
+          hint={failedCount > 0 ? "Open one to see why" : undefined}
+        />
+        <StatCard
+          label="Cancelled"
+          value={all.filter((r) => r.status === "cancelled").length}
+          icon={X}
+        />
       </div>
 
       <div className="grid lg:grid-cols-[1fr_380px] gap-6 items-start">

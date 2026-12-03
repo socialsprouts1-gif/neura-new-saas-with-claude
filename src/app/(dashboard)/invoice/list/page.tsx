@@ -4,6 +4,7 @@ import { requireFeature } from "@/lib/org";
 import { loadInvoiceSettings } from "@/lib/invoice-engine";
 import { formatInvoiceAmount, isOverdue, todayIn } from "@/lib/invoices";
 import { HeroHeader, StatCard } from "@/components/ui/primitives";
+import { AlertTriangle, CheckCircle2, PencilLine, Wallet } from "lucide-react";
 import { listActiveConnections, optionLabel } from "@/lib/connections";
 import InvoiceListBrowser from "./InvoiceListBrowser";
 import type { InvoiceListRow } from "./InvoiceRow";
@@ -127,14 +128,29 @@ export default async function InvoiceListPage() {
 
       {migrated && (
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
-          <StatCard label="Outstanding" value={formatInvoiceAmount(outstanding)} />
+          <StatCard label="Outstanding" value={formatInvoiceAmount(outstanding)} icon={Wallet} />
           <StatCard
             label="Overdue"
             value={formatInvoiceAmount(overdueTotal)}
             hint={`${overdueList.length} ${overdueList.length === 1 ? "invoice" : "invoices"}`}
+            icon={AlertTriangle}
+            // Outlined in red only when there is something overdue. A
+            // permanently red card showing zero is one people learn to
+            // skip, and then it is still red on the day it matters.
+            tone={overdueList.length > 0 ? "alert" : "plain"}
           />
-          <StatCard label="Collected" value={formatInvoiceAmount(collected)} />
-          <StatCard label="Drafts" value={invoices.filter((i) => i.status === "draft").length} />
+          <StatCard
+            label="Collected"
+            value={formatInvoiceAmount(collected)}
+            icon={CheckCircle2}
+            tone="accent"
+          />
+          <StatCard
+            label="Drafts"
+            value={invoices.filter((i) => i.status === "draft").length}
+            icon={PencilLine}
+            tone="ink"
+          />
         </div>
       )}
 

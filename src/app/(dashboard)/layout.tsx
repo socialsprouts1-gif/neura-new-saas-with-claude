@@ -10,6 +10,7 @@ import PaywallGate from "./_components/PaywallGate";
 import SuspendedBanner from "./_components/SuspendedBanner";
 import ReminderWatcher from "./_components/ReminderWatcher";
 import ScheduleTicker from "./_components/ScheduleTicker";
+import SectionTabsBar from "./_components/SectionTabsBar";
 import { brandsIOwn } from "@/lib/brand-access";
 
 export default async function DashboardLayout({ children }: { children: React.ReactNode }) {
@@ -71,8 +72,15 @@ export default async function DashboardLayout({ children }: { children: React.Re
         <PaywallGate orgId={orgId} isPlatformAdmin={isPlatformAdmin} />
         {suspended && <SuspendedBanner reason={suspended.reason} />}
         {/* Scrolls for ordinary pages; the inbox fills exactly this height
-            and manages its own internal scrolling instead. */}
-        <main className="flex-1 overflow-y-auto min-h-0">{children}</main>
+            and manages its own internal scrolling instead.
+
+            The tabs live inside the scroller rather than above it so they
+            move with the page: pinned, they would eat sixty pixels of a
+            phone screen on every screen that has them. */}
+        <main className="flex-1 overflow-y-auto min-h-0">
+          <SectionTabsBar />
+          {children}
+        </main>
       </div>
 
       {/* Here rather than on the reminders page: a reminder that only

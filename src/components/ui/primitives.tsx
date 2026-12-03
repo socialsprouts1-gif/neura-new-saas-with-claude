@@ -1,3 +1,4 @@
+import Link from "next/link";
 import type { ReactNode } from "react";
 import type { LucideIcon } from "lucide-react";
 import { Banner, type SceneName } from "./Dimension";
@@ -130,7 +131,7 @@ export function StatCard({
    * that has to be noticed without being the headline, "plain" is the
    * rest. At most one accent per row, or the row is shouting.
    */
-  tone?: "plain" | "accent" | "ink";
+  tone?: "plain" | "accent" | "ink" | "alert";
   /** A glyph for the thing being counted. Anchors a row of these. */
   icon?: LucideIcon;
   /**
@@ -146,11 +147,21 @@ export function StatCard({
 
   const accent = tone === "accent";
   const ink = tone === "ink";
+  // Outlined rather than filled. A solid red card in a row of four is an
+  // alarm whether or not anything is wrong, and most of the time nothing
+  // is — a page that shouts by default is a page people stop reading.
+  const alert = tone === "alert";
 
   return (
     <div
       className={`p-5 sm:p-6 min-w-0 rounded-[1.5rem] ${
-        accent ? "text-[#0D110D]" : ink ? "on-ink" : "glass-card"
+        accent
+          ? "text-[#0D110D]"
+          : ink
+            ? "on-ink"
+            : alert
+              ? "bg-[var(--card-bg)] border border-[#F87171]/45"
+              : "glass-card"
       }`}
       style={accent ? { background: "linear-gradient(150deg, #5FD05E, #41AC40)" } : undefined}
     >
@@ -158,12 +169,22 @@ export function StatCard({
         {Icon && (
           <span
             className={`w-10 h-10 rounded-full grid place-items-center flex-shrink-0 order-2 ${
-              accent ? "bg-[#0D110D]/15" : ink ? "bg-[var(--accent)]" : "bg-[var(--accent-soft)]"
+              accent
+                ? "bg-[#0D110D]/15"
+                : ink
+                  ? "bg-[var(--accent)]"
+                  : alert
+                    ? "bg-[#F87171]/15"
+                    : "bg-[var(--accent-soft)]"
             }`}
           >
             <Icon
               className={`w-[18px] h-[18px] ${
-                accent ? "text-[#0D110D]" : ink ? "text-[#0D110D]" : "text-[var(--accent-ink)]"
+                accent || ink
+                  ? "text-[#0D110D]"
+                  : alert
+                    ? "text-[#DC2626]"
+                    : "text-[var(--accent-ink)]"
               }`}
             />
           </span>
@@ -222,7 +243,11 @@ export function StatCard({
       {hint && (
         // On the green card white is still ink, so a 40% wash of it lands
         // at about 2:1 — present but not readable. Lifted to 70% there.
-        <div className={`text-[12.5px] mt-2 ${accent ? "text-[#0D110D]/70" : "text-white/45"}`}>
+        <div
+          className={`text-[12.5px] mt-2 ${
+            accent ? "text-[#0D110D]/70" : alert ? "text-[#DC2626]" : "text-white/45"
+          }`}
+        >
           {hint}
         </div>
       )}
@@ -309,4 +334,50 @@ export function Table({ head, children }: { head: string[]; children: ReactNode 
 
 export function Td({ children, className = "" }: { children: ReactNode; className?: string }) {
   return <td className={`px-4 sm:px-5 py-3.5 align-middle ${className}`}>{children}</td>;
+}
+
+/**
+ * The tabs that sit under a section's title.
+ *
+ * Broadcasts / Drip / Scheduled / Templates are one job split four ways,
+ * and until now each was a separate item in the sidebar — so moving
+ * between them meant going back out to the rail and reading a list of
+ * thirty entries to find the neighbour of the page you were already on.
+ * Grouping them here says they belong together and makes the move one
+ * press.
+ *
+ * A link, not a button: these are real pages, so the back button, a
+ * middle click and a bookmark all have to keep working.
+ */
+export function SectionTabs({
+  tabs,
+  current,
+}: {
+  tabs: { label: string; href: string }[];
+  /** The href of the page being shown. Matched exactly. */
+  current: string;
+}) {
+  if (tabs.length < 2) return null;
+
+  return (
+    <div className="glass-card p-1.5 mb-5 flex gap-1 overflow-x-auto">
+      {tabs.map((tab) => {
+        const here = tab.href === current;
+        return (
+          <Link
+            key={tab.href}
+            href={tab.href}
+            aria-current={here ? "page" : undefined}
+            className={`px-4 py-2.5 rounded-full text-[14px] font-semibold whitespace-nowrap transition-colors ${
+              here
+                ? "bg-[#0D110D] text-[#FFFFFF]"
+                : "text-white/55 hover:text-[var(--color-white)]"
+            }`}
+          >
+            {tab.label}
+          </Link>
+        );
+      })}
+    </div>
+  );
 }
