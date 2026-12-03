@@ -4,6 +4,7 @@ import { useMemo, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
+  Bot,
   Check,
   Copy,
   Download,
@@ -60,60 +61,89 @@ export default function ChatbotTable({
     );
   }, [bots, query]);
 
-  return (
-    <>
-      <div className="relative mb-5">
-        <Search className="w-4 h-4 text-white/35 absolute left-4 top-1/2 -translate-y-1/2" />
-        <input
-          className="w-full bg-white/5 border border-white/12 rounded-xl pl-11 pr-4 py-3 text-sm text-white placeholder-white/35 focus:outline-none focus:border-accent/50 transition-all"
-          placeholder="Search chatbots..."
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-        />
-      </div>
+  const [shown, setShown] = useState<"all" | "on" | "off">("all");
 
-      <div className="glass-card overflow-hidden">
-        <div className="overflow-x-auto">
-          {/* The id column is gone from the row and lives in the ⋮ menu.
-              It was a 36-character UUID in the widest column on the
-              screen, beside four bots all called "Untitled bot" — so the
-              one column that could have told them apart was spent on the
-              one thing that never does. The name now carries what the bot
-              is: how many steps, and the words that set it off. */}
-          <table className="w-full text-sm min-w-[40rem]">
-            <thead>
-              {/* Matches <Table> in primitives. These two screens had
-                  their own header — solid accent wash, full-size bold
-                  text — which made the column labels compete with the
-                  rows they label, and made these the only two tables in
-                  the app that look like this. */}
-              <tr className="border-b border-white/8 text-left text-[12px] font-semibold uppercase tracking-widest text-white/40">
-                <th className="px-6 py-3 whitespace-nowrap">Bot</th>
-                {/* Only earns a column once the workspace has a choice. */}
-                {numbers.length > 1 && <th className="px-6 py-3 whitespace-nowrap">Number</th>}
-                <th className="px-6 py-3 whitespace-nowrap">Status</th>
-                <th className="px-6 py-3 text-right whitespace-nowrap">Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {filtered.map((bot) => (
-                <BotTableRow key={bot.id} bot={bot} numbers={numbers} />
-              ))}
-            </tbody>
-          </table>
+  const visible = useMemo(
+    () =>
+      filtered.filter((bot) =>
+        shown === "all" ? true : shown === "on" ? bot.is_active : !bot.is_active
+      ),
+    [filtered, shown]
+  );
+
+  const live = bots.filter((bot) => bot.is_active).length;
+
+  return (
+    <div className="glass-card p-4 sm:p-5">
+      <div className="flex flex-col lg:flex-row lg:items-center gap-3 mb-4">
+        <h2 className="text-[20px] font-bold tracking-tight shrink-0">All bots</h2>
+
+        {/* On and off, as a count you can press.
+            The table used to say only how many bots existed, and "six
+            bots" and "six bots, none of them switched on" are different
+            situations — the second one is why somebody is on this screen
+            saying the automation does not reply. */}
+        <div className="flex gap-1 p-1 rounded-full bg-[color-mix(in_oklab,var(--color-white)_6%,transparent)] shrink-0">
+          {([
+            ["all", "All", bots.length],
+            ["on", "On", live],
+            ["off", "Off", bots.length - live],
+          ] as const).map(([key, label, count]) => (
+            <button
+              key={key}
+              type="button"
+              onClick={() => setShown(key)}
+              className={`px-3.5 py-1.5 rounded-full text-[13px] font-semibold transition-colors ${
+                shown === key
+                  ? "bg-[var(--accent)] text-[#0D110D]"
+                  : "text-white/55 hover:text-[var(--color-white)]"
+              }`}
+            >
+              {label}{" "}
+              <span className={shown === key ? "opacity-70" : "text-white/35"}>{count}</span>
+            </button>
+          ))}
         </div>
 
-        {filtered.length === 0 && (
-          <p className="px-5 py-8 text-sm text-white/40 text-center">
-            No chatbots match “{query}”.
-          </p>
-        )}
+        <div className="relative flex-1 min-w-0">
+          <Search className="w-4 h-4 text-white/35 absolute left-4 top-1/2 -translate-y-1/2" />
+          <input
+            className="w-full bg-[color-mix(in_oklab,var(--color-white)_5%,transparent)] border border-[var(--card-border)] rounded-full pl-11 pr-4 py-2.5 text-sm text-[var(--color-white)] placeholder-white/35 focus:outline-none focus:border-accent/50 transition-all"
+            placeholder="Search bots"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+          />
+        </div>
       </div>
-    </>
+
+      {/* Cards, not rows.
+          A bot is a thing you open, switch on and point at a number —
+          three actions that a table squeezes into a 60px-wide column at
+          the right-hand edge. On a card each one has room to say what it
+          is, and the live ones are visibly different from the drafts
+          without reading a status column. */}
+      {visible.length > 0 ? (
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+          {visible.map((bot) => (
+            <BotCard key={bot.id} bot={bot} numbers={numbers} />
+          ))}
+        </div>
+      ) : (
+        <p className="px-5 py-10 text-sm text-white/40 text-center">
+          {query ? `No bots match “${query}”.` : "Nothing here."}
+        </p>
+      )}
+
+      {visible.length > 0 && visible.length !== bots.length && (
+        <p className="text-center text-[12.5px] text-white/35 mt-4">
+          Showing {visible.length} of {bots.length}
+        </p>
+      )}
+    </div>
   );
 }
 
-function BotTableRow({ bot, numbers }: { bot: BotRow; numbers: NumberOption[] }) {
+function BotCard({ bot, numbers }: { bot: BotRow; numbers: NumberOption[] }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
@@ -138,47 +168,80 @@ function BotTableRow({ bot, numbers }: { bot: BotRow; numbers: NumberOption[] })
       : []
   );
 
-  return (
-    <tr className="border-b border-white/5 last:border-0 hover:bg-white/2 transition-colors">
-      <td className="px-6 py-5">
-        <Link
-          href={`/chatbot/${bot.id}`}
-          className="font-medium hover:text-accent-ink transition-colors"
-        >
-          {bot.name}
-        </Link>
+  const needsSteps = bot.nodes.length <= 1;
 
-        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 mt-1.5 text-[12px] text-white/35">
-          <span>
-            {bot.nodes.length} step{bot.nodes.length === 1 ? "" : "s"}
-          </span>
-          <span className="text-white/15">·</span>
-          <span>
-            {bot.edges.length} connection{bot.edges.length === 1 ? "" : "s"}
-          </span>
-          {triggers.length > 0 && (
-            <>
-              <span className="text-white/15">·</span>
-              <span className="flex flex-wrap gap-1">
-                {triggers.slice(0, 4).map((word) => (
-                  <span
-                    key={word}
-                    className="font-mono px-1.5 py-px rounded bg-white/5 border border-white/10 text-white/45"
-                  >
-                    {word}
-                  </span>
-                ))}
-                {triggers.length > 4 && <span>+{triggers.length - 4}</span>}
-              </span>
-            </>
-          )}
+  return (
+    <div
+      className={`rounded-[1.5rem] p-4 border transition-colors ${
+        bot.is_active
+          ? "border-[color-mix(in_oklab,var(--accent)_55%,transparent)] bg-[var(--accent-soft)]"
+          : "border-[var(--card-border)] bg-[var(--card-bg)]"
+      }`}
+    >
+      <div className="flex items-start gap-3">
+        <span
+          className={`w-11 h-11 rounded-full grid place-items-center shrink-0 ${
+            bot.is_active ? "bg-[var(--accent)]" : "bg-[color-mix(in_oklab,var(--color-white)_7%,transparent)]"
+          }`}
+        >
+          <Bot className={`w-5 h-5 ${bot.is_active ? "text-[#0D110D]" : "text-white/45"}`} />
+        </span>
+
+        <div className="min-w-0 flex-1">
+          <Link
+            href={`/chatbot/${bot.id}`}
+            className="font-semibold text-[15.5px] block truncate hover:underline"
+          >
+            {bot.name}
+          </Link>
+          <div className="text-[12.5px] text-white/45 mt-0.5">
+            {bot.nodes.length} step{bot.nodes.length === 1 ? "" : "s"} · {bot.edges.length} link
+            {bot.edges.length === 1 ? "" : "s"}
+          </div>
         </div>
 
-        {error && <div className="text-[12px] text-red-400 mt-1.5">{error}</div>}
-      </td>
+        <button
+          type="button"
+          onClick={toggle}
+          disabled={pending}
+          role="switch"
+          aria-checked={bot.is_active}
+          aria-label={bot.is_active ? "Switch this bot off" : "Switch this bot on"}
+          title={bot.is_active ? "Answering now" : "Not answering"}
+          className="disabled:opacity-50 shrink-0"
+        >
+          <span
+            className={`relative block w-12 h-7 rounded-full transition-colors ${
+              bot.is_active ? "bg-[var(--accent)]" : "bg-[color-mix(in_oklab,var(--color-white)_15%,transparent)]"
+            }`}
+          >
+            <span
+              className={`absolute top-1 w-5 h-5 rounded-full transition-all ${
+                bot.is_active ? "left-6 bg-[#0D110D]" : "left-1 bg-white shadow"
+              }`}
+            />
+          </span>
+        </button>
+      </div>
 
-      {numbers.length > 1 && (
-        <td className="px-6 py-5">
+      {/* What state it is in and where it answers — the two things that
+          decide whether a message reaches it. */}
+      <div className="flex flex-wrap items-center gap-2 mt-3">
+        {needsSteps ? (
+          <span className="px-2.5 py-1 rounded-full text-[12px] font-semibold bg-[#FDCA3E] text-[#16181B]">
+            Needs steps
+          </span>
+        ) : bot.is_active ? (
+          <span className="px-2.5 py-1 rounded-full text-[12px] font-semibold bg-[#0D110D] text-[#FFFFFF]">
+            Live
+          </span>
+        ) : (
+          <span className="px-2.5 py-1 rounded-full text-[12px] font-semibold bg-[color-mix(in_oklab,var(--color-white)_8%,transparent)] text-white/55">
+            Draft
+          </span>
+        )}
+
+        {numbers.length > 1 ? (
           <NumberPicker
             kind="chatbot"
             id={bot.id}
@@ -186,47 +249,44 @@ function BotTableRow({ bot, numbers }: { bot: BotRow; numbers: NumberOption[] })
             options={numbers}
             compact
           />
-        </td>
-      )}
-
-      <td className="px-6 py-5">
-        <button
-          type="button"
-          onClick={toggle}
-          disabled={pending}
-          role="switch"
-          aria-checked={bot.is_active}
-          aria-label={bot.is_active ? "Deactivate bot" : "Activate bot"}
-          title={bot.is_active ? "Active — matching inbound messages" : "Draft — not matching anything"}
-          className="disabled:opacity-50"
-        >
-          <span
-            className={`relative block w-11 h-6 rounded-full transition-colors ${
-              bot.is_active ? "bg-accent" : "bg-white/15"
-            }`}
-          >
-            <span
-              className={`absolute top-0.5 w-5 h-5 rounded-full bg-white shadow transition-all ${
-                bot.is_active ? "left-5.5" : "left-0.5"
-              }`}
-            />
+        ) : (
+          <span className="px-2.5 py-1 rounded-full text-[12px] font-medium bg-[color-mix(in_oklab,var(--color-white)_7%,transparent)] text-white/55">
+            {numbers[0]?.label ?? "Any number"}
           </span>
-        </button>
-      </td>
+        )}
 
-      <td className="px-6 py-5">
-        <div className="flex items-center justify-end gap-1">
-          <Link
-            href={`/chatbot/${bot.id}`}
-            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs text-white/60 hover:text-white hover:bg-white/6 transition-colors"
-          >
-            <Pencil className="w-3.5 h-3.5" />
-            Edit
-          </Link>
-          <RowMenu bot={bot} />
-        </div>
-      </td>
-    </tr>
+        {triggers.length > 0 && (
+          <span className="flex flex-wrap gap-1">
+            {triggers.slice(0, 3).map((word) => (
+              <span
+                key={word}
+                className="font-mono text-[11.5px] px-2 py-0.5 rounded-full bg-[color-mix(in_oklab,var(--color-white)_6%,transparent)] text-white/50"
+              >
+                {word}
+              </span>
+            ))}
+            {triggers.length > 3 && (
+              <span className="text-[11.5px] text-white/35 self-center">
+                +{triggers.length - 3}
+              </span>
+            )}
+          </span>
+        )}
+      </div>
+
+      {error && <div className="text-[12px] text-red-400 mt-2">{error}</div>}
+
+      <div className="flex items-center gap-2 mt-3.5">
+        <Link
+          href={`/chatbot/${bot.id}`}
+          className="flex-1 inline-flex items-center justify-center gap-2 rounded-full py-2.5 text-[14px] font-semibold bg-[#0D110D] text-[#FFFFFF] hover:opacity-90 transition-opacity"
+        >
+          <Pencil className="w-4 h-4" />
+          Open builder
+        </Link>
+        <RowMenu bot={bot} />
+      </div>
+    </div>
   );
 }
 
@@ -270,8 +330,11 @@ function RowMenu({ bot }: { bot: BotRow }) {
 
   return (
     <details ref={details} className="relative">
+      {/* A round button, matched to the height of the one beside it.
+          A bare 16px glyph next to a full-width pill reads as an
+          afterthought rather than the other half of a pair. */}
       <summary
-        className="list-none cursor-pointer p-1.5 rounded-lg text-white/40 hover:text-white hover:bg-white/6 transition-colors"
+        className="list-none cursor-pointer w-10 h-10 grid place-items-center rounded-full border border-[var(--card-border)] bg-[var(--card-bg)] text-white/50 hover:text-[var(--color-white)] transition-colors"
         aria-label="More actions"
       >
         <MoreVertical className="w-4 h-4" />

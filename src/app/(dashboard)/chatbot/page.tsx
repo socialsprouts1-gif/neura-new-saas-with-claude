@@ -4,7 +4,8 @@ import { listActiveConnections, optionLabel } from "@/lib/connections";
 import { claimedNumbers } from "@/lib/number-claims";
 import BotToolbar from "./BotToolbar";
 import ChatbotTable, { type BotRow } from "./ChatbotTable";
-import { HeroHeader, EmptyState } from "@/components/ui/primitives";
+import { PageHeader, StatCard, EmptyState } from "@/components/ui/primitives";
+import { Bot, Power, Smartphone, Workflow } from "lucide-react";
 import type { FlowNode } from "@/types/flow";
 
 // Build with AI is a Server Action invoked from this page, and a Server
@@ -52,20 +53,38 @@ export default async function ChatbotPage() {
           scanning the table: "six bots" and "six bots, one of them
           switched on" are different situations, and the second one is
           the reason somebody says the automation is not replying. */}
-      <HeroHeader
-        eyebrow="Automation"
+      <PageHeader
         title="Chatbots"
-        subtitle="A flow answers on its own — a keyword arrives, it runs, it replies. Build one by describing it, or drag the steps onto a canvas."
-        scene="flow"
-        stats={[
-          { label: rows.length === 1 ? "Flow" : "Flows", value: rows.length },
-          { label: "Switched on", value: rows.filter((row) => row.is_active).length },
-          { label: numbers.length === 1 ? "Number" : "Numbers", value: numbers.length },
-        ]}
+        subtitle="Umm Clothing · Automation"
+        action={<BotToolbar />}
       />
 
-      <div className="mb-5">
-        <BotToolbar />
+      {/* What the bots are doing, not what the screen is called.
+          The headline is the count of flows built; the two beside it are
+          the ones that decide whether any of them answer — how many are
+          switched on, and how many numbers they cover. A workspace with
+          twenty-seven bots and none switched on looks identical to a
+          healthy one until those two numbers are on screen. */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-5">
+        <StatCard
+          label="Flows built"
+          value={rows.length}
+          icon={Bot}
+          tone="accent"
+          hint="Your bots answer while you sleep"
+        />
+        <StatCard
+          label="Switched on"
+          value={rows.filter((row) => row.is_active).length}
+          icon={Power}
+          tone="ink"
+        />
+        <StatCard label="Numbers covered" value={numbers.length} icon={Smartphone} />
+        <StatCard
+          label="Steps across all bots"
+          value={rows.reduce((total, row) => total + row.nodes.length, 0)}
+          icon={Workflow}
+        />
       </div>
 
       {error ? (
