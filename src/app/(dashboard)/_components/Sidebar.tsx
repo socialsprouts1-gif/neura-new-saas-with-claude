@@ -292,7 +292,12 @@ export function SidebarBrand({ brand }: { brand?: AppBrand }) {
 
   return (
     <div className="flex items-center gap-2.5 px-4 h-16 flex-shrink-0">
-      <BrandMark size={34} src={brand?.logoUrl} alt={[name, accent].filter(Boolean).join(" ")} />
+      <BrandMark
+        size={34}
+        src={brand?.logoUrl}
+        alt={[name, accent].filter(Boolean).join(" ")}
+        plain
+      />
       <div className="min-w-0">
         <div className="font-bold text-sm leading-tight whitespace-nowrap">
           {name} {accent && <span className="gradient-text-green">{accent}</span>}
@@ -356,7 +361,7 @@ export default function Sidebar({
           border is the same colours arranged as a spreadsheet. */}
       <aside className="on-ink hidden lg:flex flex-col items-center w-[5.75rem] rounded-[1.75rem] my-3 ml-3 h-[calc(100dvh-1.5rem)] sticky top-3 flex-shrink-0 overflow-hidden">
         <Link href="/overview" className="h-16 flex items-center flex-shrink-0" aria-label="Dashboard">
-          <BrandMark size={34} src={brand?.logoUrl} alt={brand?.name?.trim() || "Neura Chat"} />
+          <BrandMark size={34} src={brand?.logoUrl} alt={brand?.name?.trim() || "Neura Chat"} plain />
         </Link>
 
         <nav className="flex-1 overflow-y-auto overscroll-contain w-full px-2 pb-2 space-y-1">

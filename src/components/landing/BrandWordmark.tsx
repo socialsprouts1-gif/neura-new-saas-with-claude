@@ -1,42 +1,22 @@
 "use client";
 
 import Image from "next/image";
+import BrandMark from "@/components/ui/BrandMark";
 import { DEFAULT_BRAND, brandName, type BrandContent } from "@/lib/site-content";
 
 /**
- * The generated mark: an N drawn as one stroke, with a tail lifting off
- * the last corner.
+ * The letter tile, for a reseller who has not uploaded a logo yet.
  *
- * It used to be a lightning bolt, which is the icon every tool that has
- * not decided what it is reaches for. A letter is the brand; the tail is
- * the only flourish, and it points the way the product moves.
+ * Only ever drawn for somebody else's brand. The product's own mark is a
+ * real file that ships with the build — this used to draw a hand-made N
+ * for it too, so the public site and the app it signs you into carried
+ * two different logos.
  */
-function NeuraMark({ letter }: { letter: string }) {
-  if (letter !== "N") {
-    return (
-      <span className="text-[#FFFFFF] font-black leading-none" style={{ fontSize: "0.52em" }}>
-        {letter}
-      </span>
-    );
-  }
-
+function LetterMark({ letter }: { letter: string }) {
   return (
-    <svg viewBox="0 0 32 32" className="w-[62%] h-[62%]" fill="none" aria-hidden="true">
-      <path
-        d="M9 24.5V9.5L23 22.5V11"
-        stroke="#FFFFFF"
-        strokeWidth="3.6"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-      <path
-        d="M23 11c0-2.4 1.6-4 4-4"
-        stroke="#FFFFFF"
-        strokeOpacity="0.6"
-        strokeWidth="3.6"
-        strokeLinecap="round"
-      />
-    </svg>
+    <span className="text-[#FFFFFF] font-black leading-none" style={{ fontSize: "0.52em" }}>
+      {letter}
+    </span>
   );
 }
 
@@ -57,6 +37,12 @@ export default function BrandWordmark({
   size?: number;
   className?: string;
 }) {
+  // Whether this is the product's own brand or somebody reselling it.
+  // The real mark is only right for the former; a reseller called Acme
+  // gets their own initial until they upload something.
+  const isOwnBrand =
+    (brand.name || "").trim().toLowerCase() === DEFAULT_BRAND.name.trim().toLowerCase();
+
   return (
     <span className={`flex items-center gap-2 group ${className}`}>
       {brand.logoUrl ? (
@@ -76,6 +62,11 @@ export default function BrandWordmark({
           style={{ height: size, width: "auto", maxWidth: size * 5 }}
           unoptimized
         />
+      ) : isOwnBrand ? (
+        // The same file the app, the login screen and the phone icon all
+        // use, so the mark somebody sees before signing up is the mark
+        // they see afterwards.
+        <BrandMark size={size} alt={brandName(brand)} />
       ) : (
         <span
           className="bg-gradient-to-br from-accent to-accent2 flex items-center justify-center transition-shadow shrink-0"
@@ -88,7 +79,7 @@ export default function BrandWordmark({
             boxShadow: "var(--btn-glow)",
           }}
         >
-          <NeuraMark letter={(brand.name || "N").trim().charAt(0).toUpperCase()} />
+          <LetterMark letter={(brand.name || "N").trim().charAt(0).toUpperCase()} />
         </span>
       )}
 
