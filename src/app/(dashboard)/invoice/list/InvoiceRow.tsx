@@ -130,13 +130,17 @@ export default function InvoiceRow({
   }
 
   return (
-    <div className="glass-card p-4">
+    <div className={`rounded-[1.5rem] border p-5 ${
+      overdue
+        ? "border-[#F87171]/35 bg-[#F87171]/6"
+        : "glass-card"
+    }`}>
       <div className="flex flex-col sm:flex-row sm:items-center gap-3">
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2 mb-1">
-            <code className="text-sm font-semibold text-accent-ink">
+            <span className="text-[15px] font-bold tabular-nums">
               {invoice.number ?? "Draft"}
-            </code>
+            </span>
             <Badge tone={overdue ? "red" : (STATUS_TONE[invoice.status] ?? "grey")}>
               {overdue ? "overdue" : invoice.status.replace("_", " ")}
             </Badge>
@@ -178,13 +182,22 @@ export default function InvoiceRow({
         </div>
 
         <div className="text-right flex-shrink-0">
-          <div className="text-lg font-bold tabular-nums">
+          {/* The money, at the size the question deserves.
+              An invoice screen is read to find out what is owed, and the
+              total was set one step above the words around it — the same
+              weight as "issued 12 Nov". */}
+          <div className="text-[1.6rem] leading-none font-extrabold tabular-nums tracking-tight">
             {formatInvoiceAmount(invoice.totalCents, invoice.currency)}
           </div>
+          {!settled && outstanding > 0 && invoice.amountPaidCents > 0 && (
+            <div className="text-[12px] text-[#FACC15] tabular-nums mt-1">
+              {formatInvoiceAmount(outstanding, invoice.currency)} still owed
+            </div>
+          )}
           <button
             type="button"
             onClick={() => setOpen((current) => !current)}
-            className="text-[12px] text-white/40 hover:text-white transition-colors"
+            className="mt-2 px-3 py-1 rounded-full border border-white/12 text-[12px] font-semibold text-white/50 hover:text-[var(--color-white)] hover:border-white/25 transition-colors"
           >
             {open ? "Hide" : "Details"}
           </button>
