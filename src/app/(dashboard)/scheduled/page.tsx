@@ -11,8 +11,6 @@ import {
   Card,
   StatCard,
   Badge,
-  Table,
-  Td,
   EmptyState,
 } from "@/components/ui/primitives";
 import { describeWhen, dueForSend } from "@/lib/scheduled-message";
@@ -131,68 +129,88 @@ export default async function ScheduledPage() {
               description={`${error.message}. If this mentions a missing relation, run supabase/updates/2026-09.sql — the scheduled_messages table comes from it.`}
             />
           ) : all.length > 0 ? (
-            <Table head={["When", "To", "Message", "Status", ""]}>
+            /* One card per message, in a single column.
+               The old table put the message body in a third column
+               clamped to three lines, next to a recipient column and a
+               time column — so the one thing worth reading was the
+               narrowest thing on screen. */
+            <div className="space-y-3">
               {all.map((row) => {
                 const name = row.contact_id ? nameById.get(row.contact_id) : null;
+                const waiting = row.status === "pending";
+
                 return (
-                  <tr key={row.id} className="hover:bg-white/3 transition-colors align-top">
-                    <Td className="whitespace-nowrap">
-                      <div className="text-xs">
-                        {new Date(row.send_at).toLocaleString("en-IN", {
-                          day: "numeric",
-                          month: "short",
-                          hour: "2-digit",
-                          minute: "2-digit",
-                        })}
+                  <div
+                    key={row.id}
+                    className={`rounded-[1.5rem] border p-4 ${
+                      waiting
+                        ? "border-[color-mix(in_oklab,var(--accent)_38%,transparent)] bg-[color-mix(in_oklab,var(--accent)_6%,var(--card-bg))]"
+                        : "glass-card"
+                    }`}
+                  >
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <div className="text-[15px] font-bold tabular-nums">
+                          {new Date(row.send_at).toLocaleString("en-IN", {
+                            day: "numeric",
+                            month: "short",
+                            hour: "2-digit",
+                            minute: "2-digit",
+                          })}
+                        </div>
+                        {waiting && (
+                          <div className="text-[12px] text-white/45 mt-0.5">
+                            {describeWhen(row.send_at, now)}
+                          </div>
+                        )}
                       </div>
-                      {row.status === "pending" && (
-                        <div className="text-[11px] text-white/35">
-                          {describeWhen(row.send_at, now)}
-                        </div>
-                      )}
-                    </Td>
-                    <Td className="text-xs">
-                      <div>{name ?? "—"}</div>
-                      <div className="text-white/35 tabular-nums">{row.wa_id}</div>
-                    </Td>
-                    <Td className="text-xs text-white/65 max-w-md">
-                      <div className="line-clamp-3 leading-relaxed">{row.body}</div>
-                      {row.error && (
-                        <div className="text-[12px] text-[#F87171] mt-1 leading-relaxed">
-                          {row.error}
-                        </div>
-                      )}
-                    </Td>
-                    <Td>
-                      <Badge
-                        tone={
-                          row.status === "sent"
-                            ? "green"
-                            : row.status === "failed"
-                              ? "red"
-                              : row.status === "cancelled"
-                                ? "grey"
-                                : "amber"
-                        }
-                      >
-                        {row.status}
-                      </Badge>
-                    </Td>
-                    <Td className="text-right">
-                      {row.status === "pending" && (
-                        <ActionForm
-                          action={cancelScheduledMessage}
-                          submitLabel="Cancel"
-                          compact
+
+                      <div className="flex items-center gap-2 shrink-0">
+                        <Badge
+                          tone={
+                            row.status === "sent"
+                              ? "green"
+                              : row.status === "failed"
+                                ? "red"
+                                : row.status === "cancelled"
+                                  ? "grey"
+                                  : "amber"
+                          }
                         >
-                          <input type="hidden" name="id" value={row.id} />
-                        </ActionForm>
-                      )}
-                    </Td>
-                  </tr>
+                          {row.status}
+                        </Badge>
+                        {waiting && (
+                          <ActionForm
+                            action={cancelScheduledMessage}
+                            submitLabel="Cancel"
+                            compact
+                          >
+                            <input type="hidden" name="id" value={row.id} />
+                          </ActionForm>
+                        )}
+                      </div>
+                    </div>
+
+                    <p className="text-[12.5px] mt-2.5">
+                      <span className="text-white/40">To </span>
+                      <span className="text-white/75">{name ?? "—"}</span>
+                      <span className="text-white/35 tabular-nums"> · {row.wa_id}</span>
+                    </p>
+
+                    {/* The message as it will arrive. */}
+                    <div className="rounded-[1.1rem] rounded-tl-md bg-[var(--accent-soft)] text-[var(--accent-ink)] px-4 py-3 text-[13px] leading-relaxed mt-2.5 whitespace-pre-wrap break-words">
+                      {row.body}
+                    </div>
+
+                    {row.error && (
+                      <p className="text-[12.5px] text-[#F87171] mt-2.5 leading-relaxed">
+                        {row.error}
+                      </p>
+                    )}
+                  </div>
                 );
               })}
-            </Table>
+            </div>
           ) : (
             <EmptyState
               title="Nothing scheduled"

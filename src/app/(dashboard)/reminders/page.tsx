@@ -3,7 +3,7 @@ import { requireFeature } from "@/lib/org";
 import { saveReminder, cancelReminder } from "../portal-actions";
 import ActionForm, { Field, SelectField, TextareaField } from "@/components/ui/ActionForm";
 import { AlertTriangle, Bell, Check, Clock } from "lucide-react";
-import { PageHeader, Card, StatCard, Badge, Table, Td, EmptyState, statusTone } from "@/components/ui/primitives";
+import { PageHeader, Card, StatCard, Badge, EmptyState, statusTone } from "@/components/ui/primitives";
 
 function formatWhen(iso: string) {
   return new Date(iso).toLocaleString("en-IN", {
@@ -71,44 +71,68 @@ export default async function RemindersPage() {
               description={`${error.message}. If this mentions a missing relation, the portal migration hasn't been applied yet.`}
             />
           ) : all.length > 0 ? (
-            <Table head={["Reminder", "Contact", "When", "Status", ""]}>
+            /* Cards in one column. The old table's widest column was
+               the title and its narrowest was the note underneath it,
+               clamped to two lines — which is backwards: the note is
+               what the reminder is actually for. */
+            <div className="space-y-3">
               {all.map((r) => {
                 const contact = r.contacts as { name: string | null; wa_id: string } | null;
                 const isOverdue = r.status === "pending" && new Date(r.remind_at).getTime() < now;
+
                 return (
-                  <tr key={r.id} className="hover:bg-white/3 transition-colors align-top">
-                    <Td>
-                      <div className="font-medium">{r.title}</div>
-                      {r.body && (
-                        <div className="text-[12px] text-white/40 mt-0.5 max-w-xs line-clamp-2">
-                          {r.body}
-                        </div>
-                      )}
-                    </Td>
-                    <Td className="text-white/70 whitespace-nowrap">
-                      {contact ? contact.name || contact.wa_id : <span className="text-white/30">—</span>}
-                    </Td>
-                    <Td className="whitespace-nowrap">
-                      <span className={isOverdue ? "text-[#FACC15]" : "text-white/60"}>
-                        {formatWhen(r.remind_at)}
-                      </span>
-                    </Td>
-                    <Td>
-                      <Badge tone={isOverdue ? "amber" : statusTone(r.status)}>
-                        {isOverdue ? "overdue" : r.status}
-                      </Badge>
-                    </Td>
-                    <Td>
-                      {r.status === "pending" && (
-                        <ActionForm action={cancelReminder} submitLabel="Cancel" compact>
-                          <input type="hidden" name="id" value={r.id} />
-                        </ActionForm>
-                      )}
-                    </Td>
-                  </tr>
+                  <div
+                    key={r.id}
+                    // Overdue is the only state that needs the eye. A
+                    // pending reminder in the future is just a plan.
+                    className={`rounded-[1.5rem] border p-4 ${
+                      isOverdue
+                        ? "border-[#FACC15]/40 bg-[#FACC15]/8"
+                        : "glass-card"
+                    }`}
+                  >
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <h3 className="text-[14.5px] font-bold leading-snug break-words">
+                          {r.title}
+                        </h3>
+                        <p
+                          className={`text-[12.5px] mt-1 font-semibold ${
+                            isOverdue ? "text-[#FACC15]" : "text-white/50"
+                          }`}
+                        >
+                          {formatWhen(r.remind_at)}
+                        </p>
+                      </div>
+
+                      <div className="flex items-center gap-2 shrink-0">
+                        <Badge tone={isOverdue ? "amber" : statusTone(r.status)}>
+                          {isOverdue ? "overdue" : r.status}
+                        </Badge>
+                        {r.status === "pending" && (
+                          <ActionForm action={cancelReminder} submitLabel="Cancel" compact>
+                            <input type="hidden" name="id" value={r.id} />
+                          </ActionForm>
+                        )}
+                      </div>
+                    </div>
+
+                    {r.body && (
+                      <p className="text-[13px] text-white/60 leading-relaxed mt-2.5 whitespace-pre-wrap break-words">
+                        {r.body}
+                      </p>
+                    )}
+
+                    {contact && (
+                      <p className="text-[12px] text-white/40 mt-2.5">
+                        About{" "}
+                        <span className="text-white/70">{contact.name || contact.wa_id}</span>
+                      </p>
+                    )}
+                  </div>
                 );
               })}
-            </Table>
+            </div>
           ) : (
             <EmptyState
               title="No reminders yet"
