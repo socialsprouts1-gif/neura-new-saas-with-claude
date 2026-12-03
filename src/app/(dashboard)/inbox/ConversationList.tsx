@@ -476,19 +476,33 @@ export default function ConversationList({
                 key={row.id}
                 type="button"
                 onClick={() => router.push(`/inbox?c=${row.id}`)}
-                className={`w-full text-left flex items-center gap-3 px-4 py-3 border-b border-white/5 border-l-2 transition-colors ${
+                // A card, not a table row. The selected one is solid ink
+                // rather than a tinted stripe: at a glance a 8% wash and a
+                // hairline are the same thing, and the question this list
+                // answers all day is "which one am I in".
+                className={`w-full text-left flex items-center gap-3 px-3 py-3 mb-1 rounded-2xl transition-colors ${
                   isActive
-                    ? "bg-accent/8 border-l-accent"
-                    : "border-l-transparent hover:bg-white/3"
+                    ? "on-ink"
+                    : "hover:bg-[color-mix(in_oklab,var(--color-white)_5%,transparent)]"
                 }`}
               >
                 <div className="relative flex-shrink-0">
                   <div
-                    className={`w-10 h-10 rounded-full flex items-center justify-center text-sm font-bold ${
+                    className={`w-11 h-11 rounded-full flex items-center justify-center text-[13px] font-bold ${
                       row.channel === "instagram"
                         ? "bg-gradient-to-br from-[#833AB4] to-[#E4405F] text-[#FFFFFF]"
-                        : "bg-gradient-to-br from-accent/30 to-accent2/25"
+                        : ""
                     }`}
+                    // A flat pastel per person rather than one gradient for
+                    // everybody. The colour is derived from the name, so it
+                    // is stable — the same contact is the same colour every
+                    // time, which is what makes a list scannable without
+                    // reading it.
+                    style={
+                      row.channel === "instagram"
+                        ? undefined
+                        : { background: avatarTint(row.name || row.waId), color: "#16181B" }
+                    }
                   >
                     {initials(row.name, row.waId)}
                   </div>
@@ -536,7 +550,16 @@ export default function ConversationList({
                       </span>
                     )}
                     {row.unread && !row.needsHuman && (
-                      <span className="ml-auto w-2 h-2 rounded-full bg-accent flex-shrink-0" />
+                      // A filled marker rather than a 2px dot, which was
+                      // invisible against a busy row. Not a number: the
+                      // query behind this list has a read/unread flag and
+                      // no per-thread count, and a badge that showed "1"
+                      // for every unread thread would be a lie told in
+                      // the most confident possible way.
+                      <span
+                        className="ml-auto w-2.5 h-2.5 rounded-full bg-[var(--accent)] flex-shrink-0"
+                        title="Unread"
+                      />
                     )}
                   </div>
                   {row.assignedName && (
@@ -778,4 +801,20 @@ function NumberMenu({
       </div>
     </details>
   );
+}
+
+/**
+ * A stable pastel for a name.
+ *
+ * Hashed rather than random so one contact keeps one colour between
+ * renders and between sessions — a list whose colours reshuffle is
+ * noise, not a signal.
+ */
+function avatarTint(seed: string): string {
+  const palette = ["#C7BCF0", "#F3D6A6", "#A8E4D6", "#F6BFD5", "#BBD3F5", "#E6D7A8", "#C9E8B4"];
+  let hash = 0;
+  for (let index = 0; index < seed.length; index += 1) {
+    hash = (hash * 31 + seed.charCodeAt(index)) >>> 0;
+  }
+  return palette[hash % palette.length];
 }

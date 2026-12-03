@@ -144,7 +144,7 @@ export default function Thread({
                         <div
                           className={`w-8 h-8 rounded-full flex items-center justify-center text-[12px] font-bold ${
                             outbound
-                              ? "bg-accent/20 text-accent-ink"
+                              ? "bg-[var(--accent)] text-[#0D110D]"
                               : "bg-gradient-to-br from-accent/30 to-accent2/25"
                           }`}
                         >
@@ -154,11 +154,17 @@ export default function Thread({
                     </div>
 
                     <div className="min-w-0 max-w-[75%]">
+                      {/* Ink for the business, paper for the customer.
+                          Both sides were a 12% and a 5% wash of the same
+                          two colours, which on a pale page is two shades
+                          of nothing — the thread read as one block of
+                          text with the sides guessable only from which
+                          edge they hugged. */}
                       <div
-                        className={`rounded-2xl px-4 py-2.5 ${
+                        className={`rounded-[1.25rem] px-4 py-3 ${
                           outbound
-                            ? "bg-accent/12 border border-accent/20"
-                            : "bg-white/5 border border-white/10"
+                            ? "on-ink"
+                            : "bg-[var(--accent-soft)] text-[var(--color-white)]"
                         }`}
                       >
                         <div className="text-sm whitespace-pre-wrap break-words">
@@ -170,7 +176,7 @@ export default function Thread({
                             {message.buttons.map((label) => (
                               <span
                                 key={label}
-                                className="px-2.5 py-1 rounded-lg border border-accent2/25 bg-accent2/8 text-accent2-ink text-[12px] font-medium"
+                                className="px-3 py-1.5 rounded-full border border-white/15 bg-white/8 text-[12.5px] font-medium"
                               >
                                 {label}
                               </span>
