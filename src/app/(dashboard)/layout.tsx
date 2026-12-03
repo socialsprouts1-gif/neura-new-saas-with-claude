@@ -52,7 +52,11 @@ export default async function DashboardLayout({ children }: { children: React.Re
         courierConnected={courierConnected}
         brand={brand}
       />
-      <div className="flex-1 flex flex-col overflow-hidden min-w-0">
+      {/* The paper the pages sit on. Inset from the rail and the window so
+          the page tint shows around it, which is the whole structure of
+          the design: a tinted page, a dark rail, and white sheets
+          floating between them. */}
+      <div className="flex-1 flex flex-col overflow-hidden min-w-0 panel-page">
         <TopBar
           orgName={orgName}
           userEmail={user.email ?? ""}

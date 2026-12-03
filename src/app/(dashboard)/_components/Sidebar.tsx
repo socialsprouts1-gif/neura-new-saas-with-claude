@@ -258,7 +258,7 @@ export function SidebarBrand({ brand }: { brand?: AppBrand }) {
   const accent = brand?.nameAccent?.trim() ?? "Chat";
 
   return (
-    <div className="flex items-center gap-2.5 px-4 h-16 border-b border-white/8 flex-shrink-0">
+    <div className="flex items-center gap-2.5 px-4 h-16 flex-shrink-0">
       <BrandMark size={34} src={brand?.logoUrl} alt={[name, accent].filter(Boolean).join(" ")} />
       <div className="min-w-0">
         <div className="font-bold text-sm leading-tight whitespace-nowrap">
@@ -294,7 +294,11 @@ export default function Sidebar({
   brand?: AppBrand;
 }) {
   return (
-    <aside className="hidden lg:flex flex-col w-60 bg-[var(--surface-1)] border-r border-white/8 h-dvh sticky top-0 flex-shrink-0">
+    // A floating ink rail, not a bordered column. The gap around it and
+    // the radius are what make the page read as cards on a surface; a
+    // full-height panel flush to the edge with a hairline border is the
+    // same colours arranged as a spreadsheet.
+    <aside className="on-ink hidden lg:flex flex-col w-60 rounded-[1.75rem] my-3 ml-3 h-[calc(100dvh-1.5rem)] sticky top-3 flex-shrink-0 overflow-hidden">
       <SidebarBrand brand={brand} />
       <SidebarNav
         isPlatformAdmin={isPlatformAdmin}
@@ -333,7 +337,7 @@ function NavEntry({
           type="button"
           onClick={() => setOpen((current) => !current)}
           aria-expanded={open || inside}
-          className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all duration-200 ${
+          className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-full text-sm font-medium transition-all duration-200 ${
             inside ? "text-accent-ink" : "text-white/60 hover:text-white hover:bg-white/5"
           }`}
         >
@@ -381,15 +385,19 @@ function NavEntry({
     <Link
       href={item.href}
       onClick={onNavigate}
-      className={`flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all duration-200 ${
+      // A solid pill, not a tinted outline. On a dark rail a 10% wash
+      // reads as "slightly different" at a glance; the point of the
+      // marker is to be findable without reading, which is what the
+      // filled shape does and the tint does not.
+      className={`flex items-center gap-3 px-3 py-2.5 rounded-full text-sm font-medium transition-all duration-200 ${
         isActive
-          ? "bg-accent/10 text-accent-ink border border-accent/20"
+          ? "bg-[var(--accent)] text-[#0D110D] font-semibold"
           : "text-white/60 hover:text-white hover:bg-white/5"
       }`}
     >
-      <item.icon className={`w-4 h-4 flex-shrink-0 ${isActive ? "text-accent-ink" : ""}`} />
+      <item.icon className={`w-4 h-4 flex-shrink-0 ${isActive ? "text-[#0D110D]" : ""}`} />
       {item.label}
-      {isActive && <span className="ml-auto w-1.5 h-1.5 rounded-full bg-accent" />}
+      {isActive && <span className="ml-auto w-1.5 h-1.5 rounded-full bg-[#0D110D]" />}
     </Link>
   );
 }
