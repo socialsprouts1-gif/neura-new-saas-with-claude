@@ -34,7 +34,8 @@ const integrations = [
 export default function Integrations() {
   return (
     <section id="integrations" className="relative py-24 lg:py-28 overflow-hidden">
-      <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[760px] h-[440px] bg-accent/6 rounded-full blur-[130px] pointer-events-none" />
+      <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[760px] h-[440px] rounded-full pointer-events-none soft-glow"
+        style={{ ["--glow" as string]: "color-mix(in oklab, var(--accent) 6%, transparent)" }} />
 
       <div className="relative max-w-[1400px] mx-auto px-5 sm:px-8">
         <motion.div

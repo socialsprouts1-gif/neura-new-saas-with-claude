@@ -233,8 +233,19 @@ body {
 }
 
 @layer components {
+  /* No backdrop-filter here, deliberately.
+     ----------------------------------------------------------------------
+     It used to blur(12px), and .glass-card blur(20px), across most of the
+     product. On iOS every element with a backdrop-filter gets its own
+     compositing layer and has the content behind it re-rasterised on each
+     paint — so a page of thirty cards is thirty full-size blurs per frame.
+     That is the difference between a page that opens and one that takes a
+     minute on an iPhone.
+
+     And it bought nothing. These cards are opaque on paper and sit on a
+     flat page colour in the dark theme, and blurring a flat colour returns
+     the same flat colour. All cost, no pixels. */
   .glass {
-    backdrop-filter: blur(12px);
     background: var(--card-bg);
     border: 1px solid var(--card-border);
   }
@@ -294,7 +305,6 @@ body {
   }
 
   .glass-card {
-    backdrop-filter: blur(20px);
     background: var(--card-bg);
     border: 1px solid var(--card-border);
     /* 24px. The single biggest reason the design reads as friendly
@@ -355,7 +365,6 @@ body {
     border-radius: 999px;
     font-weight: 600;
     color: var(--color-white);
-    backdrop-filter: blur(12px);
     background: var(--card-bg);
     border: 1px solid color-mix(in oklab, var(--accent) 35%, transparent);
     transition: all 0.2s;
@@ -808,7 +817,9 @@ body {
   border: 1px solid rgba(23, 18, 38, 0.08);
   color: color-mix(in oklab, var(--color-white) 62%, transparent);
   box-shadow: 0 1px 2px rgba(23, 18, 38, 0.04), 0 6px 18px rgba(23, 18, 38, 0.05);
-  backdrop-filter: blur(8px);
+  /* No blur: the fill is 85% opaque, so there was almost nothing to see
+     through it, and these badges repeat down the landing page — which is
+     the first thing an iPhone loads. */
   padding: 0.4375rem 0.875rem;
 }
 
@@ -996,21 +1007,40 @@ html[data-motion-stalled] [style$="opacity: 0"] {
   transform: none !important;
 }
 
-/* Frosted glass on iOS.
+/* Frosted glass, now only where something is actually behind it.
    ----------------------------------------------------------------------
-   Safari only dropped the prefix in version 18, and a good share of
-   iPhones in use are still on 16 or 17. Without it every .glass-card in
-   the product — which is most of the product — renders as a flat
-   translucent panel with whatever is behind it showing through sharp.
-   The prefixed property must come first so a browser that understands
-   both ends up on the standard one. */
-.glass,
-.btn-secondary {
-  -webkit-backdrop-filter: blur(12px);
+   This used to apply the prefixed blur to .glass, .btn-secondary and
+   .glass-card — most of the product. On iOS that is a separate
+   compositing layer per element with the backdrop re-rasterised every
+   paint, and it was the main reason the app took a minute to open on an
+   iPhone. The blur was also invisible: those surfaces are opaque, or sit
+   on a flat page colour.
+
+   An overlay is the real case — a modal or a drawer with the page
+   showing through it — and those keep it, prefixed first so a browser
+   that understands both lands on the standard property. */
+.overlay-blur {
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
 }
 
-.glass-card {
-  -webkit-backdrop-filter: blur(20px);
+/* A wash of colour where a blurred circle used to be.
+   ----------------------------------------------------------------------
+   The decoration on the marketing pages was a 780px circle under
+   blur(130px). A Gaussian blur that wide is a bitmap convolution over the
+   whole area, at device resolution — on a 3x iPhone that is tens of
+   millions of pixels, several times per page, before anything readable
+   has painted.
+
+   A radial gradient is what that blur looks like. It is rasterised once,
+   costs nothing to composite, and the difference is invisible. */
+.soft-glow {
+  background-image: radial-gradient(
+    closest-side,
+    var(--glow, rgba(80, 195, 77, 0.18)),
+    transparent 72%
+  );
+  filter: none;
 }
 
 /* iOS inflates text in landscape unless told not to, which quietly

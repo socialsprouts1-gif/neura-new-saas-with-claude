@@ -132,18 +132,30 @@ function Block({
  * themes without a second value.
  */
 export function Grain({ opacity = 0.06 }: { opacity?: number }) {
+  // A 64px noise tile, repeated.
+  //
+  // This was an SVG feTurbulence filter over a full-size rect. WebKit
+  // evaluates that noise per pixel on the CPU — three octaves across a
+  // banner at an iPhone's 3x device ratio is tens of millions of
+  // evaluations, and mix-blend-overlay added another compositing pass on
+  // top. Banner is rendered by HeroHeader, which is on nearly every page
+  // of the product, so that ran before anything on screen was readable.
+  // It is the single most expensive thing the app asked an iPhone to do.
+  //
+  // The tile is generated once, at build time, and is 4 KB. Repeating a
+  // bitmap costs nothing, and at 6% opacity nobody can tell which one
+  // they are looking at.
   return (
-    <svg
+    <div
       aria-hidden
       className="absolute inset-0 w-full h-full pointer-events-none mix-blend-overlay"
-      style={{ opacity }}
-    >
-      <filter id="dim-grain">
-        <feTurbulence type="fractalNoise" baseFrequency="0.82" numOctaves="3" stitchTiles="stitch" />
-        <feColorMatrix type="saturate" values="0" />
-      </filter>
-      <rect width="100%" height="100%" filter="url(#dim-grain)" />
-    </svg>
+      style={{
+        opacity,
+        backgroundImage: `url("data:image/png;base64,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")`,
+        backgroundRepeat: "repeat",
+        backgroundSize: "64px 64px",
+      }}
+    />
   );
 }
 
@@ -647,8 +659,10 @@ export function Banner({
             "linear-gradient(118deg, color-mix(in oklab, var(--accent) 16%, var(--surface-1)) 0%, var(--surface-1) 46%, color-mix(in oklab, var(--accent-2) 14%, var(--surface-1)) 100%)",
         }}
       />
-      <div className="absolute -top-28 -left-20 w-[22rem] h-[22rem] rounded-full bg-accent/20 blur-3xl pointer-events-none" />
-      <div className="absolute -bottom-32 right-10 w-[20rem] h-[20rem] rounded-full bg-accent2/14 blur-3xl pointer-events-none" />
+      <div className="absolute -top-28 -left-20 w-[22rem] h-[22rem] rounded-full pointer-events-none soft-glow"
+        style={{ ["--glow" as string]: "color-mix(in oklab, var(--accent) 20%, transparent)" }} />
+      <div className="absolute -bottom-32 right-10 w-[20rem] h-[20rem] rounded-full pointer-events-none soft-glow"
+        style={{ ["--glow" as string]: "color-mix(in oklab, var(--accent-2) 14%, transparent)" }} />
       <div className="absolute inset-0 dot-pattern opacity-50 pointer-events-none [mask-image:radial-gradient(110%_90%_at_80%_100%,#000,transparent)]" />
       <Grain />
 

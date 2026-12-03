@@ -84,7 +84,8 @@ export default function LoginPage() {
     <div className="min-h-screen bg-[var(--app-bg)] flex items-center justify-center p-4 relative overflow-hidden">
       {/* Background */}
       <div className="absolute inset-0 grid-pattern opacity-30" />
-      <div className="absolute top-1/4 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[600px] h-[400px] bg-accent/6 rounded-full blur-[120px]" />
+      <div className="absolute top-1/4 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[600px] h-[400px] rounded-full soft-glow"
+        style={{ ["--glow" as string]: "color-mix(in oklab, var(--accent) 6%, transparent)" }} />
 
       <motion.div
         initial={{ opacity: 0, y: 24 }}

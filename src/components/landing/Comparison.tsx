@@ -62,7 +62,8 @@ export default function Comparison({
 
   return (
     <section id="compare" className="relative py-24 lg:py-28 overflow-hidden">
-      <div className="absolute top-1/3 left-1/2 -translate-x-1/2 w-[800px] h-[420px] bg-accent/6 rounded-full blur-[130px] pointer-events-none" />
+      <div className="absolute top-1/3 left-1/2 -translate-x-1/2 w-[800px] h-[420px] rounded-full pointer-events-none soft-glow"
+        style={{ ["--glow" as string]: "color-mix(in oklab, var(--accent) 6%, transparent)" }} />
 
       <div className="relative max-w-[1400px] mx-auto px-5 sm:px-8">
         <motion.div

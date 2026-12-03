@@ -502,7 +502,7 @@ function MediaCard({
           className={`absolute top-2 left-2 w-5 h-5 rounded border flex items-center justify-center transition-all ${
             selected
               ? "bg-accent border-accent"
-              : "bg-black/50 border-white/40 opacity-0 group-hover:opacity-100 backdrop-blur-sm"
+              : "bg-black/60 border-white/40 opacity-0 group-hover:opacity-100"
           }`}
         >
           {selected && <Check className="w-3.5 h-3.5 text-[#050508]" />}
@@ -524,7 +524,7 @@ function MediaCard({
             target="_blank"
             rel="noopener noreferrer"
             download={asset.name}
-            className="p-1.5 rounded-lg bg-white/15 text-white hover:bg-white/25 transition-colors backdrop-blur-sm"
+            className="p-1.5 rounded-lg bg-white/25 text-white hover:bg-white/35 transition-colors"
             aria-label={`Download ${asset.name}`}
           >
             <Download className="w-3.5 h-3.5" />

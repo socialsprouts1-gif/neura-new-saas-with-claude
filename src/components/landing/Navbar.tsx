@@ -47,7 +47,7 @@ export default function Navbar({
     <header
       className={`fixed top-0 left-0 right-0 z-50 transition-all duration-300 ${
         scrolled
-          ? "bg-[rgba(255,255,255,0.82)] backdrop-blur-xl border-b border-[rgba(23,18,38,0.07)] shadow-[0_1px_24px_rgba(23,18,38,0.06)]"
+          ? "bg-[rgba(255,255,255,0.94)] border-b border-[rgba(23,18,38,0.07)] shadow-[0_1px_24px_rgba(23,18,38,0.06)]"
           : "bg-transparent"
       }`}
     >
@@ -141,7 +141,7 @@ export default function Navbar({
             initial={{ opacity: 0, height: 0 }}
             animate={{ opacity: 1, height: "auto" }}
             exit={{ opacity: 0, height: 0 }}
-            className="md:hidden bg-[rgba(255,255,255,0.96)] backdrop-blur-xl border-b border-[rgba(23,18,38,0.08)] overflow-hidden"
+            className="md:hidden bg-[rgba(255,255,255,0.99)] border-b border-[rgba(23,18,38,0.08)] overflow-hidden"
           >
             <div className="px-4 py-4 space-y-1">
               {navItems.map((item) => (

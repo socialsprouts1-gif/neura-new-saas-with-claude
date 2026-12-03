@@ -53,8 +53,10 @@ export default function Hero({
           headline. The cards are white on a near-white page: without
           something brighter behind them their shadows have nothing to sit
           against and they flatten into the background. */}
-      <div className="absolute top-[-6rem] right-[-8rem] w-[780px] h-[680px] rounded-full bg-[#A78BFA]/18 blur-[130px] pointer-events-none" />
-      <div className="absolute top-[4rem] left-[-10rem] w-[560px] h-[520px] rounded-full bg-[#FDBA74]/16 blur-[130px] pointer-events-none" />
+      <div className="absolute top-[-6rem] right-[-8rem] w-[780px] h-[680px] rounded-full pointer-events-none soft-glow"
+        style={{ ["--glow" as string]: "color-mix(in oklab, #A78BFA 18%, transparent)" }} />
+      <div className="absolute top-[4rem] left-[-10rem] w-[560px] h-[520px] rounded-full pointer-events-none soft-glow"
+        style={{ ["--glow" as string]: "color-mix(in oklab, #FDBA74 16%, transparent)" }} />
 
       <div className="relative max-w-[1400px] mx-auto px-5 sm:px-8">
         <div className="grid lg:grid-cols-2 xl:grid-cols-[minmax(0,500px)_minmax(0,1fr)] gap-14 lg:gap-8 items-center">

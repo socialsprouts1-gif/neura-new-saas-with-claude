@@ -30,7 +30,7 @@ const PLATFORMS = [
 
 export default function TrustStrip() {
   return (
-    <section className="relative border-t border-[rgba(23,18,38,0.07)] bg-[rgba(255,255,255,0.5)] backdrop-blur-sm">
+    <section className="relative border-t border-[rgba(23,18,38,0.07)] bg-[rgba(255,255,255,0.72)]">
       <div className="max-w-[1400px] mx-auto px-5 sm:px-8 py-7">
         <motion.div
           initial={{ opacity: 0, y: 14 }}
