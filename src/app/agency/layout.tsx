@@ -20,7 +20,7 @@ export default async function AgencyLayout({ children }: { children: ReactNode }
 
   return (
     <div className="min-h-dvh bg-[var(--app-bg)]">
-      <header className="flex items-center gap-3 h-16 px-4 md:px-8 border-b border-white/8 bg-[var(--surface-1)]/80 backdrop-blur-sm">
+      <header className="flex items-center gap-3 h-16 px-4 md:px-8 border-b border-white/8 bg-[var(--surface-1)]">
         <span className="text-xs font-semibold text-accent-ink uppercase tracking-widest truncate">
           Agency panel
         </span>

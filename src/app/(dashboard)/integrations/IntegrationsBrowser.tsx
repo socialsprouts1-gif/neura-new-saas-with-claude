@@ -119,7 +119,7 @@ export default function IntegrationsBrowser({
 
       {openCard && (
         <div
-          className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-start justify-center p-4 md:p-8 overflow-y-auto"
+          className="fixed inset-0 z-50 bg-black/70 flex items-start justify-center p-4 md:p-8 overflow-y-auto"
           role="dialog"
           aria-modal="true"
           aria-label={openCard.name}

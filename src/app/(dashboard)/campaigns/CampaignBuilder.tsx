@@ -257,7 +257,7 @@ export default function CampaignBuilder({
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm overflow-y-auto p-4 md:p-8"
+      className="fixed inset-0 z-50 bg-black/70 overflow-y-auto p-4 md:p-8"
       role="dialog"
       aria-modal="true"
       aria-label="New campaign"

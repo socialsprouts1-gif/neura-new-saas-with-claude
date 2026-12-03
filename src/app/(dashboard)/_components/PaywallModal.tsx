@@ -58,7 +58,7 @@ export default function PaywallModal({
 
   return (
     <div
-      className="fixed inset-0 z-[100] flex items-center justify-center p-4 sm:p-6 bg-[#050508]/80 backdrop-blur-sm overflow-y-auto"
+      className="fixed inset-0 z-[100] flex items-center justify-center p-4 sm:p-6 bg-[#050508]/88 overflow-y-auto"
       role="dialog"
       aria-modal="true"
       aria-label={title}

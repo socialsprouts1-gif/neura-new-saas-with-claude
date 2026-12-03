@@ -822,7 +822,7 @@ function SendDialog({ id, onClose }: { id: string; onClose: () => void }) {
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm grid place-items-center p-4"
+      className="fixed inset-0 z-50 bg-black/70 grid place-items-center p-4"
       role="dialog"
       aria-modal="true"
       aria-label="Send form"

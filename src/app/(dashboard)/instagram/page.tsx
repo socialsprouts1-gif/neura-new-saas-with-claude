@@ -155,7 +155,7 @@ export default async function InstagramPage({
       <div className="relative overflow-hidden rounded-3xl p-5 sm:p-7 mb-5 bg-gradient-to-br from-[#833AB4] via-[#E4405F] to-[#F77737]">
         <div className="absolute inset-0 bg-black/15" />
         <div className="relative flex flex-wrap items-center gap-4">
-          <div className="w-14 h-14 rounded-2xl bg-[#FFFFFF]/20 backdrop-blur grid place-items-center flex-shrink-0">
+          <div className="w-14 h-14 rounded-2xl bg-[#FFFFFF]/20 grid place-items-center flex-shrink-0">
             <InstagramGlyph className="w-7 h-7 text-[#FFFFFF]" />
           </div>
           <div className="min-w-0 flex-1">

@@ -71,23 +71,30 @@ export default function MobileNav({
       </button>
 
       {/* Through a portal to <body>, not rendered in place.
-          The top bar carries backdrop-blur, and a backdrop-filter makes an
-          element a containing block for its fixed-position descendants — so
-          "fixed inset-0" resolved to the 64px header rather than the
-          screen, and the drawer came out as a squashed strip with the page
-          showing through it. Nothing in the CSS can fix that from inside;
-          the drawer has to leave the blurred subtree. */}
+          A fixed element is positioned against the window only while no
+          ancestor is a containing block for it — and a transform, a
+          filter, a backdrop-filter or will-change anywhere above it makes
+          one. This drawer is mounted from inside the top bar, several
+          layers down a shell full of those, and "fixed inset-0" once
+          resolved to the 64px header instead of the screen: a squashed
+          strip with the page showing through it. Nothing in the CSS fixes
+          that from inside, so it is rendered at the body instead, where
+          the only thing above it is the document. */}
       {open &&
         createPortal(
         <div className="lg:hidden fixed inset-0 z-50 flex">
           <div
-            className="absolute inset-0 bg-black/60 backdrop-blur-sm"
+            className="absolute inset-0 bg-black/70"
             onClick={() => setOpenedAt(null)}
             aria-hidden="true"
           />
 
           <aside
-            className="relative flex flex-col w-[17rem] max-w-[85vw] bg-[var(--surface-1)] border-r border-white/8 h-full shadow-2xl animate-[slideIn_0.18s_ease-out]"
+            // The same ink as the desktop rail, and rounded on the side
+            // that faces the page. A drawer in the page's own surface
+            // colour with a hairline down one edge is the old language;
+            // this is the one the rest of the app now speaks.
+            className="on-ink relative flex flex-col w-[17rem] max-w-[85vw] h-full rounded-r-[1.75rem] shadow-2xl animate-[slideIn_0.18s_ease-out] overflow-hidden"
             role="dialog"
             aria-modal="true"
             aria-label="Navigation"

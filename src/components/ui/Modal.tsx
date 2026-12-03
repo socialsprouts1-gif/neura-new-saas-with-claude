@@ -64,7 +64,7 @@ export function ModalShell({
   return createPortal(
     <div
       aria-label={label}
-      className="fixed inset-0 z-[100] overflow-y-auto overscroll-contain bg-black/60 backdrop-blur-sm"
+      className="fixed inset-0 z-[100] overflow-y-auto overscroll-contain bg-black/70"
       // Only a click that started on the backdrop itself. Without the
       // target check, releasing the mouse outside after selecting text
       // inside the panel closes the dialog and throws the work away.

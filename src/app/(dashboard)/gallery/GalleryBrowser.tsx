@@ -567,8 +567,8 @@ function MediaCard({
         )}
 
         <span
-          className="absolute top-2 right-2 text-[11px] uppercase tracking-wider px-1.5 py-0.5 rounded backdrop-blur-sm"
-          style={{ background: `${accent}25`, color: accent }}
+          className="absolute top-2 right-2 text-[11px] uppercase tracking-wider px-1.5 py-0.5 rounded"
+          style={{ background: `${accent}D0`, color: "#0D110D" }}
         >
           {asset.media_type}
         </span>
