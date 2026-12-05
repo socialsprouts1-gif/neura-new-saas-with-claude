@@ -1,4 +1,18 @@
 import "server-only";
+import { selectWithCards, type SelectOutcome } from "@/lib/template-fetch";
+
+/** What firing an automation needs off a template row. */
+interface RunnerTemplateRow {
+  name: string;
+  /** Never null: the column has a default and is not nullable. */
+  language: string;
+  body_text: string | null;
+  header_format: string | null;
+  header_text: string | null;
+  components_json: unknown;
+  /** Absent on a database without the carousel migration. */
+  cards?: unknown;
+}
 
 import { createAdminClient } from "@/lib/supabase/admin";
 import { normaliseWaNumber } from "@/lib/whatsapp-link";
@@ -255,12 +269,20 @@ async function runOne(
   // send_template.
   if (!rule.template_id) return { ok: false, problem: "no template chosen" };
 
-  const { data: template } = await admin
-    .from("message_templates")
-    .select("name, language, body_text, header_format, header_text, components_json")
-    .eq("id", rule.template_id)
-    .eq("org_id", context.orgId)
-    .maybeSingle();
+  // With the carousel cards where the database has them. An automation
+  // that fires a catalog and reads no cards sends the message with
+  // nothing under it, for every customer it triggers on.
+  const templateId = rule.template_id;
+  const { data: template } = await selectWithCards<RunnerTemplateRow>(
+    "name, language, body_text, header_format, header_text, components_json",
+    (fields) =>
+      admin
+        .from("message_templates")
+        .select(fields)
+        .eq("id", templateId)
+        .eq("org_id", context.orgId)
+        .maybeSingle() as unknown as PromiseLike<SelectOutcome<RunnerTemplateRow>>
+  );
 
   if (!template) return { ok: false, problem: "that template no longer exists" };
 
