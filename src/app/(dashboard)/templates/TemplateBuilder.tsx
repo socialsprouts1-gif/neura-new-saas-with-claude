@@ -54,6 +54,8 @@ const BLANK: TemplateSpec = {
   footer: "",
   buttons: [],
   samples: [],
+  cards: [],
+  cardButtons: [],
 };
 
 /** A number the template can be created on. */

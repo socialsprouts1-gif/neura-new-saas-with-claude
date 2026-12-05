@@ -857,6 +857,10 @@ export interface Database {
           footer_text: string;
           buttons: unknown[];
           variable_samples: string[];
+          /** Carousel cards, for a catalog template. */
+          cards: unknown[] | null;
+          /** The shared button row those cards carry. */
+          card_buttons: unknown[] | null;
           created_at: string;
           updated_at: string;
         };
@@ -878,6 +882,10 @@ export interface Database {
           body_text?: string;
           footer_text?: string;
           buttons?: unknown[];
+          /** Carousel cards, for a catalog template. */
+          cards?: unknown[] | null;
+          /** The shared button row those cards carry. */
+          card_buttons?: unknown[] | null;
           variable_samples?: string[];
           created_at?: string;
           updated_at?: string;

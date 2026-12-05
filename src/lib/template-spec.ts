@@ -3,6 +3,14 @@
 // tested without a Graph call — a template rejected by Meta costs a review
 // cycle, so it is worth catching here.
 
+import {
+  buildCarouselComponent,
+  cardsFromComponents,
+  validateCarousel,
+  type CarouselButton,
+  type CarouselCard,
+} from "./carousel.ts";
+
 export const TEMPLATE_CATEGORIES = ["MARKETING", "UTILITY", "AUTHENTICATION"] as const;
 export type TemplateCategory = (typeof TEMPLATE_CATEGORIES)[number];
 
@@ -28,6 +36,17 @@ export interface TemplateSpec {
   buttons: ButtonSpec[];
   /** One example per {{n}} in the body, in order. Meta requires them. */
   samples: string[];
+  /**
+   * The swipeable cards under the message, for a catalog template.
+   *
+   * Empty means an ordinary template, which is the overwhelming
+   * majority. A carousel changes what the rest of the spec may hold:
+   * Meta allows no header and no footer alongside one, and the buttons
+   * belong to the cards rather than to the message.
+   */
+  cards: CarouselCard[];
+  /** The button row every card carries. Meta requires them identical. */
+  cardButtons: CarouselButton[];
 }
 
 // Meta's own limits. Exceeding one is a rejection, not a truncation.
@@ -100,6 +119,7 @@ export type Validation = { ok: true } | { ok: false; errors: string[] };
  */
 export function validateTemplate(spec: TemplateSpec): Validation {
   const errors: string[] = [];
+  const isCarousel = spec.cards.length > 0;
 
   if (!spec.name.trim()) errors.push("The template needs a name.");
   else if (!/^[a-z0-9_]+$/.test(spec.name)) {
@@ -147,6 +167,26 @@ export function validateTemplate(spec: TemplateSpec): Validation {
     errors.push(
       `Give an example for each variable — Meta reviews the template with them filled in (${filledSamples.length} of ${bodyVariables.length}).`
     );
+  }
+
+  // A carousel is a message bubble and then the cards. Meta accepts no
+  // header, no footer and no message-level buttons alongside one, and
+  // refuses the whole template rather than ignoring the extra part.
+  if (isCarousel) {
+    errors.push(...validateCarousel(spec.cards, spec.cardButtons));
+
+    if (spec.headerFormat !== "NONE") {
+      errors.push("A catalog message cannot have a header as well — the cards are the pictures.");
+    }
+    if (spec.footer.trim()) {
+      errors.push("A catalog message cannot have a footer.");
+    }
+    if (spec.buttons.length > 0) {
+      errors.push("Put the buttons on the cards — a catalog message has none of its own.");
+    }
+    if (spec.category === "AUTHENTICATION") {
+      errors.push("A catalog cannot be an authentication template.");
+    }
   }
 
   if (spec.headerFormat === "TEXT") {
@@ -229,8 +269,29 @@ export interface MetaComponent {
  * header_handle are arrays of values, body_text is an array of arrays —
  * and getting that wrong is a 400 that names no field.
  */
-export function buildComponents(spec: TemplateSpec, headerHandle?: string): MetaComponent[] {
+export function buildComponents(
+  spec: TemplateSpec,
+  headerHandle?: string,
+  /** One upload handle per card, in card order, for a carousel. */
+  cardHandles: string[] = []
+): MetaComponent[] {
   const components: MetaComponent[] = [];
+
+  // The carousel shape, which is its own thing: body, then cards, and
+  // nothing else. Returned early rather than guarded in six places.
+  if (spec.cards.length > 0) {
+    const body: MetaComponent = { type: "BODY", text: spec.body.trim() };
+    const used = variablesIn(spec.body).length;
+    if (used > 0) {
+      body.example = {
+        body_text: [spec.samples.slice(0, used).map((sample) => sample.trim() || "example")],
+      };
+    }
+    return [
+      body,
+      buildCarouselComponent(spec.cards, spec.cardButtons, cardHandles) as unknown as MetaComponent,
+    ];
+  }
 
   if (spec.headerFormat === "TEXT" && spec.headerText.trim()) {
     const header: MetaComponent = {
@@ -302,6 +363,12 @@ export interface StoredTemplate {
   footer_text?: string | null;
   buttons?: unknown;
   variable_samples?: string[] | null;
+  /** The carousel cards, for a catalog template made here. */
+  cards?: unknown;
+  /** The shared button row those cards carry. */
+  card_buttons?: unknown;
+  /** Meta's own components, for one synced back rather than built here. */
+  components_json?: unknown;
 }
 
 function readStoredButtons(raw: unknown): ButtonSpec[] {
@@ -341,6 +408,13 @@ export function specFromRow(row: StoredTemplate): TemplateSpec {
     ? (row.header_format as HeaderFormat)
     : "NONE";
 
+  // Ours first, Meta's second. A template built here has its cards
+  // stored as the builder left them; one synced from WhatsApp Manager has
+  // only the components Meta holds, and reading those is what stops it
+  // from opening as an empty form.
+  const stored = readStoredCards(row.cards, row.card_buttons);
+  const carousel = stored.cards.length > 0 ? stored : cardsFromComponents(row.components_json);
+
   return {
     name: row.name ?? "",
     language: row.language || "en_US",
@@ -354,7 +428,43 @@ export function specFromRow(row: StoredTemplate): TemplateSpec {
     footer: row.footer_text ?? "",
     buttons: readStoredButtons(row.buttons),
     samples: Array.isArray(row.variable_samples) ? row.variable_samples : [],
+    cards: carousel.cards,
+    cardButtons: carousel.buttons,
   };
+}
+
+/** The cards as this app stored them, defensively. */
+function readStoredCards(
+  rawCards: unknown,
+  rawButtons: unknown
+): { cards: CarouselCard[]; buttons: CarouselButton[] } {
+  const cards: CarouselCard[] = [];
+  if (Array.isArray(rawCards)) {
+    for (const entry of rawCards) {
+      if (!entry || typeof entry !== "object") continue;
+      const card = entry as Record<string, unknown>;
+      cards.push({
+        imageUrl: typeof card.imageUrl === "string" ? card.imageUrl : "",
+        body: typeof card.body === "string" ? card.body : "",
+        samples: Array.isArray(card.samples) ? card.samples.map(String) : [],
+        urls: Array.isArray(card.urls) ? card.urls.map(String) : [],
+      });
+    }
+  }
+
+  const buttons: CarouselButton[] = [];
+  if (Array.isArray(rawButtons)) {
+    for (const entry of rawButtons) {
+      if (!entry || typeof entry !== "object") continue;
+      const button = entry as Record<string, unknown>;
+      buttons.push({
+        type: button.type === "URL" ? "URL" : "QUICK_REPLY",
+        text: typeof button.text === "string" ? button.text : "",
+      });
+    }
+  }
+
+  return { cards, buttons };
 }
 
 /** Substitutes {{1}}, {{2}} … for a preview or an outgoing send. */

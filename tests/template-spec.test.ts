@@ -22,6 +22,8 @@ function spec(overrides: Partial<TemplateSpec> = {}): TemplateSpec {
     body: "Hi {{1}}, your order {{2}} has shipped.",
     footer: "",
     buttons: [],
+    cards: [],
+    cardButtons: [],
     samples: ["Vivek", "#1234"],
     ...overrides,
   };

@@ -1,3 +1,4 @@
+import { cardsFromComponents, type CarouselCard } from "./carousel.ts";
 // Reading a template Meta already holds back into the columns this app
 // sends from.
 //
@@ -130,6 +131,8 @@ export interface StoredTemplateRow {
   header_media_url?: string | null;
   /** What Meta returned for this template, stored verbatim on sync. */
   components_json?: unknown;
+  /** The catalog cards, as this app saved them. */
+  cards?: unknown;
 }
 
 export interface ResolvedShape {
@@ -137,6 +140,8 @@ export interface ResolvedShape {
   headerFormat: string | null;
   headerText: string | null;
   headerMediaUrl: string | null;
+  /** The catalog cards, empty for an ordinary template. */
+  cards: CarouselCard[];
 }
 
 /**
@@ -159,11 +164,21 @@ export interface ResolvedShape {
  * always taken from the row.
  */
 export function resolveTemplateShape(row: StoredTemplateRow): ResolvedShape {
+  // The cards this app saved, or failing that the ones Meta holds.
+  //
+  // Ours win because they carry the picture as a link. Meta's copy has
+  // the upload handle it was reviewed with, which cannot be fetched or
+  // shown — so a catalog read back only from Meta would be sendable in
+  // shape and blank in every card.
+  const ourCards = readCards(row.cards);
+  const cards = ourCards.length > 0 ? ourCards : cardsFromComponents(row.components_json).cards;
+
   const stored = {
     bodyText: (row.body_text ?? "").trim(),
     headerFormat: row.header_format ?? null,
     headerText: row.header_text ?? null,
     headerMediaUrl: row.header_media_url ?? null,
+    cards,
   };
 
   const fromMeta = templateFieldsFromComponents(row.components_json);
@@ -178,7 +193,25 @@ export function resolveTemplateShape(row: StoredTemplateRow): ResolvedShape {
       fromMeta.headerFormat === "NONE" ? stored.headerFormat : fromMeta.headerFormat,
     headerText: fromMeta.headerFormat === "TEXT" ? fromMeta.headerText : stored.headerText,
     headerMediaUrl: stored.headerMediaUrl,
+    cards,
   };
+}
+
+/** The saved cards, read one field at a time rather than trusted. */
+function readCards(raw: unknown): CarouselCard[] {
+  if (!Array.isArray(raw)) return [];
+  const cards: CarouselCard[] = [];
+  for (const entry of raw) {
+    if (!entry || typeof entry !== "object") continue;
+    const card = entry as Record<string, unknown>;
+    cards.push({
+      imageUrl: typeof card.imageUrl === "string" ? card.imageUrl : "",
+      body: typeof card.body === "string" ? card.body : "",
+      samples: Array.isArray(card.samples) ? card.samples.map(String) : [],
+      urls: Array.isArray(card.urls) ? card.urls.map(String) : [],
+    });
+  }
+  return cards;
 }
 
 /**

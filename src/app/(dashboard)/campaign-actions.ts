@@ -27,6 +27,7 @@ import {
   type ButtonSpec,
   type TemplateSpec,
 } from "@/lib/template-spec";
+import type { CarouselButton, CarouselCard } from "@/lib/carousel";
 import {
   templateFieldsFromComponents,
   needsUnpacking,
@@ -75,6 +76,54 @@ function readButtons(raw: string): ButtonSpec[] {
   try {
     const parsed = JSON.parse(raw || "[]");
     return Array.isArray(parsed) ? (parsed as ButtonSpec[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * The carousel cards, out of the form.
+ *
+ * Fields are read back one by one rather than trusted wholesale: this
+ * arrives as JSON from a browser, and a card with an extra key or a
+ * number where a string belongs would be submitted to Meta as-is and
+ * refused with nothing that names the card.
+ */
+function readCards(raw: string): CarouselCard[] {
+  try {
+    const parsed: unknown = JSON.parse(raw || "[]");
+    if (!Array.isArray(parsed)) return [];
+    return parsed.flatMap((entry) => {
+      if (!entry || typeof entry !== "object") return [];
+      const card = entry as Record<string, unknown>;
+      return [
+        {
+          imageUrl: typeof card.imageUrl === "string" ? card.imageUrl : "",
+          body: typeof card.body === "string" ? card.body : "",
+          samples: Array.isArray(card.samples) ? card.samples.map(String) : [],
+          urls: Array.isArray(card.urls) ? card.urls.map(String) : [],
+        },
+      ];
+    });
+  } catch {
+    return [];
+  }
+}
+
+function readCardButtons(raw: string): CarouselButton[] {
+  try {
+    const parsed: unknown = JSON.parse(raw || "[]");
+    if (!Array.isArray(parsed)) return [];
+    return parsed.flatMap((entry) => {
+      if (!entry || typeof entry !== "object") return [];
+      const button = entry as Record<string, unknown>;
+      return [
+        {
+          type: button.type === "URL" ? ("URL" as const) : ("QUICK_REPLY" as const),
+          text: typeof button.text === "string" ? button.text : "",
+        },
+      ];
+    });
   } catch {
     return [];
   }
@@ -260,6 +309,8 @@ export async function submitTemplate(
     samples: String(formData.get("samples") ?? "")
       .split("\n")
       .map((sample) => sample.trim()),
+    cards: readCards(String(formData.get("cards") ?? "[]")),
+    cardButtons: readCardButtons(String(formData.get("card_buttons") ?? "[]")),
   };
 
   const validation = validateTemplate(spec);
@@ -297,7 +348,30 @@ export async function submitTemplate(
     }
   }
 
-  const components = buildComponents(spec, headerHandle);
+  // One upload per card, same as a media header: Meta will not fetch a
+  // picture from a link at creation time, for a card any more than for a
+  // header. Done before anything is written, so a half-uploaded carousel
+  // never becomes a pending row that can only fail.
+  const cardHandles: string[] = [];
+  for (const [index, card] of spec.cards.entries()) {
+    try {
+      cardHandles.push(
+        await uploadTemplateHeaderSample(credentials.appId, credentials.token, card.imageUrl.trim())
+      );
+    } catch (error) {
+      return {
+        ok: false,
+        error:
+          error instanceof MetaApiError
+            ? `Meta would not accept the picture on card ${index + 1}: ${describeMetaError(error.status, error.body)}`
+            : error instanceof Error
+              ? `Card ${index + 1}: ${error.message}`
+              : `The picture on card ${index + 1} could not be uploaded to Meta.`,
+      };
+    }
+  }
+
+  const components = buildComponents(spec, headerHandle, cardHandles);
 
   const saved = await upsertTemplate(supabase, credentials.wabaId, {
         org_id: orgId,
@@ -313,6 +387,8 @@ export async function submitTemplate(
         footer_text: spec.footer,
         buttons: spec.buttons,
         variable_samples: spec.samples.filter(Boolean),
+        cards: spec.cards,
+        card_buttons: spec.cardButtons,
         rejected_reason: null,
         updated_at: new Date().toISOString(),
   });

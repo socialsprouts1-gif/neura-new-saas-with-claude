@@ -14,6 +14,7 @@
 // work" rather than "this template needs its picture".
 
 import { templateVariables, templateParameter } from "./template-variables.ts";
+import { carouselSendComponent, type CarouselCard } from "./carousel.ts";
 import type { MetaTemplateComponent } from "@/lib/meta-whatsapp";
 
 export type HeaderFormat = "NONE" | "TEXT" | "IMAGE" | "VIDEO" | "DOCUMENT";
@@ -31,6 +32,12 @@ export interface TemplateShape {
   headerText?: string | null;
   /** Where the header image, video or document is hosted. */
   headerMediaUrl?: string | null;
+  /**
+   * The catalog cards, for a carousel template.
+   *
+   * Empty for every ordinary template, which is almost all of them.
+   */
+  cards?: CarouselCard[] | null;
 }
 
 export type BuildResult =
@@ -50,7 +57,31 @@ export function buildTemplateComponents(
   variables: readonly string[] = []
 ): BuildResult {
   const components: MetaTemplateComponent[] = [];
-  const format = (template.headerFormat ?? "NONE").toUpperCase();
+  const cards = template.cards ?? [];
+  const format = cards.length > 0 ? "NONE" : (template.headerFormat ?? "NONE").toUpperCase();
+
+  // A carousel template has no header of its own — the pictures are the
+  // cards'. Forcing the format to NONE above rather than branching twice
+  // keeps the body handling below shared, and means a row that somehow
+  // carries both a header format and cards sends the cards rather than
+  // being refused by Meta for sending both.
+  if (cards.length > 0) {
+    const missing = cards.findIndex((card) => !(card.imageUrl ?? "").trim());
+    if (missing !== -1) {
+      return {
+        ok: false,
+        error: `Card ${missing + 1} of this catalog has no picture saved against it. Open the template, add the picture, and send again — Meta refuses the whole message without it.`,
+      };
+    }
+
+    const notHttps = cards.findIndex((card) => !/^https:\/\//i.test(card.imageUrl.trim()));
+    if (notHttps !== -1) {
+      return {
+        ok: false,
+        error: `The picture on card ${notHttps + 1} is not an https:// address, and Meta will not fetch it. Upload it in Gallery and use the link from there.`,
+      };
+    }
+  }
 
   const media = MEDIA[format];
   if (media) {
@@ -101,6 +132,13 @@ export function buildTemplateComponents(
       type: "body",
       parameters: bodySlots.map((slot, index) => templateParameter(slot, variables[index])),
     });
+  }
+
+  // Last, after the body: Meta reads the carousel as the component that
+  // follows the message, and the order of this array is the order of the
+  // message.
+  if (cards.length > 0) {
+    components.push(carouselSendComponent(cards) as unknown as MetaTemplateComponent);
   }
 
   return { ok: true, components };
