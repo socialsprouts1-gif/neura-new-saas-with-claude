@@ -1,4 +1,5 @@
 import "server-only";
+import { redactSecrets } from "@/lib/redact";
 import Anthropic from "@anthropic-ai/sdk";
 import { decryptToken } from "@/lib/crypto";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -398,7 +399,13 @@ async function readJson(response: Response): Promise<unknown> {
 
 function describeProviderError(name: string, status: number, payload: unknown): string {
   const message = (payload as { error?: { message?: unknown } })?.error?.message;
-  const detail = typeof message === "string" && message.trim() ? message.trim() : "no detail";
+  // Redacted before it goes anywhere. A provider refusing a key quotes
+  // the key back — OpenAI's 401 is literally "Incorrect API key
+  // provided: sk-…" — and this sentence is written to bot_runs and
+  // drawn at the top of the inbox thread, where it stays and where a
+  // screenshot carries it out of the building.
+  const detail =
+    typeof message === "string" && message.trim() ? redactSecrets(message.trim()) : "no detail";
   if (status === 401 || status === 403) {
     return `${name} rejected the API key (${status}): ${detail}. Check the key on the assistant's AI Configuration tab.`;
   }

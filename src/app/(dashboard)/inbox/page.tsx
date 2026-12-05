@@ -35,25 +35,86 @@ export default async function InboxPage({
   const { c: selectedId } = await searchParams;
   const supabase = await createClient();
 
+  // Everything that does not depend on anything else, started together.
+  //
+  // These used to run one after another — connections, then
+  // conversations, then previews, then the six below, then profiles —
+  // which on a click is seven round trips to the database laid end to
+  // end before a single pixel changes. None of them needs the one
+  // before it.
+  const [
+    connections,
+    { data: conversations, error },
+    { data: previewRows },
+    { data: members },
+    { data: canned },
+    { data: templates },
+    { data: media },
+    { data: forms },
+    { data: pendingReminders },
+  ] = await Promise.all([
+    listConnections(supabase, orgId),
+    supabase
+      .from("conversations")
+      .select(
+        "id, status, channel, last_message_at, last_read_at, last_inbound_at, assigned_to, contact_id, connection_id, bot_enabled, ai_mode, priority, closed_at, needs_human, needs_human_reason, ai_summary, ai_next_action, ai_intent, ai_sentiment, contacts(id, wa_id, ig_username, name, tags, opted_out, lead_stage, lead_score, lead_score_reasons, source, campaign, deal_value, created_at)"
+      )
+      .eq("org_id", orgId)
+      // Closed threads leave the active inbox; the "closed" view brings them
+      // back when someone needs one.
+      .is("closed_at", null)
+      .order("last_message_at", { ascending: false, nullsFirst: false })
+      .limit(200),
+    // One row per conversation, from the view. This used to be the six
+    // hundred newest messages in the workspace, filtered down in
+    // JavaScript — slower, and blank for every conversation that fell
+    // outside those six hundred.
+    supabase
+      .from("conversation_previews")
+      .select("conversation_id, type, content")
+      .eq("org_id", orgId),
+    supabase.from("org_members").select("user_id").eq("org_id", orgId),
+    supabase
+      .from("canned_messages")
+      .select("id, shortcut, title, body")
+      .eq("org_id", orgId)
+      .order("use_count", { ascending: false })
+      .limit(50),
+    supabase
+      .from("message_templates")
+      // The body and the components too: what the composer has to ask
+      // for before it can send is decided by the template, not guessed.
+      .select("id, name, language, category, body_text, header_format, header_media_url, components_json")
+      .eq("org_id", orgId)
+      .eq("status", "approved")
+      .order("name"),
+    supabase
+      .from("media_assets")
+      .select("id, name, url, media_type")
+      .eq("org_id", orgId)
+      .order("created_at", { ascending: false })
+      .limit(50),
+    // Only forms that exist at Meta. One that has never been uploaded
+    // cannot open in a chat, so offering it would be offering a failure.
+    supabase
+      .from("whatsapp_flows")
+      .select("id, name, description, status")
+      .eq("org_id", orgId)
+      .not("meta_flow_id", "is", null)
+      .order("name"),
+    supabase
+      .from("reminders")
+      .select("conversation_id")
+      .eq("org_id", orgId)
+      .eq("status", "pending"),
+  ]);
+
   // Only worth naming the receiving number when there is more than one to
   // confuse it with; a single-number workspace does not need the noise.
-  const connections = await listConnections(supabase, orgId);
   const numberById = new Map(
     connections.map((connection) => [connection.id, optionLabel(connection)])
   );
   const showNumbers = connections.length > 1;
-
-  const { data: conversations, error } = await supabase
-    .from("conversations")
-    .select(
-      "id, status, channel, last_message_at, last_read_at, last_inbound_at, assigned_to, contact_id, connection_id, bot_enabled, ai_mode, priority, closed_at, needs_human, needs_human_reason, ai_summary, ai_next_action, ai_intent, ai_sentiment, contacts(id, wa_id, ig_username, name, tags, opted_out, lead_stage, lead_score, lead_score_reasons, source, campaign, deal_value, created_at)"
-    )
-    .eq("org_id", orgId)
-    // Closed threads leave the active inbox; the "closed" view brings them
-    // back when someone needs one.
-    .is("closed_at", null)
-    .order("last_message_at", { ascending: false, nullsFirst: false })
-    .limit(200);
 
   if (error) {
     return (
@@ -88,66 +149,13 @@ export default async function InboxPage({
 
   const active = selectedId ? list.find((row) => row.id === selectedId) : list[0];
 
-  // The preview line wants the last message of every thread, which is one
-  // query for the lot rather than one per row.
-  const { data: recent } = await supabase
-    .from("messages")
-    .select("conversation_id, type, content, created_at")
-    .eq("org_id", orgId)
-    .order("created_at", { ascending: false })
-    .limit(600);
-
   const previews = new Map<string, string>();
-  for (const message of recent ?? []) {
-    if (!previews.has(message.conversation_id)) {
-      previews.set(message.conversation_id, renderMessageBody(message.type, message.content));
-    }
+  for (const row of previewRows ?? []) {
+    previews.set(
+      row.conversation_id,
+      renderMessageBody(row.type, (row.content ?? {}) as Record<string, unknown>)
+    );
   }
-
-  const [
-    { data: members },
-    { data: canned },
-    { data: templates },
-    { data: media },
-    { data: forms },
-    { data: pendingReminders },
-  ] =
-    await Promise.all([
-      supabase.from("org_members").select("user_id").eq("org_id", orgId),
-      supabase
-        .from("canned_messages")
-        .select("id, shortcut, title, body")
-        .eq("org_id", orgId)
-        .order("use_count", { ascending: false })
-        .limit(50),
-      supabase
-        .from("message_templates")
-        // The body and the components too: what the composer has to ask
-        // for before it can send is decided by the template, not guessed.
-        .select("id, name, language, category, body_text, header_format, header_media_url, components_json")
-        .eq("org_id", orgId)
-        .eq("status", "approved")
-        .order("name"),
-      supabase
-        .from("media_assets")
-        .select("id, name, url, media_type")
-        .eq("org_id", orgId)
-        .order("created_at", { ascending: false })
-        .limit(50),
-      // Only forms that exist at Meta. One that has never been uploaded
-      // cannot open in a chat, so offering it would be offering a failure.
-      supabase
-        .from("whatsapp_flows")
-        .select("id, name, description, status")
-        .eq("org_id", orgId)
-        .not("meta_flow_id", "is", null)
-        .order("name"),
-      supabase
-        .from("reminders")
-        .select("conversation_id")
-        .eq("org_id", orgId)
-        .eq("status", "pending"),
-    ]);
 
   const withReminder = new Set(
     (pendingReminders ?? [])
@@ -223,14 +231,39 @@ export default async function InboxPage({
 
   const allTags = [...new Set(rows.flatMap((row) => row.tags))].sort();
 
-  const { data: messages } = active
-    ? await supabase
-        .from("messages")
-        .select("id, direction, type, content, status, created_at")
-        .eq("conversation_id", active.id)
-        .order("created_at")
-        .limit(300)
-    : { data: null };
+  // The open thread's own four, together. The messages, the last bot
+  // run, the notes and the timeline are what actually change when
+  // somebody clicks a different customer — and they used to be three
+  // waits in a row on top of everything above.
+  const [{ data: messages }, { data: lastRun }, { data: notes }, { data: events }] = active
+    ? await Promise.all([
+        supabase
+          .from("messages")
+          .select("id, direction, type, content, status, created_at")
+          .eq("conversation_id", active.id)
+          .order("created_at")
+          .limit(300),
+        supabase
+          .from("bot_runs")
+          .select("outcome, matched_label, error")
+          .eq("conversation_id", active.id)
+          .order("created_at", { ascending: false })
+          .limit(1)
+          .maybeSingle(),
+        supabase
+          .from("conversation_notes")
+          .select("id, body, author_id, created_at")
+          .eq("conversation_id", active.id)
+          .order("created_at", { ascending: false })
+          .limit(30),
+        supabase
+          .from("conversation_events")
+          .select("id, label, created_at")
+          .eq("conversation_id", active.id)
+          .order("created_at", { ascending: false })
+          .limit(20),
+      ])
+    : [{ data: null }, { data: null }, { data: null }, { data: null }];
 
   const activeContact = active?.contacts as {
     id: string;
@@ -246,34 +279,6 @@ export default async function InboxPage({
     deal_value: number | null;
     created_at: string;
   } | null;
-
-  // Notes, the timeline and the last bot run only matter for the open thread.
-  const { data: lastRun } = active
-    ? await supabase
-        .from("bot_runs")
-        .select("outcome, matched_label, error")
-        .eq("conversation_id", active.id)
-        .order("created_at", { ascending: false })
-        .limit(1)
-        .maybeSingle()
-    : { data: null };
-
-  const [{ data: notes }, { data: events }] = active
-    ? await Promise.all([
-        supabase
-          .from("conversation_notes")
-          .select("id, body, author_id, created_at")
-          .eq("conversation_id", active.id)
-          .order("created_at", { ascending: false })
-          .limit(30),
-        supabase
-          .from("conversation_events")
-          .select("id, label, created_at")
-          .eq("conversation_id", active.id)
-          .order("created_at", { ascending: false })
-          .limit(20),
-      ])
-    : [{ data: null }, { data: null }];
 
   const windowOpen = isWindowOpen(active?.last_inbound_at ?? null);
 

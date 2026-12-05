@@ -1824,6 +1824,18 @@ export interface Database {
       };
     };
     Views: {
+      conversation_previews: {
+        Row: {
+          conversation_id: string;
+          org_id: string;
+          /** The message kind, for renderMessageBody. */
+          type: string;
+          /** Its stored payload, shape depending on the kind. */
+          content: unknown;
+          created_at: string;
+        };
+        Relationships: [];
+      };
       campaign_progress: {
         Row: {
           campaign_id: string;

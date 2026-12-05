@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useOptimistic, useState, useTransition } from "react";
 import { InstagramGlyph } from "@/components/landing/BrandGlyphs";
 import { useRouter } from "next/navigation";
 import {
@@ -103,6 +103,31 @@ export default function ConversationList({
   numbers: Array<{ id: string; label: string; status?: string }>;
 }) {
   const router = useRouter();
+
+  /**
+   * The row that highlights the moment it is pressed.
+   *
+   * Choosing a conversation changes the URL, which rebuilds the page on
+   * the server — so until the server answered, nothing on screen moved
+   * at all. Clicking a customer and watching the old one stay selected
+   * reads as the click not registering, and people click again.
+   *
+   * useOptimistic shows the new selection immediately and reverts by
+   * itself if the navigation fails. The pending flag below dims the row
+   * while the thread is on its way, so the wait is visible rather than
+   * silent.
+   */
+  const [pending, startNavigation] = useTransition();
+  const [shownId, showNow] = useOptimistic(activeId);
+
+  const open = (id: string) => {
+    if (id === activeId) return;
+    startNavigation(() => {
+      showNow(id);
+      router.push(`/inbox?c=${id}`);
+    });
+  };
+
   const [query, setQuery] = useState("");
   const [scope, setScope] = useState<Scope>("all");
   const [sort, setSort] = useState<SortKey>("date");
@@ -470,12 +495,13 @@ export default function ConversationList({
           </div>
         ) : (
           visible.map((row) => {
-            const isActive = row.id === activeId;
+            const isActive = row.id === shownId;
+            const loading = isActive && pending;
             return (
               <button
                 key={row.id}
                 type="button"
-                onClick={() => router.push(`/inbox?c=${row.id}`)}
+                onClick={() => open(row.id)}
                 // A card, not a table row. The selected one is solid ink
                 // rather than a tinted stripe: at a glance a 8% wash and a
                 // hairline are the same thing, and the question this list
@@ -484,7 +510,7 @@ export default function ConversationList({
                   isActive
                     ? "on-ink"
                     : "hover:bg-[color-mix(in_oklab,var(--color-white)_5%,transparent)]"
-                }`}
+                } ${loading ? "animate-pulse" : ""}`}
               >
                 <div className="relative flex-shrink-0">
                   <div
