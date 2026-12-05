@@ -1,6 +1,18 @@
 "use server";
 
 import { randomBytes } from "node:crypto";
+import { selectWithCards, type SelectOutcome } from "@/lib/template-fetch";
+
+/** What the pre-flight variable count needs off a template row. */
+interface EventTemplateRow {
+  name: string;
+  body_text: string | null;
+  header_format: string | null;
+  header_text: string | null;
+  components_json: unknown;
+  /** Absent on a database without the carousel migration. */
+  cards?: unknown;
+}
 import { plainWriteError } from "@/lib/data-error";
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
@@ -94,12 +106,19 @@ export async function saveEventAutomation(formData: FormData): Promise<ActionRes
   // blank, and arrives once per customer at the worst possible moment.
   // Counting here turns that into a sentence before anything is saved.
   if (row.action === "send_template" && row.template_id) {
-    const { data: template } = await supabase
-      .from("message_templates")
-      .select("name, body_text, header_format, header_text, components_json")
-      .eq("id", row.template_id)
-      .eq("org_id", orgId)
-      .maybeSingle();
+    // Captured, because the narrowing from the `if` above does not reach
+    // inside the callback.
+    const templateId = row.template_id;
+    const { data: template } = await selectWithCards<EventTemplateRow>(
+      "name, body_text, header_format, header_text, components_json",
+      (fields) =>
+        supabase
+          .from("message_templates")
+          .select(fields)
+          .eq("id", templateId)
+          .eq("org_id", orgId)
+          .maybeSingle() as unknown as PromiseLike<SelectOutcome<EventTemplateRow>>
+    );
 
     if (template) {
       const shape = resolveTemplateShape(template);

@@ -15,6 +15,12 @@ import {
   type ButtonSpec,
   type TemplateSpec,
 } from "@/lib/template-spec";
+import {
+  CAROUSEL_LIMITS,
+  emptyCard,
+  type CarouselButton,
+  type CarouselCard,
+} from "@/lib/carousel";
 
 const LANGUAGES = [
   ["en_US", "English (US)"],
@@ -98,6 +104,38 @@ export default function TemplateBuilder({
   const originalName = initial?.name ?? "";
 
   const [spec, setSpec] = useState<TemplateSpec>(initial ?? BLANK);
+  const isCarousel = spec.cards.length > 0;
+
+  /**
+   * Switching between a plain message and a catalog.
+   *
+   * Turning a catalog on clears the header, footer and message-level
+   * buttons in the same move, rather than leaving them filled in and
+   * invisible: Meta refuses a carousel that carries any of them, and a
+   * field somebody cannot see is a field they cannot clear.
+   *
+   * Two cards to begin with, because one card is not a carousel and
+   * starting at one means the first thing the form says is an error.
+   */
+  const setCarousel = (on: boolean) => {
+    setSpec((current) =>
+      on
+        ? {
+            ...current,
+            headerFormat: "NONE",
+            headerText: "",
+            headerMediaUrl: "",
+            footer: "",
+            buttons: [],
+            cards: current.cards.length > 0 ? current.cards : [emptyCard(), emptyCard()],
+            cardButtons:
+              current.cardButtons.length > 0
+                ? current.cardButtons
+                : [{ type: "URL", text: "View" }],
+          }
+        : { ...current, cards: [], cardButtons: [] }
+    );
+  };
 
   // Default to the workspace default, falling back to the only one there is.
   const [target, setTarget] = useState<string>(
@@ -157,6 +195,8 @@ export default function TemplateBuilder({
     data.set("footer", spec.footer);
     data.set("buttons", JSON.stringify(spec.buttons));
     data.set("samples", spec.samples.join("\n"));
+    data.set("cards", JSON.stringify(spec.cards));
+    data.set("card_buttons", JSON.stringify(spec.cardButtons));
 
     startTransition(async () => {
       const result = await submitTemplate(data);
@@ -302,6 +342,58 @@ export default function TemplateBuilder({
               </p>
             </Field>
 
+            {/* Plain message, or a catalog.
+                A switch rather than a checkbox buried in the header
+                section: it changes which of the fields below exist at
+                all, because Meta allows a carousel no header, no footer
+                and no message-level buttons. */}
+            <Field
+              label="Message type"
+              hint="A catalog is one message, then cards your customer swipes through."
+            >
+              <div className="grid sm:grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => setCarousel(false)}
+                  className={`text-left p-3 rounded-xl border transition-colors ${
+                    !isCarousel
+                      ? "border-accent/50 bg-accent/8"
+                      : "border-white/10 bg-white/3 hover:border-white/20"
+                  }`}
+                >
+                  <div className="text-sm font-semibold">Plain message</div>
+                  <div className="text-[12px] text-white/45 mt-0.5 leading-snug">
+                    Text, one picture, buttons.
+                  </div>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setCarousel(true)}
+                  className={`text-left p-3 rounded-xl border transition-colors ${
+                    isCarousel
+                      ? "border-accent/50 bg-accent/8"
+                      : "border-white/10 bg-white/3 hover:border-white/20"
+                  }`}
+                >
+                  <div className="text-sm font-semibold">Catalog</div>
+                  <div className="text-[12px] text-white/45 mt-0.5 leading-snug">
+                    Up to 10 swipeable cards, each with its own picture and button.
+                  </div>
+                </button>
+              </div>
+            </Field>
+
+            {isCarousel && (
+              <CardEditor
+                cards={spec.cards}
+                buttons={spec.cardButtons}
+                onCards={(cards) => set("cards", cards)}
+                onButtons={(buttons) => set("cardButtons", buttons)}
+                input={input}
+              />
+            )}
+
+            {!isCarousel && (
             <Field label="Header" hint="Optional. One variable at most, and only in text.">
               <div className="flex flex-wrap gap-1.5 mb-2">
                 {HEADER_FORMATS.map((format) => (
@@ -337,6 +429,7 @@ export default function TemplateBuilder({
                 />
               )}
             </Field>
+            )}
 
             <Field
               label="Body"
@@ -391,6 +484,7 @@ export default function TemplateBuilder({
               </Field>
             )}
 
+            {!isCarousel && (
             <Field label="Footer" hint="Optional, no variables. Often an opt-out line.">
               <input
                 value={spec.footer}
@@ -400,7 +494,9 @@ export default function TemplateBuilder({
                 className={input}
               />
             </Field>
+            )}
 
+            {!isCarousel && (
             <Field label="Buttons" hint="Up to 3 quick replies, 2 links and 1 call button.">
               <div className="space-y-2">
                 {spec.buttons.map((button, index) => (
@@ -475,6 +571,7 @@ export default function TemplateBuilder({
                 ))}
               </div>
             </Field>
+            )}
           </div>
 
           {/* Preview */}
@@ -652,12 +749,266 @@ function Preview({ spec }: { spec: TemplateSpec }) {
           ))}
         </div>
       )}
+
+      {/* The cards, side by side and scrolling, which is how they
+          arrive. Shown as a stack of separate bubbles they would look
+          like several messages — the one thing a carousel is not. */}
+      {spec.cards.length > 0 && (
+        <div className="mt-2 -mx-1 px-1 flex gap-2 overflow-x-auto pb-1">
+          {spec.cards.map((card, index) => (
+            <div key={index} className="w-[11rem] flex-shrink-0 rounded-lg bg-[#1F2C34] overflow-hidden">
+              {card.imageUrl.trim() ? (
+                // Plain <img>: the picture is a link somebody is typing,
+                // from any host, and next/image needs every host declared
+                // in next.config before it will load one.
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  src={card.imageUrl.trim()}
+                  alt=""
+                  className="w-full h-20 object-cover bg-white/5"
+                />
+              ) : (
+                <div className="h-20 bg-white/8 grid place-items-center text-[11px] text-white/35">
+                  picture
+                </div>
+              )}
+
+              <p className="text-[12px] text-white/85 whitespace-pre-wrap leading-snug p-2.5">
+                {fillVariables(card.body, card.samples) || (
+                  <span className="text-white/30">Card {index + 1}…</span>
+                )}
+              </p>
+
+              {spec.cardButtons.map((button, position) => (
+                <div
+                  key={position}
+                  className="border-t border-white/8 py-1.5 text-center text-[12px] text-[#53BDEB]"
+                >
+                  {button.text || "Button"}
+                </div>
+              ))}
+            </div>
+          ))}
+        </div>
+      )}
     </div>
   );
 }
 
 const input =
   "w-full bg-white/5 border border-white/12 rounded-xl px-3.5 py-2.5 text-sm text-white placeholder-white/30 focus:outline-none focus:border-accent/50 transition-all";
+
+/**
+ * The cards, and the one button row they all share.
+ *
+ * The shared row is the whole design. Meta refuses a carousel whose
+ * cards do not match — same number of buttons, same types, same order —
+ * and a form with a button editor on every card is a form that produces
+ * that refusal and then waits a day to report it. Here the buttons are
+ * defined once and every card fills in only what is genuinely its own:
+ * its picture, its words, and where its link goes.
+ */
+function CardEditor({
+  cards,
+  buttons,
+  onCards,
+  onButtons,
+  input,
+}: {
+  cards: CarouselCard[];
+  buttons: CarouselButton[];
+  onCards: (cards: CarouselCard[]) => void;
+  onButtons: (buttons: CarouselButton[]) => void;
+  input: string;
+}) {
+  const urlButtons = buttons.filter((button) => button.type === "URL");
+
+  const patch = (index: number, change: Partial<CarouselCard>) =>
+    onCards(cards.map((card, position) => (position === index ? { ...card, ...change } : card)));
+
+  const move = (index: number, by: number) => {
+    const to = index + by;
+    if (to < 0 || to >= cards.length) return;
+    const next = [...cards];
+    [next[index], next[to]] = [next[to], next[index]];
+    onCards(next);
+  };
+
+  return (
+    <div className="space-y-4">
+      {/* One row, for every card. */}
+      <Field
+        label="Button on every card"
+        hint="Meta needs all the cards built the same way, so the buttons are set once here."
+      >
+        <div className="space-y-2">
+          {buttons.map((button, index) => (
+            <div key={index} className="flex flex-wrap items-center gap-2">
+              <select
+                value={button.type}
+                onChange={(event) =>
+                  onButtons(
+                    buttons.map((entry, position) =>
+                      position === index
+                        ? { ...entry, type: event.target.value as CarouselButton["type"] }
+                        : entry
+                    )
+                  )
+                }
+                className={`${input} w-28 flex-shrink-0`}
+              >
+                <option value="URL" className="bg-[var(--surface-3)]">
+                  Link
+                </option>
+                <option value="QUICK_REPLY" className="bg-[var(--surface-3)]">
+                  Reply
+                </option>
+              </select>
+              <input
+                value={button.text}
+                onChange={(event) =>
+                  onButtons(
+                    buttons.map((entry, position) =>
+                      position === index ? { ...entry, text: event.target.value } : entry
+                    )
+                  )
+                }
+                maxLength={CAROUSEL_LIMITS.buttonText}
+                placeholder="View"
+                className={`${input} flex-1 min-w-[8rem]`}
+              />
+              <button
+                type="button"
+                onClick={() => onButtons(buttons.filter((_, position) => position !== index))}
+                aria-label="Remove button"
+                className="p-2 rounded-lg text-white/30 hover:text-red-400"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          ))}
+        </div>
+
+        {buttons.length < CAROUSEL_LIMITS.cardButtons && (
+          <button
+            type="button"
+            onClick={() => onButtons([...buttons, { type: "QUICK_REPLY", text: "" }])}
+            className="inline-flex items-center gap-1.5 text-xs px-2.5 py-1.5 mt-2 rounded-lg border border-white/12 text-white/55 hover:text-white hover:border-white/25"
+          >
+            <Plus className="w-3 h-3" />
+            Add a second button
+          </button>
+        )}
+      </Field>
+
+      <Field
+        label={`Cards (${cards.length}/${CAROUSEL_LIMITS.cards})`}
+        hint="What your customer swipes through. A picture, a couple of lines, and where the button goes."
+      >
+        <div className="space-y-3">
+          {cards.map((card, index) => (
+            <div
+              key={index}
+              className="rounded-2xl border border-white/10 bg-[var(--card-bg)] p-4 space-y-2.5"
+            >
+              <div className="flex items-center gap-2">
+                <span className="w-6 h-6 rounded-full bg-[var(--accent)] text-[#0D110D] text-[11px] font-bold grid place-items-center flex-shrink-0">
+                  {index + 1}
+                </span>
+                <span className="text-[13px] font-semibold flex-1">Card {index + 1}</span>
+                <button
+                  type="button"
+                  onClick={() => move(index, -1)}
+                  disabled={index === 0}
+                  aria-label={`Move card ${index + 1} earlier`}
+                  className="px-2 py-1 rounded-lg text-[12px] text-white/40 hover:text-white disabled:opacity-25"
+                >
+                  ↑
+                </button>
+                <button
+                  type="button"
+                  onClick={() => move(index, 1)}
+                  disabled={index === cards.length - 1}
+                  aria-label={`Move card ${index + 1} later`}
+                  className="px-2 py-1 rounded-lg text-[12px] text-white/40 hover:text-white disabled:opacity-25"
+                >
+                  ↓
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onCards(cards.filter((_, position) => position !== index))}
+                  aria-label={`Remove card ${index + 1}`}
+                  className="p-1.5 rounded-lg text-white/30 hover:text-red-400"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                </button>
+              </div>
+
+              <input
+                value={card.imageUrl}
+                onChange={(event) => patch(index, { imageUrl: event.target.value })}
+                placeholder="https://your-domain/property-1.jpg"
+                className={input}
+              />
+
+              <textarea
+                value={card.body}
+                onChange={(event) => patch(index, { body: event.target.value })}
+                rows={3}
+                maxLength={CAROUSEL_LIMITS.cardBody}
+                placeholder={"2 & 3 BHK in Wagholi, Pune\nPrice: Rs 68,50,000"}
+                className={`${input} resize-y leading-relaxed`}
+              />
+              <div className="text-[11px] text-white/30 text-right">
+                {card.body.length}/{CAROUSEL_LIMITS.cardBody}
+              </div>
+
+              {urlButtons.map((button, position) => (
+                <input
+                  key={position}
+                  value={card.urls[position] ?? ""}
+                  onChange={(event) => {
+                    const urls = [...card.urls];
+                    urls[position] = event.target.value;
+                    patch(index, { urls });
+                  }}
+                  placeholder={`Where "${button.text.trim() || "the link"}" opens for this card`}
+                  className={input}
+                />
+              ))}
+            </div>
+          ))}
+        </div>
+
+        {cards.length < CAROUSEL_LIMITS.cards && (
+          <div className="flex flex-wrap gap-1.5 mt-3">
+            <button
+              type="button"
+              onClick={() => onCards([...cards, emptyCard()])}
+              className="inline-flex items-center gap-1.5 text-xs px-2.5 py-1.5 rounded-lg border border-white/12 text-white/55 hover:text-white hover:border-white/25"
+            >
+              <Plus className="w-3 h-3" />
+              Add a card
+            </button>
+            {cards.length > 0 && (
+              <button
+                type="button"
+                // Copying the last card rather than adding a blank one:
+                // ten properties differ by a few words, and retyping the
+                // shape of the caption nine times is the actual work.
+                onClick={() => onCards([...cards, { ...cards[cards.length - 1] }])}
+                className="inline-flex items-center gap-1.5 text-xs px-2.5 py-1.5 rounded-lg border border-white/12 text-white/55 hover:text-white hover:border-white/25"
+              >
+                <Plus className="w-3 h-3" />
+                Copy the last one
+              </button>
+            )}
+          </div>
+        )}
+      </Field>
+    </div>
+  );
+}
 
 function Field({
   label,

@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { selectWithCards, type SelectOutcome } from "@/lib/template-fetch";
 import { createClient } from "@/lib/supabase/server";
 import { isSupabaseConfigured, SUPABASE_NOT_CONFIGURED_MESSAGE } from "@/lib/supabase/env";
 import { resolveConnection } from "@/lib/connections";
@@ -393,17 +394,36 @@ async function assistantShouldStandDown(
  * nothing. Scoped to the org, so naming another workspace's template
  * finds nothing rather than sending it.
  */
+/** What a send needs off a template row. */
+interface SendTemplateRow {
+  body_text: string | null;
+  header_format: string | null;
+  header_text: string | null;
+  header_media_url: string | null;
+  components_json: unknown;
+  /** Absent on a database without the carousel migration. */
+  cards?: unknown;
+}
+
 async function templateComponents(
   supabase: Awaited<ReturnType<typeof createClient>>,
   input: { orgId: string; name: string; language: string; variables: string[] }
 ): Promise<{ components: MetaTemplateComponent[] } | { error: string }> {
-  const { data: template } = await supabase
-    .from("message_templates")
-    .select("body_text, header_format, header_text, header_media_url, components_json")
-    .eq("org_id", input.orgId)
-    .eq("name", input.name)
-    .eq("language", input.language)
-    .maybeSingle();
+  // With the carousel cards, and again without them where the database
+  // has not had that migration — naming a column Postgres does not have
+  // fails the whole query, and this one is on the path of every single
+  // template send through the API.
+  const { data: template } = await selectWithCards<SendTemplateRow>(
+    "body_text, header_format, header_text, header_media_url, components_json",
+    (fields) =>
+      supabase
+        .from("message_templates")
+        .select(fields)
+        .eq("org_id", input.orgId)
+        .eq("name", input.name)
+        .eq("language", input.language)
+        .maybeSingle() as unknown as PromiseLike<SelectOutcome<SendTemplateRow>>
+  );
 
   if (!template) {
     return {

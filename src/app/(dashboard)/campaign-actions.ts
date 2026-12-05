@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { selectWithCards, type SelectOutcome } from "@/lib/template-fetch";
 import { plainWriteError } from "@/lib/data-error";
 import { createClient } from "@/lib/supabase/server";
 import { requireOrg } from "@/lib/org";
@@ -700,6 +701,20 @@ export type Audience =
  * of ten thousand survives a page close, a timeout and a redeploy, and
  * always knows exactly who it has already reached.
  */
+/** The columns a campaign needs off a template, cards included. */
+interface CampaignTemplateRow {
+  id: string;
+  name: string;
+  status: string;
+  body_text: string | null;
+  header_format: string | null;
+  header_text: string | null;
+  header_media_url: string | null;
+  components_json: unknown;
+  /** Absent on a database that has not had the carousel migration. */
+  cards?: unknown;
+}
+
 export async function createCampaign(input: {
   name: string;
   templateId: string;
@@ -716,14 +731,21 @@ export async function createCampaign(input: {
   if (!input.name.trim()) return { ok: false, error: "Give the campaign a name." };
   if (!input.templateId) return { ok: false, error: "Pick a template." };
 
-  const { data: template } = await supabase
-    .from("message_templates")
-    .select(
-      "id, name, status, body_text, header_format, header_text, header_media_url, components_json"
-    )
-    .eq("id", input.templateId)
-    .eq("org_id", orgId)
-    .maybeSingle();
+  // Asked for with the carousel cards, and again without them on a
+  // database that has not had the migration yet — so a workspace with no
+  // catalogs keeps sending exactly as it did.
+  const { data: template } = await selectWithCards<CampaignTemplateRow>(
+    "id, name, status, body_text, header_format, header_text, header_media_url, components_json",
+    (fields) =>
+      supabase
+        .from("message_templates")
+        .select(fields)
+        .eq("id", input.templateId)
+        .eq("org_id", orgId)
+        // The field list is a runtime string, so the client cannot infer
+        // the row. Named once here instead.
+        .maybeSingle() as unknown as PromiseLike<SelectOutcome<CampaignTemplateRow>>
+  );
 
   if (!template) return { ok: false, error: "That template is not in this workspace." };
 

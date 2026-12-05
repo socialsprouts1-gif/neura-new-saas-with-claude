@@ -110,7 +110,9 @@ export default async function TemplatesPage() {
             // Meta's own copy first. A template written in WhatsApp
             // Manager syncs with components_json full and body_text
             // empty, so reading the column showed the row as blank.
-            const body = resolveTemplateShape(template).bodyText;
+            const shape = resolveTemplateShape(template);
+            const body = shape.bodyText;
+            const cards = shape.cards;
             const variables = variableCount(body);
             const account = accountLabels.get(template.waba_id ?? "");
             const approved = template.status === "approved";
@@ -137,7 +139,7 @@ export default async function TemplatesPage() {
                     screen tells somebody what they are about to send to
                     two thousand people. */}
                 <div
-                  className={`rounded-[1.1rem] rounded-tl-md px-4 py-3 text-[13px] leading-relaxed mb-4 whitespace-pre-wrap break-words ${
+                  className={`rounded-[1.1rem] rounded-tl-md px-4 py-3 text-[13px] leading-relaxed whitespace-pre-wrap break-words ${
                     body
                       ? "bg-[var(--accent-soft)] text-[var(--accent-ink)]"
                       : "bg-white/4 text-white/30 italic"
@@ -146,7 +148,42 @@ export default async function TemplatesPage() {
                   {body || "Created in WhatsApp Manager — open it to see the text."}
                 </div>
 
+                {/* The cards, as a strip under the bubble. A catalog
+                    shown as its message alone looks like a one-line
+                    template, which is the one thing it is not. */}
+                {cards.length > 0 && (
+                  <div className="flex gap-1.5 mt-2 overflow-hidden">
+                    {cards.slice(0, 4).map((card, index) => (
+                      <div
+                        key={index}
+                        className="w-16 h-16 rounded-lg bg-white/6 overflow-hidden flex-shrink-0"
+                      >
+                        {/* Plain img: these links point at any host, and
+                            next/image needs each one in next.config. */}
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img
+                          src={card.imageUrl}
+                          alt=""
+                          className="w-full h-full object-cover"
+                        />
+                      </div>
+                    ))}
+                    {cards.length > 4 && (
+                      <div className="w-16 h-16 rounded-lg bg-white/6 grid place-items-center text-[12px] font-semibold text-white/45 flex-shrink-0">
+                        +{cards.length - 4}
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                <div className="mb-4" />
+
                 <div className="flex flex-wrap items-center gap-1.5 mb-4">
+                  {cards.length > 0 && (
+                    <Badge tone="green">
+                      Catalog · {cards.length} card{cards.length === 1 ? "" : "s"}
+                    </Badge>
+                  )}
                   <Badge tone="purple">{template.category}</Badge>
                   <Badge>{template.language}</Badge>
                   {variables > 0 && (
