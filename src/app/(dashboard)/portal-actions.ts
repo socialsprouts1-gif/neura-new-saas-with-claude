@@ -5,7 +5,7 @@ import { normaliseFieldName } from "@/lib/assistant-actions";
 import { plainWriteError } from "@/lib/data-error";
 import { revalidatePath } from "next/cache";
 import { availableStarters } from "@/lib/faq-starters";
-import { checkScheduled } from "@/lib/scheduled-message";
+import { checkScheduled, plainMessageReach } from "@/lib/scheduled-message";
 import { chatbotHoldingNumber, claimedMessage } from "@/lib/number-claims";
 import { variableCount } from "@/lib/template-variables";
 import { fillVariables } from "@/lib/template-spec";
@@ -1929,14 +1929,16 @@ export async function scheduleMessage(formData: FormData): Promise<ActionResult>
   // A contact from the picker wins over a typed number: it is the one with
   // a conversation attached, and a plain message can only go inside one.
   let waId = typed;
+  let contactLabel = "";
   if (contactId) {
     const { data: contact } = await supabase
       .from("contacts")
-      .select("wa_id")
+      .select("wa_id, name")
       .eq("id", contactId)
       .eq("org_id", orgId)
       .maybeSingle();
     if (contact?.wa_id) waId = contact.wa_id;
+    contactLabel = contact?.name || contact?.wa_id || "";
   }
 
   // A template, when one is named.
@@ -1994,6 +1996,35 @@ export async function scheduleMessage(formData: FormData): Promise<ActionResult>
 
   if (!checked.ok) return { ok: false, error: checked.error };
 
+  // Whether a plain message can arrive at all, asked now rather than at
+  // send time.
+  //
+  // Every failed row on the Scheduled screen was this: a plain message
+  // to somebody who had never written, which WhatsApp will never
+  // deliver. The rule was already known and already enforced — just two
+  // days later, on a screen nobody was watching. A template is exempt,
+  // so this only runs when none was picked.
+  let caveat = "";
+  if (!templateName) {
+    const { data: conversation } = await supabase
+      .from("conversations")
+      .select("last_inbound_at, contacts!inner(wa_id)")
+      .eq("org_id", orgId)
+      .eq("contacts.wa_id", checked.waId)
+      .order("last_inbound_at", { ascending: false, nullsFirst: false })
+      .limit(1)
+      .maybeSingle();
+
+    const reach = plainMessageReach({
+      lastInboundAt: conversation?.last_inbound_at ?? null,
+      sendAt: checked.sendAt,
+      contactLabel,
+    });
+
+    if (!reach.ok) return { ok: false, error: reach.error };
+    caveat = reach.warning ?? "";
+  }
+
   const { error } = await supabase.from("scheduled_messages").insert({
     org_id: orgId,
     contact_id: contactId || null,
@@ -2010,14 +2041,15 @@ export async function scheduleMessage(formData: FormData): Promise<ActionResult>
   if (error) return { ok: false, error: plainWriteError(error) };
 
   revalidatePath("/scheduled");
+  const when = checked.sendAt.toLocaleString("en-IN", {
+    day: "numeric",
+    month: "short",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
   return {
     ok: true,
-    message: `Scheduled for ${checked.sendAt.toLocaleString("en-IN", {
-      day: "numeric",
-      month: "short",
-      hour: "2-digit",
-      minute: "2-digit",
-    })}.`,
+    message: caveat ? `Scheduled for ${when}. ${caveat}` : `Scheduled for ${when}.`,
   };
 }
 

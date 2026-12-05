@@ -285,8 +285,28 @@ function UseStarter({
     setBusy(false);
 
     if (!result.ok) {
+      // Meta will not create templates on this number's account — and
+      // the journey does not need it to. The steps, the order and the
+      // gaps are ours; only the words have to be an approved template,
+      // and this workspace already has some. So go straight to the
+      // builder rather than putting a paragraph of Meta's prose in
+      // front of somebody who cannot act on any of it.
+      //
+      // Only when there is something to build with. With no approved
+      // templates at all the builder would be an empty list, and the
+      // instructions for creating them at Meta are the honest answer.
+      if (result.blockedByAccount && templates.length > 0) {
+        toast("Using the templates you already have approved.");
+        setByHand(true);
+        return;
+      }
+
       setFailure(result);
-      toast.error(result.error ?? "That could not be created.");
+      toast.error(
+        result.blockedByAccount
+          ? "This number's WhatsApp account will not let templates be created from here."
+          : (result.error ?? "That could not be created.")
+      );
       return;
     }
     toast.success(result.message ?? "Created as a draft.");
@@ -416,13 +436,32 @@ function Failure({
               ? "This number's WhatsApp account will not let templates be created from here"
               : "That could not be created"}
           </p>
-          <p className="text-xs text-white/70 mt-1.5 leading-relaxed whitespace-pre-line break-words">
-            {result.error}
+          <p className="text-xs text-white/70 mt-1.5 leading-relaxed">
+            {result.blockedByAccount
+              ? "Create the messages in WhatsApp Manager instead, press Sync on the Templates screen, then come back here. The steps below are ready to copy."
+              : "Nothing has been created. Try again, and send us a ticket if it keeps happening."}
           </p>
-          {result.trace && (
-            <p className="text-[11px] text-white/40 mt-2 font-mono break-all">
-              Meta trace id: {result.trace}
-            </p>
+
+          {/* Meta's own words, for whoever can act on them. Shut by
+              default: the paragraph about System Users and assets is
+              written for an administrator, and it was being shown to
+              whoever pressed the button. */}
+          {(result.error || result.trace) && (
+            <details className="mt-2">
+              <summary className="text-[11.5px] text-white/40 hover:text-white/70 cursor-pointer transition-colors list-none">
+                What Meta said
+              </summary>
+              {result.error && (
+                <p className="text-[11.5px] text-white/50 mt-1.5 leading-relaxed whitespace-pre-line break-words">
+                  {result.error}
+                </p>
+              )}
+              {result.trace && (
+                <p className="text-[11px] text-white/35 mt-1.5 font-mono break-all">
+                  Meta trace id: {result.trace}
+                </p>
+              )}
+            </details>
           )}
         </div>
       </div>

@@ -1071,3 +1071,71 @@ export function sendRawMessage(
 ): Promise<MetaSendMessageResponse> {
   return postToMessagesEndpoint(phoneNumberId, accessToken, { to, ...body });
 }
+
+/**
+ * Which WhatsApp Business Accounts this token is actually allowed to manage.
+ *
+ * Meta's error 100 subcode 33 on a template create says only "cannot see
+ * that item", and the three causes — wrong account id, an account the
+ * System User was never given, a token from a different business — look
+ * identical from the outside. The panel was printing all three and
+ * leaving the client to work out which, which for somebody who has never
+ * opened Business Settings is not a fixable instruction.
+ *
+ * debug_token answers it directly. A business integration token carries
+ * granular_scopes, and the target_ids under whatsapp_business_management
+ * are the accounts it may create templates on. Comparing that list with
+ * the id we stored turns "something is wrong with Meta" into either a
+ * one-line instruction or, when there is exactly one other answer, a
+ * correction the app can make by itself.
+ *
+ * Returns null when the question could not be asked — an older token
+ * shape, or a Graph version that refuses debug_token to this caller.
+ * Null means "no opinion", never "no accounts".
+ */
+export async function manageableWabaIds(accessToken: string): Promise<string[] | null> {
+  try {
+    assertUsableAccessToken(accessToken);
+
+    const url = `${META_GRAPH_BASE_URL}/debug_token?input_token=${encodeURIComponent(
+      accessToken
+    )}&access_token=${encodeURIComponent(accessToken)}`;
+
+    const response = await fetch(url, { cache: "no-store" });
+    if (!response.ok) return null;
+
+    const body = (await response.json()) as {
+      data?: {
+        granular_scopes?: Array<{ scope?: string; target_ids?: string[] }>;
+      };
+    };
+
+    const scopes = body.data?.granular_scopes;
+    if (!Array.isArray(scopes)) return null;
+
+    const management = scopes.find(
+      (entry) => entry.scope === "whatsapp_business_management"
+    );
+    // The scope present with no target_ids means every account the user
+    // has, which is not a list we can compare against — no opinion.
+    if (!management) return [];
+    if (!Array.isArray(management.target_ids)) return null;
+
+    return management.target_ids.filter((id): id is string => typeof id === "string");
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Whether this is Meta's "cannot see that item" refusal.
+ *
+ * Error 100 with subcode 33. Distinguished from every other 100 — of
+ * which there are many, most of them genuine problems with the payload
+ * — because this one and only this one is worth re-checking which
+ * account the token can reach.
+ */
+export function isUnseenObject(error: MetaApiError): boolean {
+  const detail = (error.body as { error?: { code?: unknown; error_subcode?: unknown } })?.error;
+  return Number(detail?.code) === 100 && Number(detail?.error_subcode) === 33;
+}

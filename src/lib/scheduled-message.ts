@@ -127,3 +127,65 @@ export function describeWhen(sendAt: string, now: Date): string {
   const days = Math.round(hours / 24);
   return `in ${days} day${days === 1 ? "" : "s"}`;
 }
+
+// ---------------------------------------------------------------------
+// Whether a plain message can arrive at all.
+//
+// WhatsApp delivers free-form text only within 24 hours of the
+// customer's own last message. The scheduler knew that and said so when
+// the send failed — days later, on a screen nobody was watching, as a
+// red "failed" row with a paragraph under it.
+//
+// The thing is, all of it is knowable when the message is written. A
+// contact who has never messaged this business cannot receive a plain
+// message at any time in the future, and one whose window closes before
+// the chosen send time can only receive it if they happen to write
+// again first. Saying so at the moment somebody presses Schedule is the
+// difference between picking the template tab now and finding out on
+// Thursday that nothing went out.
+
+/** WhatsApp's rule, not ours. */
+export const SERVICE_WINDOW_MS = 24 * 60 * 60 * 1000;
+
+export type PlainReach =
+  /** It will arrive, or it probably will and the caveat is worth saying. */
+  | { ok: true; warning?: string }
+  /** It cannot arrive, whatever happens between now and then. */
+  | { ok: false; error: string };
+
+/**
+ * Whether a plain message to this contact can be delivered at send time.
+ *
+ * `lastInboundAt` is the customer's own last message, or null when they
+ * have never written. A template is exempt from all of this, so callers
+ * only ask about plain ones.
+ *
+ * The middle case is a warning rather than a refusal on purpose: a
+ * window that is shut today may well be open on Thursday, because the
+ * customer writes back. Refusing that would block a perfectly ordinary
+ * follow-up. Saying nothing is what produced the failed rows.
+ */
+export function plainMessageReach(input: {
+  lastInboundAt: string | null;
+  sendAt: Date;
+  contactLabel?: string;
+}): PlainReach {
+  const who = input.contactLabel?.trim() || "This contact";
+
+  if (!input.lastInboundAt) {
+    return {
+      ok: false,
+      error: `${who} has never messaged this number, so a plain message cannot reach them — WhatsApp only allows free text in reply to a customer. Switch to Approved template above, or wait until they write to you.`,
+    };
+  }
+
+  const closesAt = Date.parse(input.lastInboundAt) + SERVICE_WINDOW_MS;
+  if (!Number.isFinite(closesAt)) return { ok: true };
+
+  if (input.sendAt.getTime() <= closesAt) return { ok: true };
+
+  return {
+    ok: true,
+    warning: `Heads up: WhatsApp's 24-hour window for ${who} closes before then, so this only arrives if they message you again first. An approved template would be certain.`,
+  };
+}

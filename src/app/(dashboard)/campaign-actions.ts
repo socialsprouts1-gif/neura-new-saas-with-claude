@@ -11,12 +11,15 @@ import { resolveConnection, listActiveConnections, describe } from "@/lib/connec
 import {
   createMessageTemplate,
   deleteMessageTemplate,
-  listMessageTemplates,
-  uploadTemplateHeaderSample,
   describeMetaError,
-  type MetaTemplateSummary,
+  isUnseenObject,
+  listMessageTemplates,
+  manageableWabaIds,
   MetaApiError,
+  type MetaTemplateSummary,
+  uploadTemplateHeaderSample,
 } from "@/lib/meta-whatsapp";
+import { diagnoseWabaMismatch } from "@/lib/waba-mismatch";
 import { metaErrorDetail, fbtraceId } from "@/lib/meta-errors";
 import { describeReadiness, templateReadiness } from "@/lib/template-readiness";
 import { diagnoseTemplateAccess, describeWabaKind } from "@/lib/template-diagnosis";
@@ -397,12 +400,51 @@ export async function submitTemplate(
   if ("error" in saved) return { ok: false, error: saved.error };
 
   try {
-    const result = await createMessageTemplate(credentials.wabaId, credentials.token, {
+    let usedWabaId = credentials.wabaId;
+    let corrected = "";
+
+    const payload = {
       name: spec.name,
       language: spec.language,
       category: spec.category,
       components,
-    });
+    };
+
+    let result;
+    try {
+      result = await createMessageTemplate(usedWabaId, credentials.token, payload);
+    } catch (first) {
+      // "Meta cannot see that item with this access token" — error 100,
+      // subcode 33. The commonest cause by far is that the account id
+      // saved against this number is not the account the number is
+      // really on, which the token itself can settle. When there is
+      // exactly one other answer, take it: the alternative is a
+      // paragraph asking a salon owner to open Business Settings.
+      const mismatch =
+        first instanceof MetaApiError && isUnseenObject(first)
+          ? diagnoseWabaMismatch(usedWabaId, await manageableWabaIds(credentials.token))
+          : { kind: "unknown" as const };
+
+      if (mismatch.kind !== "use_instead") throw first;
+
+      result = await createMessageTemplate(mismatch.wabaId, credentials.token, payload);
+      usedWabaId = mismatch.wabaId;
+      corrected = mismatch.message;
+
+      // Persisted, so the next template, every campaign and every sync
+      // go to the right account too — otherwise this heals one submit
+      // and nothing else.
+      await supabase
+        .from("waba_connections")
+        .update({ waba_id: usedWabaId })
+        .eq("org_id", orgId)
+        .eq("phone_number_id", credentials.phoneNumberId);
+
+      await supabase
+        .from("message_templates")
+        .update({ waba_id: usedWabaId })
+        .eq("id", saved.id);
+    }
 
     await supabase
       .from("message_templates")
@@ -414,10 +456,13 @@ export async function submitTemplate(
       .eq("id", saved.id);
 
     revalidatePath("/templates");
+    revalidatePath("/integrations");
     return {
       ok: true,
       id: saved.id,
-      message: "Submitted to Meta. Approval usually takes minutes, sometimes a day.",
+      message: corrected
+        ? `${corrected} Approval usually takes minutes, sometimes a day.`
+        : "Submitted to Meta. Approval usually takes minutes, sometimes a day.",
     };
   } catch (error) {
     // The whole envelope, once, where it can be read. describeMetaError

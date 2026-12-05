@@ -1,13 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {
-  checkScheduled,
-  dueForSend,
-  isStale,
-  describeWhen,
-  MAX_BODY,
-  type ScheduledRow,
-} from "../src/lib/scheduled-message.ts";
+import { checkScheduled, dueForSend, isStale, describeWhen, MAX_BODY, type ScheduledRow, plainMessageReach, SERVICE_WINDOW_MS } from "../src/lib/scheduled-message.ts";
 
 const NOW = new Date("2026-09-22T12:00:00Z");
 const at = (minutes: number) => new Date(NOW.getTime() + minutes * 60_000).toISOString();
@@ -98,4 +91,58 @@ test("the wait is described in the largest sensible unit", () => {
   assert.equal(describeWhen(at(120), NOW), "in 2 hours");
   assert.equal(describeWhen(at(60 * 24 * 2), NOW), "in 2 days");
   assert.equal(describeWhen(at(-5), NOW), "overdue");
+});
+
+// ---------------------------------------------------------------------
+// Whether a plain message can arrive at all.
+
+test("a contact who never messaged cannot be sent plain text", () => {
+  // The failed rows in the Scheduled screen were all this case, and all
+  // of it was knowable when the message was written.
+  const result = plainMessageReach({
+    lastInboundAt: null,
+    sendAt: new Date("2026-09-22T10:00:00Z"),
+    contactLabel: "vivek borkar",
+  });
+  assert.equal(result.ok, false);
+  assert.ok(result.ok === false && result.error.includes("vivek borkar"));
+  // And it points at the way that does work.
+  assert.ok(result.ok === false && /template/i.test(result.error));
+});
+
+test("inside the window it goes without comment", () => {
+  const result = plainMessageReach({
+    lastInboundAt: "2026-09-22T09:00:00Z",
+    sendAt: new Date("2026-09-22T20:00:00Z"),
+  });
+  assert.deepEqual(result, { ok: true });
+});
+
+test("right on the edge of 24 hours still counts as open", () => {
+  const lastInbound = "2026-09-22T09:00:00Z";
+  const exactly = new Date(Date.parse(lastInbound) + SERVICE_WINDOW_MS);
+  assert.deepEqual(plainMessageReach({ lastInboundAt: lastInbound, sendAt: exactly }), {
+    ok: true,
+  });
+});
+
+test("past the window it is allowed but said out loud", () => {
+  // Not refused: the customer may well write again before Thursday, and
+  // blocking an ordinary follow-up would be worse than warning about it.
+  const result = plainMessageReach({
+    lastInboundAt: "2026-09-22T09:00:00Z",
+    sendAt: new Date("2026-09-25T09:00:00Z"),
+    contactLabel: "Priya",
+  });
+  assert.equal(result.ok, true);
+  assert.ok(result.ok === true && result.warning?.includes("Priya"));
+});
+
+test("an unreadable timestamp does not block the message", () => {
+  // Refusing because our own column is malformed would be blaming the
+  // customer for our data.
+  assert.deepEqual(
+    plainMessageReach({ lastInboundAt: "not a date", sendAt: new Date() }),
+    { ok: true }
+  );
 });
