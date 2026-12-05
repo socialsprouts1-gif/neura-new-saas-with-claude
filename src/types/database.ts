@@ -1387,6 +1387,29 @@ export interface Database {
           },
         ];
       };
+      assistant_notes: {
+        Row: {
+          id: string;
+          org_id: string;
+          assistant_id: string | null;
+          contact_id: string | null;
+          wa_id: string;
+          /** What the assistant recorded in one conversation. */
+          fields: Record<string, string>;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          org_id: string;
+          assistant_id?: string | null;
+          contact_id?: string | null;
+          wa_id: string;
+          fields?: Record<string, string>;
+          created_at?: string;
+        };
+        Update: Partial<Database["public"]["Tables"]["assistant_notes"]["Insert"]>;
+        Relationships: [];
+      };
       appointment_types: {
         Row: AppointmentType;
         Insert: Partial<AppointmentType> & { org_id: string; name: string };

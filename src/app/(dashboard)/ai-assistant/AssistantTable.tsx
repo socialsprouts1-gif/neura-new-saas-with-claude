@@ -98,7 +98,10 @@ function AssistantCard({
       // A live assistant is tinted, a paused one is not. It is the one
       // thing about this card that changes what happens to a customer,
       // so it is the one thing readable without reading.
-      className={`rounded-[1.5rem] border p-5 flex flex-col transition-colors ${
+      // Same reason as the bot cards: a grid cell is sized by its
+      // content, so the number dropdown inside would otherwise stretch
+      // the card rather than be held by it.
+      className={`rounded-[1.5rem] border p-5 flex flex-col transition-colors min-w-0 overflow-hidden ${
         live
           ? "border-[color-mix(in_oklab,var(--accent)_40%,transparent)] bg-[color-mix(in_oklab,var(--accent)_7%,var(--card-bg))]"
           : "glass-card"

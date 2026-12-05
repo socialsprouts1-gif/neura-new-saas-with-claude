@@ -172,7 +172,12 @@ function BotCard({ bot, numbers }: { bot: BotRow; numbers: NumberOption[] }) {
 
   return (
     <div
-      className={`rounded-[1.5rem] p-4 border transition-colors ${
+      // min-w-0 so the grid cell may shrink, overflow-hidden as the
+      // backstop. A grid column is sized by its content by default, so
+      // one wide control inside stretches the column rather than being
+      // constrained by it — which is how a dropdown ends up hanging
+      // over the edge of the card that contains it.
+      className={`rounded-[1.5rem] p-4 border transition-colors min-w-0 overflow-hidden ${
         bot.is_active
           ? "border-[color-mix(in_oklab,var(--accent)_55%,transparent)] bg-[var(--accent-soft)]"
           : "border-[var(--card-border)] bg-[var(--card-bg)]"
@@ -226,7 +231,7 @@ function BotCard({ bot, numbers }: { bot: BotRow; numbers: NumberOption[] }) {
 
       {/* What state it is in and where it answers — the two things that
           decide whether a message reaches it. */}
-      <div className="flex flex-wrap items-center gap-2 mt-3">
+      <div className="flex flex-wrap items-center gap-2 mt-3 min-w-0">
         {needsSteps ? (
           <span className="px-2.5 py-1 rounded-full text-[12px] font-semibold bg-[#FDCA3E] text-[#16181B]">
             Needs steps
@@ -250,13 +255,13 @@ function BotCard({ bot, numbers }: { bot: BotRow; numbers: NumberOption[] }) {
             compact
           />
         ) : (
-          <span className="px-2.5 py-1 rounded-full text-[12px] font-medium bg-[color-mix(in_oklab,var(--color-white)_7%,transparent)] text-white/55">
+          <span className="px-2.5 py-1 rounded-full text-[12px] font-medium bg-[color-mix(in_oklab,var(--color-white)_7%,transparent)] text-white/55 max-w-full truncate">
             {numbers[0]?.label ?? "Any number"}
           </span>
         )}
 
         {triggers.length > 0 && (
-          <span className="flex flex-wrap gap-1">
+          <span className="flex flex-wrap gap-1 min-w-0">
             {triggers.slice(0, 3).map((word) => (
               <span
                 key={word}

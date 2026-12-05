@@ -1,6 +1,7 @@
 "use server";
 
 import { createHash, randomBytes } from "node:crypto";
+import { normaliseFieldName } from "@/lib/assistant-actions";
 import { plainWriteError } from "@/lib/data-error";
 import { revalidatePath } from "next/cache";
 import { availableStarters } from "@/lib/faq-starters";
@@ -326,6 +327,17 @@ export async function saveAssistantRules(formData: FormData): Promise<ActionResu
       // none were ticked, which is a real answer — the assistant loses the
       // forms it had, rather than keeping them because nothing was sent.
       form_ids: formData.getAll("form_ids").map((id) => String(id)).filter(Boolean),
+      // What it may do, as opposed to what it may say.
+      can_book: String(formData.get("can_book") ?? "") === "true",
+      can_save_notes: String(formData.get("can_save_notes") ?? "") === "true",
+      // One per line in the box, reduced to the spelling the runner
+      // stores them under, so "Budget Range" and "budget_range" do not
+      // become two columns.
+      note_fields: String(formData.get("note_fields") ?? "")
+        .split("\n")
+        .map((line) => normaliseFieldName(line))
+        .filter(Boolean)
+        .slice(0, 20),
       followup_enabled: followupEnabled,
       followup_delay_minutes: Math.round(delay),
       followup_message: String(formData.get("followup_message") ?? "").trim(),

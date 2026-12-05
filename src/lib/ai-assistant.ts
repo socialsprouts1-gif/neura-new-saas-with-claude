@@ -1,4 +1,12 @@
 import "server-only";
+import {
+  bookingInstructions,
+  readBookingOffer,
+  readSaveOffer,
+  saveInstructions,
+  type BookableSlot,
+  type BookableType,
+} from "@/lib/assistant-actions";
 import { callProvider, hasUsableKey } from "@/lib/ai-call";
 import { isWithinWorkingHours } from "@/lib/working-hours";
 import { formInstructions, readFormOffer } from "@/lib/assistant-forms";
@@ -37,13 +45,35 @@ export interface AssistantContext {
    * cannot send — a model that hears about a capability will offer it.
    */
   forms?: Array<{ id: string; name: string; description?: string | null }>;
+  /**
+   * Times genuinely free in the diary, already narrowed to this
+   * workspace's hours and existing bookings.
+   *
+   * Only passed when the assistant may book. An assistant that is told
+   * about free times will offer them, which is the whole reason this is
+   * not derived from a flag inside the prompt builder.
+   */
+  slots?: BookableSlot[];
+  /** The kinds of appointment this workspace offers. */
+  appointmentTypes?: BookableType[];
   /** Injectable for tests; defaults to now. */
   now?: Date;
 }
 
 export type AssistantReply =
   /** Send this. `formId` is set when the assistant also asked for a form. */
-  | { status: "replied"; text: string; formId?: string }
+  | {
+      status: "replied";
+      text: string;
+      formId?: string;
+      /**
+       * A slot the assistant was genuinely offered and the customer
+       * chose. Never a time it invented — readBookingOffer drops those.
+       */
+      booking?: { startsAt: string; typeName?: string };
+      /** What the customer told it, to write onto their record. */
+      notes?: Record<string, string>;
+    }
   /** Deliberately silent — off duty, nothing to reply to. Not an error. */
   | { status: "skipped"; reason: string }
   /** Something broke. The reason names the fix. */
@@ -66,6 +96,8 @@ function buildSystemPrompt({
   contactName,
   knowledge,
   forms,
+  slots,
+  appointmentTypes,
 }: AssistantContext): string {
   const parts = [
     `You are ${assistant.name}, the ${assistant.role} for ${orgName}.`,
@@ -114,6 +146,17 @@ function buildSystemPrompt({
 
   const formSection = formInstructions(forms ?? []);
   if (formSection) parts.push(formSection);
+
+  // Only when the toggle is on. A model told about a capability will
+  // offer it, so an assistant that may not book must not be told the
+  // diary exists — otherwise it promises an appointment and nothing
+  // happens.
+  if (assistant.can_book) {
+    parts.push(bookingInstructions(slots ?? [], appointmentTypes ?? []));
+  }
+  if (assistant.can_save_notes) {
+    parts.push(saveInstructions(assistant.note_fields ?? []));
+  }
 
   return parts.join("\n");
 }
@@ -173,11 +216,24 @@ export async function generateAssistantReply(
   const trimmed = generated.text.trim();
   if (!trimmed) return { status: "failed", error: "The assistant returned an empty reply." };
 
-  // The marker comes out of the text whether or not it names a real form:
-  // a customer seeing "[[form: ...]]" in a chat is a broken-looking bot.
+  // Every marker comes out of the text whether or not it is honoured: a
+  // customer seeing "[[book: ...]]" in a chat is a broken-looking bot,
+  // and that is as true of an invented time as of a real one.
+  //
+  // Booking first, then notes, then forms — each one strips its own
+  // marker and hands the rest on, so a reply carrying two is left with
+  // neither.
+  const booking = assistant.can_book
+    ? readBookingOffer(trimmed, context.slots ?? [], context.appointmentTypes ?? [])
+    : { text: trimmed };
+
+  const saved = assistant.can_save_notes
+    ? readSaveOffer(booking.text, assistant.note_fields ?? [])
+    : { text: booking.text, fields: {} as Record<string, string> };
+
   const forms = context.forms ?? [];
   const offer = readFormOffer(
-    trimmed,
+    saved.text,
     forms.map((form) => form.name)
   );
   const wanted = offer.formName
@@ -186,12 +242,27 @@ export async function generateAssistantReply(
 
   // A model that wrote nothing but a marker still owes the customer a
   // sentence, or the form arrives with no explanation of what it is.
-  const text = offer.text || (wanted ? `Here you go — tap below to open ${wanted.name}.` : "");
+  const text =
+    offer.text ||
+    (wanted
+      ? `Here you go — tap below to open ${wanted.name}.`
+      : booking.startsAt
+        ? "You are booked in. See you then."
+        : "");
   if (!text) return { status: "failed", error: "The assistant returned an empty reply." };
 
   return {
     status: "replied",
     text: text.slice(0, WHATSAPP_TEXT_LIMIT),
     ...(wanted ? { formId: wanted.id } : {}),
+    ...(booking.startsAt
+      ? {
+          booking: {
+            startsAt: booking.startsAt,
+            ...(booking.typeName ? { typeName: booking.typeName } : {}),
+          },
+        }
+      : {}),
+    ...(Object.keys(saved.fields).length > 0 ? { notes: saved.fields } : {}),
   };
 }

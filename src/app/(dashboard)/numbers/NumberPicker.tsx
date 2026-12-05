@@ -45,7 +45,11 @@ export default function NumberPicker({
   if (options.length < 2) return null;
 
   return (
-    <span className="inline-flex items-center gap-1.5">
+    // min-w-0 and max-w-full, because a <select> sizes itself to its
+    // longest option. On a card the longest option is a full number
+    // label — "+91 82379 82569 · Touch and Glow" — so the control came
+    // out wider than the card holding it and hung over the edge.
+    <span className="inline-flex items-center gap-1.5 min-w-0 max-w-full">
       {!compact && <Phone className="w-3.5 h-3.5 text-white/35 shrink-0" />}
       <select
         value={value ?? ""}
@@ -58,8 +62,8 @@ export default function NumberPicker({
             router.refresh();
           })
         }
-        className={`bg-white/5 border border-white/12 rounded-lg text-white focus:outline-none focus:border-accent/50 ${
-          compact ? "px-2 py-1 text-[12px]" : "px-2.5 py-1.5 text-xs"
+        className={`bg-white/5 border border-white/12 rounded-lg text-white focus:outline-none focus:border-accent/50 min-w-0 max-w-full truncate ${
+          compact ? "px-2 py-1 text-[12px] max-w-[11rem]" : "px-2.5 py-1.5 text-xs max-w-[16rem]"
         }`}
       >
         <option value="" className="bg-[var(--surface-3)]">

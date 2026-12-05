@@ -34,6 +34,10 @@ export default function RulesTab({
   const [followupOn, setFollowupOn] = useState(assistant.followup_enabled);
   const [maxFollowups, setMaxFollowups] = useState(assistant.max_followups);
 
+  const [canBook, setCanBook] = useState(assistant.can_book);
+  const [canSave, setCanSave] = useState(assistant.can_save_notes);
+  const [noteFields, setNoteFields] = useState((assistant.note_fields ?? []).join("\n"));
+
   const [formIds, setFormIds] = useState<string[]>(assistant.form_ids ?? []);
   const toggleForm = (id: string) =>
     setFormIds((current) =>
@@ -97,6 +101,72 @@ export default function RulesTab({
               description="Send the entries from the Knowledge Base tab with every reply, as the assistant's only source of fact about your business."
             />
           </div>
+        </SectionCard>
+
+        {/* The two things it can do rather than say.
+            Both off by default and both honest about what they need:
+            booking is the workspace's own diary, and the sheet is the
+            Google Sheets connection under Integrations. An assistant
+            told it can do something it cannot promises it to a
+            customer. */}
+        <SectionCard
+          title="Meetings and appointments"
+          description="The assistant offers the times you actually have free and books one when the customer picks it."
+        >
+          <div className="divide-y divide-white/8 border-t border-white/8">
+            <Toggle
+              name="can_book"
+              checked={canBook}
+              onChange={setCanBook}
+              label="Let the assistant book appointments"
+              description="It is given your real free times from the Appointments screen and may only book one of those — never a time it invented."
+            />
+          </div>
+
+          {canBook && (
+            <div className="mt-3 rounded-xl border border-white/10 bg-white/3 p-3.5">
+              <p className="text-[12.5px] text-white/55 leading-relaxed">
+                Bookings land on the <strong className="text-white/80">Appointments</strong> screen
+                like any other: the customer gets your confirmation message, your reminders fire,
+                and the booking goes into Google Calendar if you have connected one under
+                Integrations.
+              </p>
+              <p className="text-[12.5px] text-white/40 leading-relaxed mt-2">
+                Set your opening hours and appointment types under Appointments first. With the
+                diary switched off there, the assistant is told there is nothing free and will not
+                offer a time.
+              </p>
+            </div>
+          )}
+        </SectionCard>
+
+        <SectionCard
+          title="Keeping notes"
+          description="What the customer tells the assistant, saved against them — one row per customer, found by phone number."
+        >
+          <div className="divide-y divide-white/8 border-t border-white/8">
+            <Toggle
+              name="can_save_notes"
+              checked={canSave}
+              onChange={setCanSave}
+              label="Let the assistant save what customers tell it"
+              description="Their answers are written onto the contact record, and to your Google Sheet when one is connected under Integrations."
+            />
+          </div>
+
+          {canSave && (
+            <div className="mt-4">
+              <TextArea
+                label="What to collect"
+                name="note_fields"
+                rows={5}
+                value={noteFields}
+                onChange={(event) => setNoteFields(event.target.value)}
+                placeholder={"name\nemail\ncity\nbudget\ninterested_in"}
+                hint="One per line. Leave empty and the assistant picks its own names, which over a hundred conversations turns into three columns for the same thing."
+              />
+            </div>
+          )}
         </SectionCard>
 
         <SectionCard

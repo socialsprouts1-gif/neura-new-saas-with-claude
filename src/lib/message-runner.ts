@@ -1,4 +1,9 @@
 import "server-only";
+import {
+  bookFromAssistant,
+  loadBookingOptions,
+  saveAssistantNotes,
+} from "@/lib/assistant-effects";
 import type { AiAssistant, AssistantKnowledge, ChatbotFlow, FaqEntry } from "@/types/portal";
 import { generateAssistantReply, type AssistantTurn } from "@/lib/ai-assistant";
 import {
@@ -218,8 +223,22 @@ export async function runInboundMessage(event: InboundEvent): Promise<void> {
     // The assistant is the one plan whose text does not exist yet.
     let body: string;
     let offeredFormId: string | null = null;
+    // What the assistant asked to happen, carried out after the reply has
+    // been delivered. The customer hears back either way.
+    let wantedBooking: { startsAt: string; typeName?: string } | null = null;
+    let wantedNotes: Record<string, string> | null = null;
+    let bookingOptions: Awaited<ReturnType<typeof loadBookingOptions>> = null;
+    let assistantId: string | null = null;
+
     if (plan.kind === "assistant") {
       const assistant = resources.assistants.find((candidate) => candidate.id === plan.id)!;
+      assistantId = assistant.id;
+
+      // The diary, read only for an assistant allowed to use it. An
+      // assistant that may not book is never told the times exist,
+      // because a model told about a capability offers it.
+      bookingOptions = assistant.can_book ? await loadBookingOptions(supabase, event.orgId) : null;
+
       const generated = await generateAssistantReply({
         assistant,
         orgName: resources.orgName,
@@ -233,6 +252,8 @@ export async function runInboundMessage(event: InboundEvent): Promise<void> {
         // Only the forms this assistant was given. The prompt says nothing
         // about forms at all when the list is empty.
         forms: resources.forms.filter((form) => (assistant.form_ids ?? []).includes(form.id)),
+        slots: bookingOptions?.slots ?? [],
+        appointmentTypes: bookingOptions?.types ?? [],
       });
 
       if (generated.status !== "replied") {
@@ -252,6 +273,8 @@ export async function runInboundMessage(event: InboundEvent): Promise<void> {
       // Sent after the sentence, below, so the customer reads why the form
       // is arriving before it arrives.
       offeredFormId = generated.formId ?? null;
+      wantedBooking = generated.booking ?? null;
+      wantedNotes = generated.notes ?? null;
     } else {
       body = plan.body;
     }
@@ -317,6 +340,39 @@ export async function runInboundMessage(event: InboundEvent): Promise<void> {
           console.error(`Assistant could not send "${form.name}": ${formError}`);
         }
       }
+    }
+
+    // The booking and the notes, after the reply has gone out.
+    //
+    // In this order and never before the send: the customer has been
+    // told they are booked, so a calendar that will not answer is a note
+    // on the run rather than a silence they never hear back from.
+    if (wantedBooking && bookingOptions && assistantId) {
+      const booked = await bookFromAssistant({
+        supabase,
+        orgId: event.orgId,
+        contactId: event.contactId,
+        contactName: event.contactName,
+        contactWaId: event.contactWaId,
+        startsAt: wantedBooking.startsAt,
+        typeName: wantedBooking.typeName,
+        options: bookingOptions,
+      });
+      if (!booked.ok) {
+        console.error(`Assistant booking failed: ${booked.error}`);
+      }
+    }
+
+    if (wantedNotes && assistantId) {
+      await saveAssistantNotes({
+        supabase,
+        orgId: event.orgId,
+        assistantId,
+        contactId: event.contactId,
+        contactWaId: event.contactWaId,
+        contactName: event.contactName,
+        fields: wantedNotes,
+      }).catch((error) => console.error("Could not keep the assistant's notes", error));
     }
 
     await applySideEffects(supabase, event, plan, conversation);

@@ -49,6 +49,14 @@ export type AiAssistant = {
   working_days: number[];
   off_hours_message: string;
 
+  // Agent rules — what it may do, as opposed to what it may say.
+  /** Offer the free times from Appointments and book one. */
+  can_book: boolean;
+  /** Write what the customer told it onto their contact record. */
+  can_save_notes: boolean;
+  /** The note names the business wants. Empty lets the assistant pick. */
+  note_fields: string[];
+
   // Agent rules — follow-up
   followup_enabled: boolean;
   followup_delay_minutes: number;
