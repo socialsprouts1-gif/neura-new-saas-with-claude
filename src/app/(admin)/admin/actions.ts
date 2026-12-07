@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { plainWriteError } from "@/lib/data-error";
 import type { SubscriptionStatus } from "@/types/admin";
 import { isOrgRole, roleChangeBlocked } from "@/lib/member-role";
 import { MICROS, formatMoney as walletMoney, readRates, walletInUse, writeRates } from "@/lib/wallet";
@@ -514,13 +515,23 @@ export async function adjustWalletBalance(formData: FormData): Promise<ActionRes
 
   if (error) {
     // The one failure worth naming: the database update has not been run.
-    if (error.code === "42883" || error.code === "42P01") {
+    //
+    // 42703 — undefined column — belongs here as much as the other two,
+    // and was the one that actually happened. The wallet shipped in
+    // paise and was changed to micros by editing the same migration
+    // file, which does nothing to a table that already exists; so a
+    // workspace that had run the original was left with a ledger the
+    // function could not write to, and this said "column amount_micros
+    // of relation wallet_ledger does not exist" to whoever pressed
+    // Apply.
+    if (error.code === "42883" || error.code === "42P01" || error.code === "42703") {
       return {
         ok: false,
-        error: "The wallet needs the latest database update. Run supabase/updates/run-me-latest.sql first.",
+        error:
+          "The wallet needs the latest database update. Run supabase/updates/run-me-latest.sql in the Supabase SQL editor, then try again — it converts an older wallet without losing the statement.",
       };
     }
-    return { ok: false, error: error.message };
+    return { ok: false, error: plainWriteError(error) };
   }
 
   if (data === null) return { ok: false, error: "That workspace could not be found." };
