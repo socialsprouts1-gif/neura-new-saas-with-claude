@@ -1,6 +1,7 @@
 "use client";
 
 import { useRef, useState, useTransition } from "react";
+import { describeAiFailure } from "@/lib/ai-failure";
 import {
   ChevronDown,
   FileText,
@@ -328,7 +329,7 @@ function KnowledgeRow({
     setError(null);
     startTransition(async () => {
       const result = await action(data);
-      if (!result.ok) setError(result.error ?? "That didn't work.");
+      if (!result.ok) setError(describeAiFailure(result.error, "that").message);
     });
   };
 

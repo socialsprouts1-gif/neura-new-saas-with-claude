@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
+import { describeAiFailure } from "@/lib/ai-failure";
 import { Loader2, Sparkles, Wand2, X } from "lucide-react";
 import { generateAssistantInstructions } from "@/app/(dashboard)/portal-actions";
 
@@ -26,7 +27,7 @@ export default function InstructionBuilder({
     startTransition(async () => {
       const result = await generateAssistantInstructions(brief, role);
       if (!result.ok || !result.prompt) {
-        setError(result.error ?? "Could not write the instructions.");
+        setError(describeAiFailure(result.error, "the instructions").message);
         return;
       }
       onBuilt(result.prompt);

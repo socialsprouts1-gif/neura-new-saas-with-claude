@@ -1,6 +1,8 @@
 "use client";
 
 import { useState, useTransition } from "react";
+import { aiFaultFor, plainAiError } from "@/lib/ai-failure";
+import { describeFailure } from "@/lib/delivery-outcome";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, Check, Loader2, MoreVertical, Pencil, X } from "lucide-react";
@@ -31,6 +33,30 @@ const PRIORITY_DOT: Record<Priority, string> = {
 
 // Name, number, who is answering, what stage — and everything else behind
 // the one ⋮. The header is the thing a new agent reads in two seconds.
+/**
+ * Why the bot did not reply, in a line above a customer's messages.
+ *
+ * This printed whatever the runner stored, which for an AI failure was
+ * the provider's own sentence with a status code in it — on the inbox
+ * screen, above a real conversation. The two things that actually go
+ * wrong are the AI key and WhatsApp itself, and both have a plain
+ * sentence already written for them.
+ */
+function botFailureLine(error: string | null | undefined): string {
+  if (!error?.trim()) return "The bot could not reply.";
+
+  // An AI failure first: it is the common one, and its wording is
+  // distinctive enough that a WhatsApp error is never mistaken for it.
+  const ai = aiFaultFor(error);
+  if (ai !== "unknown") return plainAiError(ai, "a reply");
+
+  // Otherwise WhatsApp refused the send, which has its own vocabulary.
+  const delivery = describeFailure(error);
+  if (delivery.kind !== "unknown") return delivery.message;
+
+  return "The bot could not reply. Open Chatbot to check its steps.";
+}
+
 export default function ThreadHeader({
   conversationId,
   contactId,
@@ -332,7 +358,7 @@ export default function ThreadHeader({
           }`}
         >
           {lastBotRun.outcome === "failed"
-            ? `Bot error: ${lastBotRun.error ?? "unknown"}`
+            ? botFailureLine(lastBotRun.error)
             : `Bot ${lastBotRun.outcome}${lastBotRun.label ? ` — ${lastBotRun.label}` : ""}`}
         </p>
       )}

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
+import { describeAiFailure } from "@/lib/ai-failure";
 import {
   Bell,
   CalendarPlus,
@@ -75,7 +76,11 @@ export default function CustomerPanel({
     startTransition(async () => {
       setError(null);
       const result = await analyzeThread(data.conversationId);
-      if (!result.ok) setError(result.error ?? "Could not analyse the conversation.");
+      // The provider's own sentence never reaches the screen. This
+      // panel sits beside a real customer's name, and "OpenAI rejected
+      // the API key (401)" is both unreadable there and nobody's
+      // business but the operator's.
+      if (!result.ok) setError(describeAiFailure(result.error, "the score").message);
     });
 
   const changeStage = (stage: LeadStage) =>

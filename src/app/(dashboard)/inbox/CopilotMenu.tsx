@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
+import { describeAiFailure } from "@/lib/ai-failure";
 import { Check, Loader2, RefreshCw, Sparkles, X } from "lucide-react";
 import { useDismissable } from "@/hooks/use-dismissable";
 import { runCopilot, type CopilotAction } from "./actions";
@@ -45,7 +46,7 @@ export default function CopilotMenu({
     startTransition(async () => {
       const response = await runCopilot(conversationId, action);
       if (!response.ok || !response.text) {
-        setError(response.error ?? "The copilot could not answer.");
+        setError(describeAiFailure(response.error, "a suggestion").message);
         setResult(null);
         return;
       }
