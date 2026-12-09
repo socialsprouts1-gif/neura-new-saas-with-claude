@@ -101,7 +101,7 @@ export default function CreateAtMeta({
  * template that reads almost right and gets refused for a placeholder
  * somebody turned into {{ 1 }}.
  */
-function CopyRow({ field }: { field: HandoverField }) {
+export function CopyRow({ field }: { field: HandoverField }) {
   const [copied, setCopied] = useState(false);
 
   const copy = async () => {

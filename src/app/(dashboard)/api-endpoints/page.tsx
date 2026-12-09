@@ -18,6 +18,13 @@ const ENDPOINTS = [
 }`,
   },
   {
+    method: "POST",
+    path: "/api/mcp",
+    summary:
+      "The Claude connector. Add this address in Claude under Settings \u2192 Connectors, with one of these keys as its API key.",
+    body: null,
+  },
+  {
     method: "GET",
     path: "/api/webhooks/whatsapp",
     summary: "Meta's verification handshake (called by Meta, not by you)",
@@ -141,9 +148,9 @@ export default async function ApiEndpointsPage() {
   -d '{"orgId":"${orgId}","contactId":"<uuid>","body":"Hi!"}'`}</code>
             </pre>
             <p className="text-[12px] text-white/35 mt-3 leading-relaxed">
-              The send endpoint currently authenticates with your signed-in session. Bearer-token
-              auth using these keys is the next step — the keys are real and stored hashed, but
-              the route does not accept them yet.
+              The events endpoint and the Claude connector authenticate with these keys. The send
+              endpoint above is still driven by your signed-in session from the inbox; to send
+              from outside, post an event or use the Claude connector.
             </p>
           </Card>
         </div>

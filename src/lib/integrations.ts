@@ -126,6 +126,39 @@ export const INTEGRATIONS: IntegrationDef[] = [
       "Your invoicing software finishes a bill and sends the customer the payment reminder itself.",
   },
 
+  // ---------------- Claude as a front end for this workspace ----------------
+  //
+  // The other AI entries are a key this app calls out with. This one is
+  // the other direction: Claude calls in, and the business runs the
+  // workspace by asking for things in a chat.
+  {
+    slug: "claude",
+    name: "Claude",
+    category: "AI",
+    description:
+      "Run this workspace from a Claude conversation: look up customers, read a chat, send a message, build a chatbot, draft a template.",
+    capability: "live",
+    prerequisite:
+      "A Claude account on any plan — Free, Pro, Max, Team or Enterprise. On Team and Enterprise an owner adds the connector for everyone.",
+    fields: [],
+    brand: "#D97757",
+    featured: true,
+    note:
+      "The key you give Claude can message your customers. Make one just for Claude so you can revoke it on its own.",
+    outcomes: [
+      "Claude can see this workspace: your contacts, your conversations, your templates, your chatbots and how the week is going.",
+      "It can send a WhatsApp message or an approved template, add and tag contacts, and build a keyword chatbot — asking you first every time.",
+      "A chatbot it builds arrives switched off, so you read it before a customer does.",
+    ],
+    unlocks: [
+      "Ask for the work instead of clicking through screens: “who asked about pricing this week and hasn't been answered?”",
+      "Draft a template in Claude and get it back ready to paste into Meta's form.",
+      "Let someone who has never seen this panel still answer a customer properly.",
+    ],
+    example:
+      "You ask Claude “what did Ravi want?”, it reads the conversation, drafts the reply, and sends it when you say yes.",
+  },
+
   // ---------------- The model providers ----------------
   //
   // A key saved here is the workspace's key: every AI assistant, the

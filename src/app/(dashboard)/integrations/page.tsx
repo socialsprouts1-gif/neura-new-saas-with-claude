@@ -12,6 +12,7 @@ import CrmPanel from "./CrmPanel";
 import ProviderPanel from "./ProviderPanel";
 import WebhooksPanel from "./WebhooksPanel";
 import ApiPanel from "./ApiPanel";
+import McpPanel from "./McpPanel";
 import type { OutgoingWebhook } from "@/types/portal";
 
 // WhatsApp is not in the catalogue — it has its own connection lifecycle,
@@ -183,6 +184,7 @@ export default async function IntegrationsPage({
             />
           ),
           api: <ApiPanel apiBase={apiBase} />,
+          claude: <McpPanel mcpUrl={`${apiBase}/mcp`} canManage={canManage} />,
           ...crmPanels,
         }}
       />

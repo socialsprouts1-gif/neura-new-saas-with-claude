@@ -77,6 +77,21 @@ const MARKS: Record<string, Mark> = {
     ),
   },
 
+  // Claude, as a connector into this workspace. The same burst as the
+  // Anthropic card, which is the right mark for both.
+  claude: {
+    solid: "#D97757",
+    art: (
+      <path
+        d="M12.00 9.40L12.00 1.80M13.53 9.90L18.00 3.75M14.47 11.20L21.70 8.85M14.47 12.80L21.70 15.15M13.53 14.10L18.00 20.25M12.00 14.60L12.00 22.20M10.47 14.10L6.00 20.25M9.53 12.80L2.30 15.15M9.53 11.20L2.30 8.85M10.47 9.90L6.00 3.75"
+        stroke="#FFFFFF"
+        strokeWidth={2.3}
+        strokeLinecap="round"
+        fill="none"
+      />
+    ),
+  },
+
   // --- the automation and workspace tools ---------------------------------
 
   whatsapp: {
