@@ -28,7 +28,13 @@ export default function McpPanel({
 
       <Step number={1} title="Copy this address" />
       <div className="mb-5">
-        <CopyRow field={{ label: "Remote MCP server URL", value: mcpUrl }} />
+        <CopyRow
+          field={{
+            label: "Remote MCP server URL",
+            value: mcpUrl,
+            hint: "Paste it exactly as it is here. A shortened version of your address that redirects — dropping the www, for instance — will not connect, because Claude does not follow the redirect.",
+          }}
+        />
       </div>
 
       <Step number={2} title="Add it in Claude" />

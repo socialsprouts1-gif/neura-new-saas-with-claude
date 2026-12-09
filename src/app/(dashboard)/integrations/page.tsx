@@ -80,6 +80,14 @@ export default async function IntegrationsPage({
   const proto = host.startsWith("localhost") ? "http" : "https";
   const apiBase = `${configured || `${proto}://${host}`}/api`;
 
+  // The MCP address has to be the host that answers, not the canonical
+  // one. neurachat.in redirects to www.neurachat.in with a 308, and an
+  // MCP client does not follow a redirect to a different origin: Claude
+  // reports the address it was given as "couldn't find an MCP server at
+  // this URL". The host serving this page is by definition one that
+  // answers directly, because the browser is reading the answer.
+  const mcpUrl = `${proto}://${host}/api/mcp`;
+
   const cards: CardData[] = [
     {
       ...WHATSAPP_CARD,
@@ -184,7 +192,7 @@ export default async function IntegrationsPage({
             />
           ),
           api: <ApiPanel apiBase={apiBase} />,
-          claude: <McpPanel mcpUrl={`${apiBase}/mcp`} canManage={canManage} />,
+          claude: <McpPanel mcpUrl={mcpUrl} canManage={canManage} />,
           ...crmPanels,
         }}
       />

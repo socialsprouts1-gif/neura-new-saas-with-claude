@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { authenticate, isAuthed } from "@/lib/api-auth";
+import { authenticate, isAuthed, type ApiCaller } from "@/lib/api-auth";
 import {
   LATEST_VERSION,
   RPC_ERROR,
@@ -34,6 +34,15 @@ import { runTool } from "@/lib/mcp/execute";
 //
 // Both eras of the protocol are served from this one handler — see
 // lib/mcp/protocol.ts for what that means and why.
+//
+// The handshake is answered without a key. Claude probes the address the
+// moment it is pasted in, before it has asked which sign-in method to
+// use, so a server that demands a key for every single message reports
+// itself as "couldn't find an MCP server at this URL" and can never be
+// added at all. What the probe can see — that this is an MCP server, and
+// the list of tools, which is the same for every workspace — is already
+// published on the Integrations screen. Everything that touches a
+// workspace's own data needs the key.
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -97,24 +106,39 @@ export async function POST(request: NextRequest) {
   }
   const { request: rpc } = parsed;
 
-  // Authentication before anything else, including the handshake: every
-  // request carries the key, and a caller without one learns nothing
-  // about this workspace — not even that it exists.
-  const auth = await authenticate(request);
-  if (!isAuthed(auth)) {
-    return NextResponse.json(
-      rpcFailure(rpc.id, { code: RPC_ERROR.invalidRequest, message: auth.error }),
-      {
-        status: auth.status,
-        headers: {
-          // No resource_metadata parameter: this server does not run an
-          // OAuth authorization server, and pointing a client at one that
-          // does not exist sends it round a discovery loop that can only
-          // fail. The key goes in Claude's own connector settings.
-          "WWW-Authenticate": 'Bearer realm="Neura Chat"',
-        },
-      }
-    );
+  // The methods that describe the server rather than read from it. A
+  // client has to be able to reach these before anybody has configured a
+  // credential, or there is no way to configure one.
+  const describesItself =
+    rpc.method === "initialize" ||
+    rpc.method === "server/discover" ||
+    rpc.method === "ping" ||
+    rpc.method === "tools/list";
+
+  let caller: ApiCaller | null = null;
+  if (!describesItself && !rpc.isNotification) {
+    const auth = await authenticate(request);
+    if (!isAuthed(auth)) {
+      return NextResponse.json(
+        rpcFailure(rpc.id, {
+          code: RPC_ERROR.invalidRequest,
+          message:
+            `${auth.error} In Claude, open Settings \u2192 Connectors \u2192 Neura Chat, ` +
+            "set the sign-in method to API key, and paste a key from the Integrations screen.",
+        }),
+        {
+          status: auth.status,
+          headers: {
+            // No resource_metadata parameter: this server does not run an
+            // OAuth authorization server, and pointing a client at one that
+            // does not exist sends it round a discovery loop that can only
+            // fail. The key goes in Claude's own connector settings.
+            "WWW-Authenticate": 'Bearer realm="Neura Chat"',
+          },
+        }
+      );
+    }
+    caller = auth;
   }
 
   const version = versionOf(rpc, request.headers.get("mcp-protocol-version"));
@@ -185,7 +209,9 @@ export async function POST(request: NextRequest) {
           ? (rpc.params.arguments as Record<string, unknown>)
           : {};
 
-      const outcome = await runTool(name, args, { orgId: auth.orgId, appUrl });
+      // Non-null by construction: tools/call is not one of the methods
+      // served without a key.
+      const outcome = await runTool(name, args, { orgId: caller!.orgId, appUrl });
       return NextResponse.json(
         rpcResult(
           rpc.id,
