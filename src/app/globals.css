@@ -131,6 +131,19 @@
   /* --accent is a fill and carries ink. --accent-ink is the same green
      doing the other job — being read as text on paper — which is a
      different contrast problem and therefore a different value. */
+  /* Chart colours.
+     ------------------------------------------------------------------
+     Not the same thing as the accent, even where the value matches. An
+     accent is the product's voice; these three carry meaning in a
+     figure — money in, money waiting, money late — and they were chosen
+     by running the pairs through a colour-blindness check against this
+     surface rather than by eye. Green and amber, the obvious pair,
+     fails it: a protanope sees a separation of 5 where 8 is the floor.
+     Blue is what passes. */
+  --chart-good: #50C34D;
+  --chart-info: #3B7FD4;
+  --chart-bad: #D7504A;
+
   --accent: #50C34D;
   --accent-ink: #1E7A2C;
   --accent-strong: #45B043;
@@ -164,6 +177,13 @@
      only the paper changes. A dark mode that switches hue as well as
      brightness reads as a second product. */
   --color-white: #FFFFFF;
+
+  /* The one chart colour that has to change after dark.
+     #50C34D sits above the lightness band for a dark surface — it
+     glares rather than reads. A dark mode gets its own step from the
+     same ramp, checked against #141814, not an automatic flip of the
+     light one. The blue and the red pass on both surfaces unchanged. */
+  --chart-good: #45B043;
 
   --app-bg: #0B0E0B;
   --surface-1: #141814;

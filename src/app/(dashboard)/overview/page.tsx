@@ -1,5 +1,12 @@
 import Link from "next/link";
 import {
+  broadcastFunnel,
+  hourLabel,
+  hourlyLoad,
+  moneySplit,
+  pipeline,
+} from "@/lib/dashboard-analytics";
+import {
   ArrowRight,
   Bell,
   Bot,
@@ -63,6 +70,10 @@ export default async function DashboardPage({
     { data: scheduledRows },
     { data: meetingRows },
     { data: runWindow },
+    { data: invoiceRows },
+    { data: leadRows },
+    { data: lastCampaign },
+    { data: bookingSettings },
   ] = await Promise.all([
     supabase
       .from("messages")
@@ -124,7 +135,46 @@ export default async function DashboardPage({
       .eq("org_id", orgId)
       .gte("created_at", windowStart)
       .limit(2000),
+    // Money, leads, and the last broadcast — the three questions the
+    // numbers above cannot answer. In the same parallel block, so they
+    // cost one round trip between them rather than three in a row.
+    supabase
+      .from("invoices")
+      .select("status, total_cents, amount_paid_cents, due_on")
+      .eq("org_id", orgId)
+      .limit(2000),
+    supabase.from("contacts").select("lead_stage").eq("org_id", orgId).limit(5000),
+    supabase
+      .from("campaigns")
+      .select("id, name, created_at")
+      .eq("org_id", orgId)
+      .not("name", "is", null)
+      .order("created_at", { ascending: false })
+      .limit(1)
+      .maybeSingle(),
+    // The hour of the day customers write is only meaningful in the
+    // business's own timezone, which lives with the booking settings.
+    supabase
+      .from("appointment_settings")
+      .select("timezone")
+      .eq("org_id", orgId)
+      .maybeSingle(),
   ]);
+
+  // The last broadcast's figures, from the view that counts them. A
+  // second round trip because it needs the campaign id from above —
+  // and skipped entirely when there has never been a campaign.
+  const { data: lastProgress } = lastCampaign
+    ? await supabase
+        .from("campaign_progress")
+        .select("total, delivered, read_count, replied, failed")
+        .eq("campaign_id", lastCampaign.id)
+        .maybeSingle()
+    : { data: null };
+
+  const timeZone = bookingSettings?.timezone?.trim() || "Asia/Kolkata";
+  const money = moneySplit(invoiceRows ?? [], new Date().toISOString().slice(0, 10));
+  const leads = pipeline(leadRows ?? []);
 
   const messages = recentMessages ?? [];
   const sent = messages.filter((m) => m.direction === "outbound").length;
@@ -366,6 +416,25 @@ export default async function DashboardPage({
         </Card>
       </div>
 
+      {/* What the headline numbers cannot say.
+          ------------------------------------------------------------
+          Messages sent and contacts counted are activity. These four
+          are outcomes: whether the money arrived, where the leads are
+          stuck, when customers actually write, and whether the last
+          broadcast landed. All four were already in the database. */}
+      <div className="grid lg:grid-cols-2 gap-6 mb-6">
+        <MoneyCard money={money} />
+        <PipelineCard leads={leads} />
+      </div>
+
+      <div className="grid lg:grid-cols-2 gap-6 mb-6">
+        <BusiestHours load={hourlyLoad(messages, timeZone)} timeZone={timeZone} />
+        <LastBroadcast
+          name={lastCampaign?.name ?? null}
+          progress={lastProgress ?? null}
+        />
+      </div>
+
       <div className="grid lg:grid-cols-2 gap-6">
         {/* Conversation split */}
         <Card>
@@ -598,4 +667,309 @@ export default async function DashboardPage({
       </div>
     </div>
   );
+}
+
+/**
+ * Money received, waiting, and late — as one bar and three figures.
+ *
+ * A thin segmented bar rather than a donut: the figures are printed
+ * beside it, so printing them on the bar too would add nothing, and
+ * three slices of a circle compare worse than three lengths on one
+ * line. Each row carries its own swatch, which is what lets the colour
+ * mean something without a legend — and what keeps it readable for
+ * anybody who cannot tell the three hues apart.
+ */
+function MoneyCard({ money }: { money: ReturnType<typeof moneySplit> }) {
+  const parts = [
+    { label: "Paid", cents: money.paidCents, color: "var(--chart-good)" },
+    { label: "Awaiting", cents: money.awaitingCents, color: "var(--chart-info)" },
+    { label: "Overdue", cents: money.overdueCents, color: "var(--chart-bad)" },
+  ];
+
+  return (
+    <Card>
+      <div className="flex items-center justify-between gap-3 mb-1">
+        <h2 className="font-semibold">Money</h2>
+        <Link href="/invoice/list" className="text-sm text-accent-ink hover:underline">
+          Invoices
+        </Link>
+      </div>
+      <p className="text-xs text-white/40 mb-5">Across every invoice you have issued</p>
+
+      {money.billedCents === 0 ? (
+        <p className="text-sm text-white/35">
+          Nothing invoiced yet. Create one and the split appears here.
+        </p>
+      ) : (
+        <>
+          {/* The hero figure: what is still owed, which is the one
+              number somebody opens this card to see. */}
+          <div className="text-[34px] font-extrabold leading-none tracking-tight tabular-nums">
+            {rupees(money.awaitingCents + money.overdueCents)}
+          </div>
+          <p className="text-[12.5px] text-white/45 mt-1.5 mb-4">
+            still owed of {rupees(money.billedCents)} billed
+          </p>
+
+          {/* 8px, fully rounded, 2px of the card's own surface between
+              the parts. The gap is what separates them — never a
+              stroke, which would add ink that is not data. */}
+          <div className="flex gap-[2px] h-2 mb-4" aria-hidden>
+            {parts
+              .filter((part) => part.cents > 0)
+              .map((part) => (
+                <div
+                  key={part.label}
+                  className="h-full rounded-full"
+                  style={{
+                    width: `${(part.cents / money.billedCents) * 100}%`,
+                    background: part.color,
+                  }}
+                />
+              ))}
+          </div>
+
+          <div className="space-y-2">
+            {parts.map((part) => (
+              <div key={part.label} className="flex items-center gap-2.5 text-[13px]">
+                <span
+                  className="w-2.5 h-2.5 rounded-full shrink-0"
+                  style={{ background: part.color }}
+                  aria-hidden
+                />
+                <span className="text-white/60 flex-1">{part.label}</span>
+                <span className="tabular-nums font-semibold">{rupees(part.cents)}</span>
+              </div>
+            ))}
+          </div>
+
+          {money.overdueCount > 0 && (
+            <p className="text-[12.5px] text-white/45 mt-3.5">
+              {money.overdueCount} invoice{money.overdueCount === 1 ? " is" : "s are"} past the due
+              date.
+            </p>
+          )}
+        </>
+      )}
+    </Card>
+  );
+}
+
+/**
+ * Where the leads are stuck.
+ *
+ * Horizontal bars in pipeline order, one hue. Not ranked, because the
+ * order is the meaning: a stage with nothing in it is the finding, and
+ * sorting by size would hide exactly that.
+ */
+function PipelineCard({ leads }: { leads: ReturnType<typeof pipeline> }) {
+  const widest = Math.max(1, ...leads.stages.map((entry) => entry.count));
+
+  return (
+    <Card>
+      <div className="flex items-center justify-between gap-3 mb-1">
+        <h2 className="font-semibold">Pipeline</h2>
+        <Link href="/leads/board" className="text-sm text-accent-ink hover:underline">
+          Leads
+        </Link>
+      </div>
+      <p className="text-xs text-white/40 mb-5">Everything still in play, by stage</p>
+
+      {leads.open === 0 && leads.won === 0 && leads.lost === 0 ? (
+        <p className="text-sm text-white/35">No leads yet.</p>
+      ) : (
+        <>
+          <div className="space-y-2.5">
+            {leads.stages.map((entry) => (
+              <div key={entry.stage} className="flex items-center gap-3">
+                <span className="text-[12.5px] text-white/55 w-20 shrink-0 capitalize">
+                  {entry.stage}
+                </span>
+                {/* A faint track under every bar. Rendered without
+                    one, a stage holding nothing was a name, a gap and a
+                    zero with no line joining them — the row read as
+                    missing rather than as empty, which is the one
+                    finding on this chart worth acting on. */}
+                <div className="flex-1 min-w-0 h-2.5 rounded-[4px] bg-[color-mix(in_oklab,var(--color-white)_7%,transparent)]">
+                  <div
+                    className="h-2.5 rounded-[4px]"
+                    style={{
+                      width: `${Math.max(entry.count > 0 ? 2 : 0, (entry.count / widest) * 100)}%`,
+                      background: "var(--chart-good)",
+                    }}
+                  />
+                </div>
+                <span className="text-[13px] font-semibold tabular-nums w-8 text-right">
+                  {entry.count}
+                </span>
+              </div>
+            ))}
+          </div>
+
+          {/* Outcomes, not stages — so they sit apart from the bars
+              rather than dwarfing them. */}
+          <div className="flex gap-10 mt-5 pt-4 border-t border-white/8">
+            <div>
+              <div className="text-[20px] font-extrabold tabular-nums">{leads.won}</div>
+              <div className="text-[12px] text-white/40">Won</div>
+            </div>
+            <div>
+              <div className="text-[20px] font-extrabold tabular-nums">{leads.lost}</div>
+              <div className="text-[12px] text-white/40">Lost</div>
+            </div>
+          </div>
+        </>
+      )}
+    </Card>
+  );
+}
+
+/**
+ * When customers actually write.
+ *
+ * Twenty-four columns, one hue, darker where it is busier — magnitude,
+ * so sequential. Only the peak is labelled: a number over every column is
+ * chaos and goes unread, and the peak is the whole point of the chart.
+ */
+function BusiestHours({
+  load,
+  timeZone,
+}: {
+  load: ReturnType<typeof hourlyLoad>;
+  timeZone: string;
+}) {
+  const tallest = Math.max(1, ...load.buckets.map((bucket) => bucket.count));
+
+  return (
+    <Card>
+      <h2 className="font-semibold mb-1">Busiest hours</h2>
+      <p className="text-xs text-white/40 mb-5">
+        When your customers message, over the last fortnight
+      </p>
+
+      {load.total === 0 ? (
+        <p className="text-sm text-white/35">No incoming messages yet.</p>
+      ) : (
+        <>
+          {load.peak && (
+            <p className="text-[13px] mb-4">
+              <span className="text-[22px] font-extrabold tracking-tight">
+                {hourLabel(load.peak.hour)}
+              </span>
+              <span className="text-white/45"> is your busiest hour</span>
+            </p>
+          )}
+
+          <div className="flex items-end gap-[2px] h-24" role="img" aria-label={`Messages by hour. Busiest at ${load.peak ? hourLabel(load.peak.hour) : "no hour"}.`}>
+            {load.buckets.map((bucket) => (
+              <div
+                key={bucket.hour}
+                className="flex-1 rounded-t-[4px] min-h-[2px]"
+                style={{
+                  height: `${Math.max(bucket.count > 0 ? 4 : 1, (bucket.count / tallest) * 100)}%`,
+                  // One hue, more is darker. The quiet hours stay
+                  // visible as a floor rather than disappearing.
+                  background: "var(--chart-good)",
+                  opacity: bucket.count === 0 ? 0.12 : 0.35 + (bucket.count / tallest) * 0.65,
+                }}
+                title={`${hourLabel(bucket.hour)} — ${bucket.count}`}
+              />
+            ))}
+          </div>
+
+          <div className="flex justify-between text-[11px] text-white/35 mt-2">
+            <span>12am</span>
+            <span>6am</span>
+            <span>12pm</span>
+            <span>6pm</span>
+            <span>11pm</span>
+          </div>
+
+          <p className="text-[11.5px] text-white/30 mt-3">Times shown in {timeZone}.</p>
+        </>
+      )}
+    </Card>
+  );
+}
+
+/**
+ * Whether the last broadcast landed.
+ *
+ * Four steps, each a share of the total sent rather than of the step
+ * before — "62% delivered and 40% read" is answerable standing at a
+ * counter; "62%, then 65% of that" is arithmetic nobody does.
+ */
+function LastBroadcast({
+  name,
+  progress,
+}: {
+  name: string | null;
+  progress: {
+    total: number;
+    delivered: number;
+    read_count: number;
+    replied: number;
+    failed: number;
+  } | null;
+}) {
+  return (
+    <Card>
+      <div className="flex items-center justify-between gap-3 mb-1">
+        <h2 className="font-semibold">Last broadcast</h2>
+        <Link href="/campaigns" className="text-sm text-accent-ink hover:underline">
+          Broadcasts
+        </Link>
+      </div>
+      <p className="text-xs text-white/40 mb-5 truncate">{name ?? "Nothing sent yet"}</p>
+
+      {!name || !progress || progress.total === 0 ? (
+        <p className="text-sm text-white/35">
+          Send one and its results appear here — delivered, read and replied.
+        </p>
+      ) : (
+        <div className="space-y-2.5">
+          {broadcastFunnel({
+            name,
+            total: Number(progress.total),
+            delivered: Number(progress.delivered),
+            read: Number(progress.read_count),
+            replied: Number(progress.replied),
+            failed: Number(progress.failed),
+          }).map((step) => (
+            <div key={step.label} className="flex items-center gap-3">
+              <span className="text-[12.5px] text-white/55 w-20 shrink-0">{step.label}</span>
+              <div className="flex-1 min-w-0 h-2.5 rounded-[4px] bg-[color-mix(in_oklab,var(--color-white)_7%,transparent)]">
+                <div
+                  className="h-2.5 rounded-[4px]"
+                  style={{
+                    width: `${Math.max(step.count > 0 ? 2 : 0, step.share * 100)}%`,
+                    background: "var(--chart-good)",
+                  }}
+                />
+              </div>
+              <span className="text-[13px] font-semibold tabular-nums w-20 text-right">
+                {step.count.toLocaleString()}
+                <span className="text-white/35 font-normal">
+                  {" "}
+                  {Math.round(step.share * 100)}%
+                </span>
+              </span>
+            </div>
+          ))}
+
+          {Number(progress.failed) > 0 && (
+            <p className="text-[12.5px] text-white/45 pt-2">
+              {Number(progress.failed).toLocaleString()} did not arrive. Open the broadcast to see
+              why.
+            </p>
+          )}
+        </div>
+      )}
+    </Card>
+  );
+}
+
+/** Whole rupees from paise, with the thousands separators India uses. */
+function rupees(cents: number): string {
+  return `₹${Math.round(cents / 100).toLocaleString("en-IN")}`;
 }
