@@ -1,6 +1,6 @@
 "use client";
 
-import { Info, Pencil, Plug } from "lucide-react";
+import { Info, Plug } from "lucide-react";
 import BrandLogo from "@/components/ui/BrandLogo";
 
 // A catalogue tile: logo, name, connection state, description, an optional
@@ -64,7 +64,7 @@ export default function IntegrationCard({
           onClick={() => onOpen(card.slug, "manage")}
           className="inline-flex items-center gap-2 px-3.5 py-2.5 rounded-xl text-sm font-medium text-white/55 hover:text-white hover:bg-white/5 transition-colors"
         >
-          <Pencil className="w-3.5 h-3.5" />
+          <Info className="w-3.5 h-3.5" />
           Manage
         </button>
         <button

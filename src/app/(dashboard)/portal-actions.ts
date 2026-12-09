@@ -974,18 +974,42 @@ export async function connectIntegration(formData: FormData): Promise<ActionResu
 
   // A webhook-based provider is only genuinely connected once the delivery
   // target exists, so create it in the same step.
+  //
+  // Found by hand, not by a failure: this was an upsert on "id" with no id
+  // in the payload, which Postgres resolves by generating a new one. So
+  // reconnecting Zapier with a corrected URL left the old hook in place and
+  // added a second — and the customer got every message twice, from a hook
+  // they could not see they had two of. Find this provider's hook and
+  // update it; insert only when there is none.
   if (def.capability === "via_webhook" && config.target_url) {
-    await supabase.from("outgoing_webhooks").upsert(
-      {
+    const existing = await supabase
+      .from("outgoing_webhooks")
+      .select("id")
+      .eq("org_id", ctx.orgId)
+      .eq("name", def.name)
+      .order("created_at")
+      .limit(1);
+
+    const hookId = existing.data?.[0]?.id;
+    if (hookId) {
+      await supabase
+        .from("outgoing_webhooks")
+        .update({
+          target_url: config.target_url,
+          is_active: true,
+        })
+        .eq("id", hookId)
+        .eq("org_id", ctx.orgId);
+    } else {
+      await supabase.from("outgoing_webhooks").insert({
         org_id: ctx.orgId,
         name: def.name,
         target_url: config.target_url,
         events: ["message.received", "message.status", "contact.created"],
         secret: randomBytes(24).toString("base64url"),
         is_active: true,
-      },
-      { onConflict: "id", ignoreDuplicates: false }
-    );
+      });
+    }
   }
 
   revalidatePath("/integrations");
@@ -1090,14 +1114,31 @@ export async function disconnectIntegration(formData: FormData): Promise<ActionR
   const ctx = await requireManager();
   if (!ctx) return { ok: false, error: "Only owners and admins can manage integrations." };
 
+  const provider = String(formData.get("provider") ?? "");
   const supabase = await createClient();
   const { error } = await supabase
     .from("org_integrations")
     .delete()
     .eq("org_id", ctx.orgId)
-    .eq("provider", String(formData.get("provider") ?? ""));
+    .eq("provider", provider);
 
   if (error) return { ok: false, error: plainWriteError(error) };
+
+  // Disconnecting has to stop the deliveries, not only hide the card.
+  // Connecting a webhook provider creates the hook that carries every
+  // message out; deleting the row the card reads left that hook running, so
+  // "Disconnected" was still posting customer messages to Slack or Zapier
+  // afterwards. Deactivated rather than deleted: the delivery history stays
+  // readable under Webhooks, and reconnecting reuses the same row.
+  const def = integrationBySlug(provider);
+  if (def?.capability === "via_webhook") {
+    await supabase
+      .from("outgoing_webhooks")
+      .update({ is_active: false })
+      .eq("org_id", ctx.orgId)
+      .eq("name", def.name);
+  }
+
   revalidatePath("/integrations");
   return { ok: true, message: "Disconnected." };
 }

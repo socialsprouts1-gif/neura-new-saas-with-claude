@@ -1,14 +1,24 @@
 "use client";
 
 import { useMemo, useState, type ReactNode } from "react";
-import { Search, X } from "lucide-react";
+import { ArrowLeft, Plug, Search, Settings2, X } from "lucide-react";
 import IntegrationCard, { type CardData } from "./IntegrationCard";
 import ConnectPanel from "./ConnectPanel";
-import { INTEGRATIONS, integrationBySlug } from "@/lib/integrations";
+import WhatThisDoes from "./WhatThisDoes";
+import { INTEGRATIONS, integrationBySlug, valueFor } from "@/lib/integrations";
 import { HeroHeader } from "@/components/ui/primitives";
 
 const TABS = ["All", "Featured", "Flows"] as const;
 type Tab = (typeof TABS)[number];
+
+/**
+ * An opened card shows one of two things: what this connector would do for
+ * the business, or the form that connects it. Manage opens the first,
+ * Connect the second — before this, both opened the credential form, and
+ * "Manage" on something not yet connected answered a question nobody had
+ * asked.
+ */
+type View = "about" | "setup";
 
 export default function IntegrationsBrowser({
   cards,
@@ -29,7 +39,11 @@ export default function IntegrationsBrowser({
 }) {
   const [tab, setTab] = useState<Tab>("All");
   const [query, setQuery] = useState("");
-  const [open, setOpen] = useState<string | null>(initialOpen ?? null);
+  const [open, setOpen] = useState<{ slug: string; view: View } | null>(
+    // Meta has just redirected back with the outcome of the signup, so the
+    // panel that reports it is what has to be on screen.
+    initialOpen ? { slug: initialOpen, view: "setup" } : null
+  );
 
   const featured = useMemo(
     () => new Set(INTEGRATIONS.filter((def) => def.featured).map((def) => def.slug)),
@@ -57,8 +71,17 @@ export default function IntegrationsBrowser({
     });
   }, [cards, tab, query, featured, flows]);
 
-  const openCard = open ? cards.find((card) => card.slug === open) : null;
-  const openDef = open ? integrationBySlug(open) : undefined;
+  const openCard = open ? cards.find((card) => card.slug === open.slug) : null;
+  const openDef = open ? integrationBySlug(open.slug) : undefined;
+  const value = open ? valueFor(open.slug) : undefined;
+
+  // Everything that is more than a credential form has its own panel: the
+  // settings live there rather than behind a Connect button.
+  const ownPanel = openCard ? panels[openCard.slug] : undefined;
+
+  const setup = ownPanel ?? (openDef && openCard && (
+    <ConnectPanel def={openDef} connected={openCard.connected} canManage={canManage} />
+  ));
 
   return (
     <>
@@ -112,12 +135,16 @@ export default function IntegrationsBrowser({
       ) : (
         <div className="grid sm:grid-cols-2 xl:grid-cols-3 gap-4">
           {visible.map((card) => (
-            <IntegrationCard key={card.slug} card={card} onOpen={(slug) => setOpen(slug)} />
+            <IntegrationCard
+              key={card.slug}
+              card={card}
+              onOpen={(slug, view) => setOpen({ slug, view: view === "manage" ? "about" : "setup" })}
+            />
           ))}
         </div>
       )}
 
-      {openCard && (
+      {openCard && open && (
         <div
           className="fixed inset-0 z-50 bg-black/70 flex items-start justify-center p-4 md:p-8 overflow-y-auto"
           role="dialog"
@@ -145,14 +172,50 @@ export default function IntegrationsBrowser({
               </button>
             </div>
 
-            {panels[openCard.slug] ??
-              (openDef && (
-                <ConnectPanel
-                  def={openDef}
-                  connected={openCard.connected}
-                  canManage={canManage}
-                />
-              ))}
+            {open.view === "about" && value ? (
+              <WhatThisDoes
+                value={value}
+                // WhatsApp is not in the catalogue, so it carries the shape
+                // the panel needs rather than a lookup that would fail.
+                capability={openDef?.capability ?? "live"}
+                category={openDef?.category ?? "Messaging"}
+                connected={openCard.connected}
+                prerequisite={openDef?.prerequisite}
+                note={openCard.note}
+              >
+                <button
+                  type="button"
+                  onClick={() => setOpen({ slug: openCard.slug, view: "setup" })}
+                  className="btn-primary text-sm py-2.5 px-5"
+                >
+                  {openCard.connected || openCard.alwaysOn ? (
+                    <>
+                      <Settings2 className="w-4 h-4" />
+                      Open settings
+                    </>
+                  ) : (
+                    <>
+                      <Plug className="w-4 h-4" />
+                      Connect {openCard.name}
+                    </>
+                  )}
+                </button>
+              </WhatThisDoes>
+            ) : (
+              <>
+                {value && (
+                  <button
+                    type="button"
+                    onClick={() => setOpen({ slug: openCard.slug, view: "about" })}
+                    className="inline-flex items-center gap-2 mb-5 text-sm font-medium text-white/55 hover:text-white transition-colors"
+                  >
+                    <ArrowLeft className="w-3.5 h-3.5" />
+                    What this does for you
+                  </button>
+                )}
+                {setup}
+              </>
+            )}
           </div>
         </div>
       )}

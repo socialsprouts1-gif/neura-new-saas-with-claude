@@ -303,6 +303,138 @@ const MARKS: Record<string, Mark> = {
       </>
     ),
   },
+  // Gemini's four-point spark, in the blue-to-violet it is always drawn in.
+  // Without it this tile read "GO" — and so did Google Calendar's, which is
+  // how a catalogue of real products starts looking like a placeholder.
+  "google-gemini": {
+    solid: "#FFFFFF",
+    art: (
+      <>
+        <defs>
+          <linearGradient id="nc-gemini" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stopColor="#4285F4" />
+            <stop offset="55%" stopColor="#8A63D2" />
+            <stop offset="100%" stopColor="#D96570" />
+          </linearGradient>
+        </defs>
+        <path
+          d="M12 1.8c1 4.7 3.5 7.2 8.2 8.2-4.7 1-7.2 3.5-8.2 8.2-1-4.7-3.5-7.2-8.2-8.2 4.7-1 7.2-3.5 8.2-8.2Z"
+          transform="translate(0 2)"
+          fill="url(#nc-gemini)"
+        />
+      </>
+    ),
+  },
+
+  "google-calendar": {
+    solid: "#FFFFFF",
+    art: (
+      <>
+        <rect x="3.5" y="4.5" width="17" height="16" rx="2.5" fill="none" stroke="#4285F4" strokeWidth="1.9" />
+        <path d="M3.5 9.5h17" stroke="#4285F4" strokeWidth="1.9" fill="none" />
+        <path d="M8 3v3.5M16 3v3.5" stroke="#4285F4" strokeWidth="1.9" strokeLinecap="round" fill="none" />
+        <rect x="7.5" y="12" width="9" height="5.5" rx="1" fill="#4285F4" opacity="0.22" />
+      </>
+    ),
+  },
+
+  // The Facebook f, because "FA" on a blue square is not a logo.
+  "facebook-lead-ads": {
+    solid: "#1877F2",
+    art: (
+      <path
+        d="M13.4 21.5V13.9h2.7l.4-3.1h-3.1V8.8c0-.9.25-1.5 1.56-1.5h1.66V4.5c-.29-.04-1.28-.12-2.44-.12-2.42 0-4.08 1.48-4.08 4.19v2.34H7.4v3.1h2.66v7.6h3.34Z"
+        fill="#FFFFFF"
+      />
+    ),
+  },
+
+  // --- the chat destinations ----------------------------------------------
+
+  discord: {
+    solid: "#5865F2",
+    art: (
+      <>
+        <path
+          d="M19.1 5.6A15.6 15.6 0 0 0 15.3 4.3l-.3.6a12 12 0 0 1 3.2 1.5 11.5 11.5 0 0 0-8.4 0 12 12 0 0 1 3.2-1.5l-.3-.6A15.6 15.6 0 0 0 8.9 5.6C6.3 9.3 5.6 13.2 5.9 17a15.5 15.5 0 0 0 4.6 2.3l.9-1.4a10 10 0 0 1-1.7-.8l.4-.3a11.3 11.3 0 0 0 7.8 0l.4.3a10 10 0 0 1-1.7.8l.9 1.4a15.5 15.5 0 0 0 4.6-2.3c.3-3.8-.4-7.7-3-11.4Z"
+          fill="#FFFFFF"
+        />
+        <circle cx="9.7" cy="13.1" r="1.45" fill="#5865F2" />
+        <circle cx="14.3" cy="13.1" r="1.45" fill="#5865F2" />
+      </>
+    ),
+  },
+
+  "google-chat": {
+    solid: "#FFFFFF",
+    art: (
+      <>
+        <path
+          d="M3.5 6.6A2.6 2.6 0 0 1 6.1 4h11.8a2.6 2.6 0 0 1 2.6 2.6v6.9a2.6 2.6 0 0 1-2.6 2.6H9.6l-6.1 4.4V6.6Z"
+          fill="#1A73E8"
+        />
+        <circle cx="8.6" cy="10" r="1.35" fill="#FBBC05" />
+        <circle cx="12.6" cy="10" r="1.35" fill="#34A853" />
+        <circle cx="16.6" cy="10" r="1.35" fill="#EA4335" />
+      </>
+    ),
+  },
+
+  // --- the rest of the automation shelf -----------------------------------
+
+  airtable: {
+    solid: "#FFFFFF",
+    art: (
+      <>
+        <path d="M12 3.1 21.6 6.9 12 10.7 2.4 6.9 12 3.1Z" fill="#FCB400" />
+        <path d="M2.8 9.1 11 12.4v8.5l-8.2-3.3V9.1Z" fill="#18BFFF" />
+        <path d="M12.9 12.6l8.3-3.3v2.9l-8.3 3.3v-2.9Zm0 4.6 8.3-3.3v2.9l-8.3 3.3v-2.9Z" fill="#F82B60" />
+      </>
+    ),
+  },
+
+  pabbly: {
+    art: (
+      <path
+        d="M10.2 14.4a3.6 3.6 0 0 1 0-5.1l1.9-1.9a3.6 3.6 0 0 1 5.1 5.1l-1 1M13.8 9.6a3.6 3.6 0 0 1 0 5.1l-1.9 1.9a3.6 3.6 0 0 1-5.1-5.1l1-1"
+        fill="none"
+        stroke="#1D6FD1"
+        strokeWidth="1.9"
+        strokeLinecap="round"
+      />
+    ),
+  },
+
+  integrately: {
+    art: (
+      <>
+        <rect x="3.4" y="3.4" width="7.6" height="7.6" rx="2.2" fill="#4A4FE8" />
+        <rect x="13" y="3.4" width="7.6" height="7.6" rx="2.2" fill="#4A4FE8" opacity="0.5" />
+        <rect x="3.4" y="13" width="7.6" height="7.6" rx="2.2" fill="#4A4FE8" opacity="0.5" />
+        <rect x="13" y="13" width="7.6" height="7.6" rx="2.2" fill="#4A4FE8" />
+      </>
+    ),
+  },
+
+  "zoho-flow": {
+    art: (
+      <>
+        <path d="M8.2 11.2 15.6 7.6M8.2 12.8l7.4 3.6" stroke="#E42527" strokeWidth="1.5" fill="none" />
+        <circle cx="5.6" cy="12" r="2.6" fill="#E42527" />
+        <circle cx="18.2" cy="6.9" r="2.4" fill="#E42527" opacity="0.65" />
+        <circle cx="18.2" cy="17.1" r="2.4" fill="#E42527" opacity="0.65" />
+      </>
+    ),
+  },
+
+  "power-automate": {
+    art: (
+      <>
+        <path d="M13.6 2.8 6.6 12.6h4.3l-1.5 8.6 7-9.8h-4.3l1.5-8.6Z" fill="#0066FF" />
+      </>
+    ),
+  },
+
   calendly: {
     art: (
       <>

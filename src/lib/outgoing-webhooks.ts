@@ -1,6 +1,7 @@
 import "server-only";
 import { createHmac } from "node:crypto";
 import type { RunnerClient } from "@/lib/whatsapp-send";
+import { chatPayload, chatStyleFor, eventSentence } from "@/lib/chat-relay";
 
 // Outbound event delivery. This is what makes "connect Neura Chat to
 // anything" true without writing bespoke code per provider: Zapier, Make
@@ -71,7 +72,7 @@ export async function dispatchWebhookEvent(
 
   // One slow endpoint should not delay the others.
   await Promise.all(
-    subscribed.map((hook) => deliverOne(supabase, orgId, hook, event, body))
+    subscribed.map((hook) => deliverOne(supabase, orgId, hook, event, body, data))
   );
 }
 
@@ -80,21 +81,30 @@ async function deliverOne(
   orgId: string,
   hook: { id: string; target_url: string; secret: string },
   event: WebhookEvent,
-  body: string
+  body: string,
+  data: Record<string, unknown>
 ): Promise<void> {
   let statusCode: number | null = null;
   let deliveryError: string | null = null;
+
+  // Slack, Discord and Google Chat accept only their own envelope and
+  // answer this payload with a 400. Each is recognised from its own URL
+  // and sent a sentence instead — see chat-relay.
+  const style = chatStyleFor(hook.target_url);
+  const payload = style ? JSON.stringify(chatPayload(style, eventSentence(event, data))) : body;
 
   try {
     const response = await fetch(hook.target_url, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        "X-Neura-Signature-256": signWebhookPayload(body, hook.secret),
+        // Signs what is actually sent, so a receiver that checks the
+        // signature is checking the bytes it was given.
+        "X-Neura-Signature-256": signWebhookPayload(payload, hook.secret),
         "X-Neura-Event": event,
         "User-Agent": "NeuraChat-Webhooks/1.0",
       },
-      body,
+      body: payload,
       signal: AbortSignal.timeout(DELIVERY_TIMEOUT_MS),
     });
 
