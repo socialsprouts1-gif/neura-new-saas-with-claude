@@ -1,6 +1,8 @@
 "use client";
 
 import { useMemo, useState, useTransition } from "react";
+import CreateAtMeta from "@/components/ui/CreateAtMeta";
+import { flowManagerUrl } from "@/lib/meta-links";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -162,9 +164,21 @@ export default function FlowBuilder({
       return next;
     });
 
+  // The account that will not take a form through the API, if we have
+  // met it. Set here and read by the panel below, which replaces the
+  // error rather than sitting under it.
+  const [blockedWaba, setBlockedWaba] = useState<string | null>(null);
+
   const save = () =>
     startSaving(async () => {
       const result = await saveForm({ id, name, categories: [category], screens, connectionId });
+      setBlockedWaba(result.blockedByAccount ? (result.wabaId ?? "") : null);
+      if (result.blockedByAccount) {
+        // No note at all: the panel says everything, and a red line
+        // above it would only be the same news twice.
+        router.refresh();
+        return;
+      }
       setNote({
         tone: result.ok ? "ok" : "bad",
         text: result.ok ? (result.message ?? "Saved.") : (result.error ?? "Could not save."),
@@ -178,7 +192,10 @@ export default function FlowBuilder({
       // unsaved edit would go live as the previous version.
       const saved = await saveForm({ id, name, categories: [category], screens, connectionId });
       if (!saved.ok) {
-        setNote({ tone: "bad", text: saved.error ?? "Could not save." });
+        setBlockedWaba(saved.blockedByAccount ? (saved.wabaId ?? "") : null);
+        if (!saved.blockedByAccount) {
+          setNote({ tone: "bad", text: saved.error ?? "Could not save." });
+        }
         return;
       }
       const result = await publishForm(id);
@@ -272,7 +289,29 @@ export default function FlowBuilder({
         </div>
       </div>
 
-      {note && (
+      {/* The way through, when Meta will not take the form from here.
+          Shown instead of the refusal: the account's token cannot manage
+          its own WhatsApp Business Account, which nothing in this
+          product can change, and WhatsApp Manager builds the same form
+          in a browser. */}
+      {blockedWaba !== null && (
+        <div className="mb-5">
+          <CreateAtMeta
+            what="form"
+            url={flowManagerUrl(blockedWaba)}
+            fields={[
+              {
+                label: "Name",
+                value: name,
+                hint: "Must match exactly, or Sync will not find it.",
+              },
+              { label: "Category", value: category },
+            ]}
+          />
+        </div>
+      )}
+
+      {note && blockedWaba === null && (
         <div
           className={`mb-5 rounded-xl border p-3 text-sm ${
             note.tone === "ok"

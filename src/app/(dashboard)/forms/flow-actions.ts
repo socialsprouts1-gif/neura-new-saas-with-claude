@@ -10,17 +10,18 @@ import { routeFlow, accountsToSync } from "@/lib/flow-routing";
 import { describe as describeNumber } from "@/lib/number-identity";
 import {
   createFlow,
+  deleteFlow,
+  deprecateFlow,
+  describeMetaError,
+  getFlow,
+  isUnseenObject,
+  listFlows,
+  MetaApiError,
+  publishFlow,
+  sendFlowMessage,
+  type MetaFlowValidationError,
   updateFlowJson,
   updateFlowMetadata,
-  publishFlow,
-  deprecateFlow,
-  deleteFlow,
-  getFlow,
-  listFlows,
-  sendFlowMessage,
-  describeMetaError,
-  MetaApiError,
-  type MetaFlowValidationError,
 } from "@/lib/meta-whatsapp";
 import {
   buildFlowJson,
@@ -271,7 +272,15 @@ export async function saveForm(input: {
    * successful upload rather than offering a change that cannot happen.
    */
   connectionId?: string | null;
-}): Promise<ActionResult & { validationErrors?: MetaFlowValidationError[] }> {
+}): Promise<
+  ActionResult & {
+    validationErrors?: MetaFlowValidationError[];
+    /** Meta will not let this account create forms through the API. */
+    blockedByAccount?: boolean;
+    /** Which account, so the screen can link straight to it. */
+    wabaId?: string;
+  }
+> {
   const { orgId } = await requireFeature("forms");
   const supabase = await createClient();
 
@@ -379,6 +388,18 @@ export async function saveForm(input: {
     }
     return { ok: true, message: "Saved and sent to WhatsApp." };
   } catch (error) {
+    // The same refusal templates hit: this account's token cannot manage
+    // its own WhatsApp Business Account, so nothing can be created
+    // through the API. The screen turns that into the way round rather
+    // than a sentence about it.
+    if (error instanceof MetaApiError && isUnseenObject(error)) {
+      return {
+        ok: false,
+        blockedByAccount: true,
+        wabaId: credentials.wabaId,
+        error: "This WhatsApp account will not let forms be created from here.",
+      };
+    }
     return { ok: false, error: `Saved here, but WhatsApp said: ${metaReason(error, "upload failed")}` };
   }
 }

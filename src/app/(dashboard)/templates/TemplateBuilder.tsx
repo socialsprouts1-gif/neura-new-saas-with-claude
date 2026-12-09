@@ -1,8 +1,10 @@
 "use client";
 
 import { useMemo, useState, useTransition } from "react";
+import CreateAtMeta from "@/components/ui/CreateAtMeta";
+import { templateHandoverFields, templateManagerUrl } from "@/lib/meta-links";
 import { useRouter } from "next/navigation";
-import { ExternalLink, Loader2, Plus, RefreshCw, Sparkles, Trash2, X } from "lucide-react";
+import { Loader2, Plus, Sparkles, Trash2, X } from "lucide-react";
 import { submitTemplate, syncTemplates } from "@/app/(dashboard)/campaign-actions";
 import {
   HEADER_FORMATS,
@@ -591,101 +593,71 @@ export default function TemplateBuilder({
               </ul>
             )}
 
-            {error && (
+            {/* When Meta will not take it, the way through — not the
+                reason why.
+                ------------------------------------------------------------
+                An account whose token cannot manage its own WhatsApp
+                Business Account cannot create templates through the API,
+                and nothing in this product changes that. What this screen
+                can do is open the right page of the right account and
+                hand over the exact words, which takes a minute and always
+                works. The refusal itself is not shown at all: it is a
+                paragraph about System Users and assets, and the person
+                reading it runs a salon. */}
+            {blockedWaba ? (
               <div className="mt-4">
-                <p className="text-xs text-red-400 leading-relaxed" role="alert">
-                  {error}
-                </p>
-
-                {/* Meta's own envelope. Normally the wrong thing to put in
-                    front of an operator, but the readable sentence drops the
-                    subcode and error_data — the only fields that ever say
-                    which of several unrelated faults this actually is. */}
-                {/* The way round. Meta's own dashboard posts the same
-                    template to the same account and is accepted, and Sync
-                    reads it straight back — so the template is never
-                    actually out of reach, it just has to be typed
-                    somewhere else once. Saying that in a paragraph is not
-                    the same as putting both steps within reach of the
-                    cursor that is already here. */}
-                {blockedWaba && (
-                  <div className="mt-3 rounded-xl border border-white/12 bg-white/4 p-3">
-                    <p className="text-xs text-white/70 leading-relaxed">
-                      Meta&apos;s own dashboard can still create it. Make it there, then press
-                      Sync — it appears here with its review status and campaigns can send it.
-                    </p>
-                    <div className="flex flex-wrap items-center gap-2 mt-3">
-                      <a
-                        href={`https://business.facebook.com/latest/whatsapp_manager/message_templates?asset_id=${encodeURIComponent(blockedWaba)}`}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="btn-secondary text-xs py-2 px-3"
-                      >
-                        <ExternalLink className="w-3.5 h-3.5" />
-                        Open WhatsApp Manager
-                      </a>
-                      <button
-                        type="button"
-                        disabled={syncing}
-                        onClick={() =>
-                          startSync(async () => {
-                            const result = await syncTemplates();
-                            setSyncNote(result.message ?? result.error ?? null);
-                            router.refresh();
-                          })
-                        }
-                        className="btn-secondary text-xs py-2 px-3 disabled:opacity-50"
-                      >
-                        {syncing ? (
-                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                        ) : (
-                          <RefreshCw className="w-3.5 h-3.5" />
-                        )}
-                        Sync from Meta
-                      </button>
-                    </div>
-                    {syncNote && <p className="text-[12px] text-white/50 mt-2.5">{syncNote}</p>}
-                  </div>
-                )}
-
-                {/* Out in the open, not inside the collapsed JSON below.
-                    Meta's own id for the request is the only thing their
-                    support can act on once every check here has come back
-                    clear, and asking someone to expand a faint toggle and
-                    find a field in an envelope is why it never got quoted. */}
-                {trace && (
-                  <div className="mt-3 p-2.5 rounded-lg border border-white/12 bg-black/30">
-                    <div className="text-[11px] uppercase tracking-widest text-white/35 mb-1">
-                      Meta&apos;s reference for this request
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <code className="text-[12px] text-white/80 break-all flex-1">{trace}</code>
-                      <button
-                        type="button"
-                        onClick={() => void navigator.clipboard?.writeText(trace)}
-                        className="btn-secondary text-[11px] py-1 px-2 shrink-0"
-                      >
-                        Copy
-                      </button>
-                    </div>
-                    <p className="text-[11px] text-white/40 mt-1.5 leading-relaxed">
-                      Give this to WhatsApp support — it finds this exact request in Meta&apos;s
-                      logs, including the part of the refusal they do not send back.
-                    </p>
-                  </div>
-                )}
-
-                {detail && (
-                  <details className="mt-2">
-                    <summary className="cursor-pointer text-[12px] text-white/40 hover:text-white/65 list-none">
-                      Show Meta&apos;s exact response
-                    </summary>
-                    <pre className="mt-2 text-[11px] leading-relaxed bg-black/40 border border-white/10 rounded-lg p-2.5 overflow-x-auto whitespace-pre-wrap break-words text-white/65">
-                      {detail}
-                    </pre>
-                  </details>
-                )}
+                <CreateAtMeta
+                  what="template"
+                  url={templateManagerUrl(blockedWaba)}
+                  fields={templateHandoverFields({
+                    name: normaliseName(spec.name),
+                    category: spec.category,
+                    language: spec.language,
+                    header: spec.headerFormat === "TEXT" ? spec.headerText : "",
+                    body: spec.body,
+                    footer: spec.footer,
+                    buttons: spec.buttons.map((button) => button.text),
+                  })}
+                  syncing={syncing}
+                  note={syncNote}
+                  onSynced={() =>
+                    startSync(async () => {
+                      const result = await syncTemplates();
+                      setSyncNote(result.message ?? result.error ?? null);
+                      router.refresh();
+                    })
+                  }
+                />
               </div>
+            ) : (
+              error && (
+                <div className="mt-4">
+                  <p className="text-xs text-red-400 leading-relaxed" role="alert">
+                    {error}
+                  </p>
+
+                  {/* Meta's own reference, for whoever can use it. Shut
+                      by default, like every other technical detail in
+                      this product. */}
+                  {(trace || detail) && (
+                    <details className="mt-2">
+                      <summary className="cursor-pointer text-[12px] text-white/40 hover:text-white/65 list-none">
+                        Technical details
+                      </summary>
+                      {trace && (
+                        <p className="text-[11.5px] text-white/50 mt-2 break-all font-mono">
+                          Meta reference: {trace}
+                        </p>
+                      )}
+                      {detail && (
+                        <pre className="mt-2 text-[11px] leading-relaxed bg-black/40 border border-white/10 rounded-lg p-2.5 overflow-x-auto whitespace-pre-wrap break-words text-white/60">
+                          {detail}
+                        </pre>
+                      )}
+                    </details>
+                  )}
+                </div>
+              )
             )}
 
             <button
