@@ -83,10 +83,13 @@ export async function createTrialCheckout(supabase: Admin, lead: FunnelLeadRow):
   const slug = funnelEnv.planSlug();
   const { data: plan } = await supabase
     .from("plans")
-    .select("id, name, currency, billing_interval, is_active")
+    .select("id, name, currency, billing_interval")
     .eq("slug", slug)
     .maybeSingle();
-  if (!plan || !plan.is_active) throw new Error(`Funnel plan "${slug}" is missing or inactive`);
+  // The plan is chosen by FUNNEL_PLAN_SLUG, so it may be hidden (is_active =
+  // false): a launch price sold only on WhatsApp, kept off the pricing page,
+  // billing and the paywall, which all list active plans only.
+  if (!plan) throw new Error(`Funnel plan "${slug}" is missing`);
 
   const { data: checkout, error } = await supabase
     .from("guest_checkouts")

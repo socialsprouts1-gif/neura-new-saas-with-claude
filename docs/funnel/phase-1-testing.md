@@ -13,7 +13,7 @@ Run this against a **separate free Supabase project**, never the production one.
    - Under **Integrations**, connect a test WhatsApp number. Meta's free test number works.
    - In Meta, point the app's webhook at `https://<tunnel>/api/webhooks/whatsapp`.
    - Run `select id from waba_connections;` and put the id in `FUNNEL_CONNECTION_ID`.
-6. **The plan.** Under **Admin → Plans**, create the ₹5,000/year plan. Put its slug in `FUNNEL_PLAN_SLUG`.
+6. **The plan.** Under **Admin → Plans**, create the ₹5,000/year plan, then click **Hide** on it so it stays off the pricing page, billing and the upgrade screen. The funnel still sells it. Put its slug in `FUNNEL_PLAN_SLUG`.
 7. **Razorpay, test mode.**
    - Under **Integrations** on the same workspace, connect Razorpay with the test `key_id`, `key_secret` and a `webhook_secret`.
    - Under **Admin → Payments**, choose that workspace and Razorpay as the platform gateway.
