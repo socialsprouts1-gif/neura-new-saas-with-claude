@@ -12,6 +12,9 @@ import { loadInvoiceSettings, recordInvoicePayment } from "@/lib/invoice-engine"
 import { dispatchWebhookEvent } from "@/lib/outgoing-webhooks";
 import { orderIdFromReference, walletOrderIdFromReference } from "@/lib/checkout";
 import { activateSubscription } from "@/lib/subscription-activate";
+import { checkoutIdFromReference } from "@/lib/funnel/reference";
+import { markCheckoutPaid, platformRazorpay } from "@/lib/funnel/payment";
+import { handleCheckoutFailed, handleCheckoutPaid } from "@/lib/funnel/engine";
 
 // Where a gateway tells us a payment landed.
 //
@@ -75,6 +78,35 @@ export async function POST(
   // A plan payment first, because its reference shape is unambiguous and
   // it is the only one that has to be checked before the two lookups
   // below — all three land on this same endpoint.
+  // The WhatsApp sales funnel's ₹100 trial: a guest checkout paid by a
+  // payment link on the platform gateway. Checked first because its
+  // reference ("fn-<uuid>") is unambiguous and the money is ours.
+  const funnelCheckoutId = provider === "razorpay" ? checkoutIdFromReference(reference) : null;
+  if (funnelCheckoutId) {
+    const gateway = await platformRazorpay(supabase);
+    const verdict = verify(provider, request, raw, gateway?.webhookSecret ?? "");
+    if (verdict !== "ok") {
+      console.error(`Refused a razorpay webhook for funnel checkout ${reference}: ${verdict}`);
+      return NextResponse.json({ error: verdict }, { status: 401 });
+    }
+
+    const event = eventNameOf(provider, payload, request);
+    if (FAILED_EVENTS.razorpay.some((name) => event.includes(name))) {
+      // Only a failed attempt gets a nudge; an expired link just lapses.
+      if (event === "payment.failed") await handleCheckoutFailed(supabase, funnelCheckoutId);
+      return NextResponse.json({ ok: true, note: "Funnel payment did not go through" });
+    }
+    if (!PAID_EVENTS.razorpay.some((name) => event.includes(name))) {
+      return NextResponse.json({ ok: true, note: `Ignoring ${event}` });
+    }
+
+    // A redelivery moves nothing: only a pending checkout becomes paid, and
+    // the funnel ignores a second payment_captured once the lead is paid.
+    await markCheckoutPaid(supabase, funnelCheckoutId, paymentIdOf(provider, payload));
+    await handleCheckoutPaid(supabase, funnelCheckoutId);
+    return NextResponse.json({ ok: true, kind: "funnel_trial" });
+  }
+
   const planOrderId = orderIdFromReference(reference);
   if (planOrderId) {
     const { data: planOrder } = await supabase

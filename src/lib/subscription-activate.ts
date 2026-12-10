@@ -45,6 +45,11 @@ export async function activateSubscription(
      * must never cost somebody time they would otherwise have had.
      */
     bonusDays?: number;
+    /**
+     * A fixed period instead of the plan's month or year, e.g. the WhatsApp
+     * funnel's 7-day ₹100 trial. Bonus days are not added on top.
+     */
+    periodDays?: number;
   } = {}
 ): Promise<ActivateResult> {
   const { data: order } = await admin
@@ -79,8 +84,11 @@ export async function activateSubscription(
 
   const now = new Date();
   const bonus = Number.isFinite(options.bonusDays) ? Math.max(0, Math.floor(options.bonusDays!)) : 0;
-  const ends = periodEnd(now, interval);
-  if (bonus > 0) ends.setDate(ends.getDate() + bonus);
+  const fixedDays =
+    Number.isFinite(options.periodDays) && options.periodDays! > 0 ? Math.floor(options.periodDays!) : 0;
+  const ends = fixedDays > 0 ? new Date(now) : periodEnd(now, interval);
+  if (fixedDays > 0) ends.setDate(ends.getDate() + fixedDays);
+  else if (bonus > 0) ends.setDate(ends.getDate() + bonus);
 
   const { error: subscriptionError } = await admin.from("subscriptions").upsert(
     {
