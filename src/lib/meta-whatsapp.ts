@@ -110,19 +110,30 @@ export function sendTemplateMessage(
 export const MAX_REPLY_BUTTONS = 3;
 export const MAX_BUTTON_TITLE_LENGTH = 20;
 
+/** Optional media header and footer line on a reply-button message. */
+export interface MetaButtonExtras {
+  header?: { type: "image" | "video"; link: string };
+  footer?: string;
+}
+
 export function sendInteractiveButtons(
   phoneNumberId: string,
   to: string,
   body: string,
   buttons: MetaReplyButton[],
-  accessToken: string
+  accessToken: string,
+  extras: MetaButtonExtras = {}
 ): Promise<MetaSendMessageResponse> {
   return postToMessagesEndpoint(phoneNumberId, accessToken, {
     to,
     type: "interactive",
     interactive: {
       type: "button",
+      ...(extras.header
+        ? { header: { type: extras.header.type, [extras.header.type]: { link: extras.header.link } } }
+        : {}),
       body: { text: body },
+      ...(extras.footer ? { footer: { text: extras.footer.slice(0, 60) } } : {}),
       action: {
         buttons: buttons.slice(0, MAX_REPLY_BUTTONS).map((button) => ({
           type: "reply",

@@ -113,7 +113,7 @@ export async function claimGuestCheckout(token: string): Promise<ClaimResult> {
   const { data: guest } = await admin
     .from("guest_checkouts")
     .select(
-      "id, plan_id, status, paid_at, amount_cents, currency, billing_interval, provider, provider_reference, provider_payment_id"
+      "id, plan_id, status, paid_at, amount_cents, currency, billing_interval, provider, provider_reference, provider_payment_id, period_days"
     )
     .eq("claim_token", claim)
     .maybeSingle();
@@ -194,7 +194,9 @@ export async function claimGuestCheckout(token: string): Promise<ClaimResult> {
       provider: guest.provider ?? "razorpay",
       reference: guest.provider_payment_id ?? guest.provider_reference ?? guest.id,
     },
-    { bonusDays }
+    // A funnel trial runs its own fixed days; everything else gets the
+    // plan's interval plus the sign-up bonus.
+    guest.period_days ? { periodDays: guest.period_days } : { bonusDays }
   );
 
   if (!activated.ok) {
@@ -206,5 +208,5 @@ export async function claimGuestCheckout(token: string): Promise<ClaimResult> {
     };
   }
 
-  return { ok: true, planName: plan?.name ?? "your plan", bonusDays };
+  return { ok: true, planName: plan?.name ?? "your plan", bonusDays: guest.period_days ? 0 : bonusDays };
 }
