@@ -65,6 +65,7 @@ import type {
 // separate because a re-export does not bring the name into local scope,
 // and the table types below use it.
 import type { OrgRole } from "@/lib/member-role";
+import type { FunnelAssetRow, FunnelFollowupRow, FunnelLeadRow } from "@/lib/funnel/types";
 export { ORG_ROLES } from "@/lib/member-role";
 export type { OrgRole };
 export type WabaStatus = "pending" | "active" | "disabled" | "error";
@@ -1114,6 +1115,8 @@ export interface Database {
           paid_at: string | null;
           claimed_at: string | null;
           claimed_org_id: string | null;
+          /** Set by the WhatsApp funnel's trial: a fixed period, no sign-up bonus. */
+          period_days: number | null;
         };
         Insert: {
           id?: string;
@@ -1133,8 +1136,31 @@ export interface Database {
           paid_at?: string | null;
           claimed_at?: string | null;
           claimed_org_id?: string | null;
+          period_days?: number | null;
         };
         Update: Partial<Database["public"]["Tables"]["guest_checkouts"]["Insert"]>;
+        Relationships: [];
+      };
+      funnel_leads: {
+        Row: FunnelLeadRow;
+        Insert: Partial<FunnelLeadRow> & { org_id: string; contact_id: string; wa_phone: string };
+        Update: Partial<FunnelLeadRow>;
+        Relationships: [];
+      };
+      funnel_assets: {
+        Row: FunnelAssetRow;
+        Insert: Partial<FunnelAssetRow> & { lead_id: string; kind: FunnelAssetRow["kind"] };
+        Update: Partial<FunnelAssetRow>;
+        Relationships: [];
+      };
+      funnel_followups: {
+        Row: FunnelFollowupRow;
+        Insert: Partial<FunnelFollowupRow> & {
+          lead_id: string;
+          step: FunnelFollowupRow["step"];
+          due_at: string;
+        };
+        Update: Partial<FunnelFollowupRow>;
         Relationships: [];
       };
       signup_otps: {

@@ -73,4 +73,7 @@ export const SCHEMA_MANIFEST: SchemaTable[] = [
   { table: "invoices", migration: "20260914090000_invoicing.sql", bundle: "2026-09" },
   { table: "invoice_items", migration: "20260914090000_invoicing.sql", bundle: "2026-09" },
   { table: "org_invites", migration: "20260918090000_invites_checkout.sql", bundle: "2026-09" },
+  { table: "funnel_leads", migration: "20261210090000_funnel.sql", bundle: "run-me-latest" },
+  { table: "funnel_assets", migration: "20261210090000_funnel.sql", bundle: "run-me-latest" },
+  { table: "funnel_followups", migration: "20261210090000_funnel.sql", bundle: "run-me-latest" },
 ];

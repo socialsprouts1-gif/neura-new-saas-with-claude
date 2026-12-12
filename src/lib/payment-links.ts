@@ -45,6 +45,11 @@ export interface PaymentLinkRequest {
   returnUrl?: string | null;
   /** When the link stops working, as a unix timestamp in seconds. */
   expiresAt?: number | null;
+  /**
+   * Razorpay only: copied onto the link and the payments made through it,
+   * so a payment.failed event can be matched back (`notes.reference`).
+   */
+  notes?: Record<string, string>;
 }
 
 export interface PaymentLink {
@@ -174,6 +179,7 @@ async function razorpayLink(
         ? { callback_url: request.returnUrl, callback_method: "get" }
         : {}),
       ...(request.expiresAt ? { expire_by: request.expiresAt } : {}),
+      ...(request.notes ? { notes: request.notes } : {}),
     }),
   });
 
@@ -192,6 +198,33 @@ async function razorpayLink(
     return { ok: false, error: "Razorpay created the link but returned no URL." };
   }
   return { ok: true, url: body.short_url, id: body.id, provider: "razorpay" };
+}
+
+export type RazorpayLinkStatus =
+  | { ok: true; status: string; paymentId: string | null }
+  | { ok: false; error: string };
+
+/**
+ * Asks Razorpay where a payment link stands. "paid" is the only status that
+ * means the money arrived; the button a customer taps never decides that.
+ */
+export async function fetchRazorpayPaymentLink(
+  connection: PaymentConnection,
+  linkId: string
+): Promise<RazorpayLinkStatus> {
+  const result = await providerFetch(`${RAZORPAY_BASE}/payment_links/${encodeURIComponent(linkId)}`, {
+    method: "GET",
+    headers: jsonHeaders(razorpayAuth(connection)),
+  });
+  if (!result.ok) {
+    return { ok: false, error: result.error ?? "Razorpay did not return the payment link." };
+  }
+  const body = result.body as {
+    status?: string;
+    payments?: Array<{ payment_id?: string; status?: string }> | null;
+  } | null;
+  const captured = (body?.payments ?? []).find((p) => p.status === "captured");
+  return { ok: true, status: body?.status ?? "unknown", paymentId: captured?.payment_id ?? null };
 }
 
 async function razorpayTest(connection: PaymentConnection): Promise<string | null> {

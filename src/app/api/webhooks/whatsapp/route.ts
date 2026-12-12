@@ -21,6 +21,7 @@ import {
 import { loadOrgConnection, sendAndLogText } from "@/lib/whatsapp-send";
 import { readFlowReply } from "@/lib/flow-reply";
 import { resumeParkedFlows } from "@/lib/flow-resume";
+import { handleFunnelInbound, handleFunnelOptIntent, isFunnelConnection } from "@/lib/funnel/engine";
 import { applyInboundToDrips } from "@/lib/drip-engine";
 
 // --- Meta webhook payload shapes (loose — only the fields we read) -------
@@ -576,7 +577,8 @@ async function handleInboundMessages(
     // The words, not the payload: a text message keeps them under `body`
     // and a tapped button reply under `text`, and the same helper the bot
     // runner uses is what keeps those two agreeing.
-    const inboundText = extractInboundText(message.type, content).text;
+    const inbound = extractInboundText(message.type, content);
+    const inboundText = inbound.text;
 
     // Drip sequences, started here and collected below. An inbound message
     // is how somebody joins one by keyword and how they leave one — and
@@ -608,6 +610,13 @@ async function handleInboundMessages(
         conversationId: conversation.id,
         receivedAt,
       });
+      // The sales funnel stands down (or hands a returning lead to a
+      // person). The confirmation above is the only reply they get.
+      if (isFunnelConnection(connectionId)) {
+        await handleFunnelOptIntent(supabase, { orgId, contactId: contact.id, intent }).catch((error) => {
+          console.error("Funnel could not apply an opt-out", error);
+        });
+      }
       continue;
     }
 
@@ -682,6 +691,30 @@ async function handleInboundMessages(
     // The reply. Nothing that is not needed to produce it runs before this
     // line — the customer is watching a chat window, and every round trip
     // ahead of it is a second of silence they read as "it is broken".
+    //
+    // On NeuraChat's own sales number the funnel answers instead of the
+    // workspace's bots, so a lead never gets two replies to one message.
+    if (isFunnelConnection(connectionId)) {
+      await handleFunnelInbound(supabase, {
+        orgId,
+        contactId: contact.id,
+        conversationId: conversation.id,
+        waId,
+        messageType: message.type,
+        text: inboundText,
+        buttonId: inbound.buttonId,
+        referral:
+          message.referral && typeof message.referral === "object"
+            ? (message.referral as Record<string, unknown>)
+            : null,
+        receivedAt,
+      }).catch((error) => {
+        console.error("Funnel failed on an inbound message", error);
+      });
+      await Promise.allSettled(sideEffects);
+      continue;
+    }
+
     await runInboundMessage({
       supabase,
       orgId,

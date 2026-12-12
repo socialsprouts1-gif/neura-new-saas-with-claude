@@ -11,6 +11,7 @@ import {
   sendInteractiveList,
   sendTextMessage,
   type MetaListSection,
+  type MetaButtonExtras,
   type MetaReplyButton,
 } from "@/lib/meta-whatsapp";
 
@@ -99,6 +100,8 @@ interface SendArgs {
    * business is free on a given day — has to be a list.
    */
   list?: { buttonText: string; sections: MetaListSection[] };
+  /** Image or video above the buttons, and a footer line under them. */
+  buttonExtras?: MetaButtonExtras;
   /**
    * Skip the window check. Only for sends that answer an inbound message
    * we are holding in hand — there the window is open by definition and
@@ -123,6 +126,7 @@ export async function sendAndLogText({
   body,
   buttons,
   list,
+  buttonExtras,
   skipWindowCheck = false,
   lastInboundAt,
 }: SendArgs): Promise<SendOutcome> {
@@ -155,7 +159,8 @@ export async function sendAndLogText({
             toWaId,
             body,
             buttons!,
-            connection.accessToken
+            connection.accessToken,
+            buttonExtras
           )
         : await sendTextMessage(connection.phoneNumberId, toWaId, body, connection.accessToken);
 
@@ -199,7 +204,11 @@ export async function sendAndLogText({
     conversation_id: conversationId,
     direction: "outbound",
     type: useButtons || useList ? "interactive" : "text",
-    content: useList ? { body, sections: list!.sections } : useButtons ? { body, buttons } : { body },
+    content: useList
+      ? { body, sections: list!.sections }
+      : useButtons
+        ? { body, buttons, ...(buttonExtras?.header ? { header: buttonExtras.header } : {}) }
+        : { body },
     wa_message_id: waMessageId,
     status: "sent",
   });
