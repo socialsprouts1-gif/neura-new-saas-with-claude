@@ -36,7 +36,7 @@ import {
   Users,
   Wallet,
 } from "lucide-react";
-import { InstagramGlyph } from "@/components/landing/BrandGlyphs";
+import { ClaudeGlyph, InstagramGlyph } from "@/components/landing/BrandGlyphs";
 
 // The navigation, in the order the product presents it. One heading, then
 // a flat list in which Leads, Manage and Invoice expand in place. Anything
@@ -125,6 +125,10 @@ const MAIN: NavItem[] = [
     ],
   },
   { icon: Plug, label: "Integrations", href: "/integrations" },
+  // Its own line rather than a card inside Integrations: a business that
+  // has never heard of it will not go looking, and this is the one feature
+  // people tell each other about.
+  { icon: ClaudeGlyph, label: "Connect to Claude", href: "/connect-claude" },
   // Next to Integrations because that is where somebody looks for it,
   // and the two answer the same question from opposite ends: that one
   // connects a service we support, this one lets any system at all tell

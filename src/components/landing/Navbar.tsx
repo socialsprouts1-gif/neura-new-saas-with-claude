@@ -23,6 +23,7 @@ const navItems = [
   { label: "Pricing", href: "/pricing" },
   { label: "Use Cases", href: "#use-cases" },
   { label: "Integrations", href: "#integrations" },
+  { label: "Claude", href: "/claude" },
   { label: "Docs", href: "#" },
 ];
 

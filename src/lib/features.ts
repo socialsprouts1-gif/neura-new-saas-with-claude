@@ -214,7 +214,7 @@ export const FEATURES: readonly FeatureDef[] = [
     label: "Integrations",
     group: "Automation",
     description: "CRM, store, payment and calendar connections.",
-    paths: ["/integrations"],
+    paths: ["/integrations", "/connect-claude"],
   },
   {
     key: "api",

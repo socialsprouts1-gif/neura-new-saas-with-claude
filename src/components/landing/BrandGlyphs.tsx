@@ -30,6 +30,25 @@ export function WhatsAppGlyph({ className = "w-5 h-5" }: GlyphProps) {
  * outline, and a solid silhouette of it reads as a generic camera icon at
  * the 20px it sits at in the sidebar.
  */
+export function ClaudeGlyph({ className = "w-5 h-5" }: GlyphProps) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2.1"
+      strokeLinecap="round"
+      className={className}
+      aria-hidden="true"
+    >
+      {/* Ten strokes radiating from the centre. Drawn as an even burst
+          rather than traced from the real mark — at 20px in one colour,
+          the shape is the whole of the recognition. */}
+      <path d="M12 9.6V3.2M13.4 10.1 17.4 4.6M14.3 11.3l6.5-2.1M14.3 12.7l6.5 2.1M13.4 13.9l4 5.5M12 14.4v6.4M10.6 13.9l-4 5.5M9.7 12.7l-6.5 2.1M9.7 11.3 3.2 9.2M10.6 10.1l-4-5.5" />
+    </svg>
+  );
+}
+
 export function InstagramGlyph({ className = "w-5 h-5" }: GlyphProps) {
   return (
     <svg

@@ -1,6 +1,7 @@
 import { AlertTriangle, ExternalLink } from "lucide-react";
 import ActionForm, { Field } from "@/components/ui/ActionForm";
 import { CopyRow } from "@/components/ui/CreateAtMeta";
+import AddToClaude from "@/components/mcp/AddToClaude";
 import { TOOLS } from "@/lib/mcp/tools";
 import { createApiKey } from "../portal-actions";
 
@@ -38,18 +39,19 @@ export default function McpPanel({
       </div>
 
       <Step number={2} title="Add it in Claude" />
+      <AddToClaude mcpUrl={mcpUrl} className="mb-4" />
+      <p className="text-sm text-white/50 leading-relaxed mb-2">Then, in Claude:</p>
       <ol className="text-sm text-white/60 leading-relaxed space-y-2 mb-5 list-decimal pl-5">
         <li>
-          In Claude, open <span className="text-white/80">Settings → Connectors</span> and choose{" "}
-          <span className="text-white/80">Add custom connector</span>.
+          Choose <span className="text-white/80">Add custom connector</span>, paste the address,
+          and press Continue.
         </li>
-        <li>Paste the address above, then press Continue.</li>
         <li>
           For <span className="text-white/80">Sign-in method</span> choose{" "}
-          <span className="text-white/80">API key</span>, and send it as{" "}
-          <span className="text-white/80">Authorization: Bearer</span>.
+          <span className="text-white/80">API key</span>, send it as{" "}
+          <span className="text-white/80">Authorization: Bearer</span>, paste the key you make
+          below, and press Add.
         </li>
-        <li>Paste the key you make below, then press Add.</li>
         <li>
           In a chat, press <span className="text-white/80">+</span> → Connectors and switch Neura
           Chat on.

@@ -23,6 +23,7 @@ import { Card, Badge, Banner, Tile } from "@/components/ui/primitives";
 import AreaChart from "@/components/ui/Chart";
 import { formatDateTime } from "@/types/admin";
 import { upcoming, whenDue, answerRate, topAnswers } from "@/lib/dashboard-insights";
+import { ClaudeGlyph } from "@/components/landing/BrandGlyphs";
 
 const DAYS = 14;
 
@@ -315,6 +316,29 @@ export default async function DashboardPage({
           A bare total cannot tell "80 messages, steady" from "80
           messages, all of them last Tuesday", and those are different
           businesses. */}
+      {/* The one feature nobody finds by looking. It lives in the sidebar
+          and in Integrations, and neither is where somebody is when the
+          thought "could I just ask for this?" occurs to them. */}
+      <Link
+        href="/connect-claude"
+        className="group flex items-center gap-3.5 mb-6 rounded-2xl border border-white/10 bg-white/4 px-4 py-3.5 hover:border-accent/35 hover:bg-white/6 transition-colors"
+      >
+        <span className="w-9 h-9 rounded-xl bg-accent/12 text-accent-ink flex items-center justify-center flex-shrink-0">
+          <ClaudeGlyph className="w-5 h-5" />
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block text-sm font-semibold">Run this from Claude</span>
+          <span className="block text-[13px] text-white/50 leading-relaxed">
+            Ask for the work instead of clicking through screens — look up a customer, send a
+            message, build a chatbot.
+          </span>
+        </span>
+        <span className="hidden sm:inline-flex items-center gap-1.5 text-sm font-medium text-accent-ink flex-shrink-0">
+          Connect
+          <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition-transform" />
+        </span>
+      </Link>
+
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
         <Tile
           icon={Send}
