@@ -322,7 +322,9 @@ function RegisterForm() {
       </div>
 
       {/* Right panel */}
-      <div className="flex-1 flex items-center justify-center p-6">
+      {/* Positioned, so the card paints above the background layers rather
+          than under them. Every other column on this page already was. */}
+      <div className="relative flex-1 flex items-center justify-center p-6">
         <motion.div
           initial={{ opacity: 0, x: 24 }}
           animate={{ opacity: 1, x: 0 }}

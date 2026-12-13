@@ -589,6 +589,14 @@ body {
 /* A plain ruled grid. It was tinted green at 3% — invisible as colour,
    visible as a cast over the whole page. */
 .grid-pattern {
+  /* Decoration, and decoration must never take a click. Registration
+     was unusable because of this: the page paints a grid over the
+     whole screen, the form's own column was not positioned, so the
+     grid sat above it and swallowed every click on every field.
+     Nothing looked wrong — the inputs were visible, enabled, and
+     simply could not be typed into. A layer that cannot be clicked
+     can never do this again, wherever somebody drops it next. */
+  pointer-events: none;
   background-image:
     linear-gradient(color-mix(in oklab, var(--color-white) 4%, transparent) 1px, transparent 1px),
     linear-gradient(90deg, color-mix(in oklab, var(--color-white) 4%, transparent) 1px, transparent 1px);
@@ -596,6 +604,7 @@ body {
 }
 
 .dot-pattern {
+  pointer-events: none;
   background-image: radial-gradient(color-mix(in oklab, var(--color-white) 8%, transparent) 1px, transparent 1px);
   background-size: 24px 24px;
 }
@@ -1055,6 +1064,7 @@ html[data-motion-stalled] [style$="opacity: 0"] {
    A radial gradient is what that blur looks like. It is rasterised once,
    costs nothing to composite, and the difference is invisible. */
 .soft-glow {
+  pointer-events: none;
   background-image: radial-gradient(
     closest-side,
     var(--glow, rgba(80, 195, 77, 0.18)),
