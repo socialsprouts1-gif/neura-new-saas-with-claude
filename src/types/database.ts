@@ -133,6 +133,10 @@ export interface Database {
           /** The message wallet, in micros (₹1 = 1,000,000). Moved only by wallet_move. */
           wallet_balance_micros: number;
           wallet_currency: string;
+          /** AI replies granted from the platform's own key. Not money. */
+          ai_credits_granted: number;
+          /** AI replies already spent against the platform's key. */
+          ai_credits_used: number;
         };
         Insert: { id?: string; name: string; created_at?: string; brand_id?: string | null };
         Update: {
@@ -143,7 +147,29 @@ export interface Database {
           feature_overrides?: Record<string, boolean>;
           suspended_at?: string | null;
           suspended_reason?: string | null;
+          ai_credits_granted?: number;
+          ai_credits_used?: number;
         };
+        Relationships: [];
+      };
+      ai_credit_grants: {
+        Row: {
+          id: string;
+          org_id: string;
+          amount: number;
+          reason: string;
+          balance_after: number;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          org_id: string;
+          amount: number;
+          reason?: string;
+          balance_after: number;
+          created_at?: string;
+        };
+        Update: Partial<Database["public"]["Tables"]["ai_credit_grants"]["Insert"]>;
         Relationships: [];
       };
       org_invites: {
@@ -1887,6 +1913,29 @@ export interface Database {
        */
       claim_invoice_number: {
         Args: { target_org: string };
+        Returns: number;
+      };
+      /**
+       * Takes one AI reply off a workspace's allowance, or refuses.
+       * Refusing rather than going negative is what stops two replies
+       * written in the same moment from both spending the last credit.
+       */
+      spend_ai_credit: {
+        Args: { p_org_id: string; p_amount?: number };
+        Returns: boolean;
+      };
+      /** Gives a credit back when the provider never answered. */
+      refund_ai_credit: {
+        Args: { p_org_id: string; p_amount?: number };
+        Returns: undefined;
+      };
+      /**
+       * Hands a workspace more of the platform's AI allowance (or takes
+       * some back with a negative amount) and writes the line that
+       * explains it. Returns how many replies are left.
+       */
+      grant_ai_credits: {
+        Args: { p_org_id: string; p_amount: number; p_reason?: string };
         Returns: number;
       };
       /**

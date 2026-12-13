@@ -6,6 +6,9 @@ import { Power, Smartphone, Sparkles, Target } from "lucide-react";
 import AssistantTable, { type AssistantRow } from "./AssistantTable";
 import NumberConflicts from "../_components/NumberConflicts";
 import type { AiAssistant } from "@/types/portal";
+import Link from "next/link";
+import { creditsLeft, describeAllowance, runningLow } from "@/lib/ai-credits";
+import { loadAiCredits } from "@/lib/ai-credits-server";
 
 export default async function AiAssistantPage() {
   const { orgId } = await requireFeature("ai_assistant");
@@ -22,6 +25,22 @@ export default async function AiAssistantPage() {
     .eq("org_id", orgId)
     .order("created_at", { ascending: false });
 
+  // The allowance, and whether this workspace is spending it. A workspace
+  // that has connected its own AI key is on its own money and is told
+  // nothing — an allowance that is not going down only raises questions.
+  const [credits, { data: ownKeys }] = await Promise.all([
+    loadAiCredits(supabase, orgId),
+    supabase
+      .from("org_integrations")
+      .select("provider")
+      .eq("org_id", orgId)
+      .eq("status", "connected")
+      .in("provider", ["openai", "anthropic", "google-gemini"]),
+  ]);
+
+  const allowance = describeAllowance(credits, (ownKeys ?? []).length > 0);
+  const allowanceSpent = credits.granted > 0 && creditsLeft(credits) === 0;
+
   const assistants: AssistantRow[] = ((data ?? []) as AiAssistant[]).map((assistant) => ({
     id: assistant.id,
     name: assistant.name,
@@ -35,6 +54,29 @@ export default async function AiAssistantPage() {
   return (
     <div className="p-6 md:p-8">
       <PageHeader title="AI assistants" subtitle="Umm Clothing · Automate" />
+
+      {allowance && (
+        <div
+          className={`flex flex-wrap items-center gap-x-3 gap-y-1.5 mb-5 rounded-xl border px-4 py-3 text-sm ${
+            allowanceSpent || runningLow(credits)
+              ? "border-[#FACC15]/25 bg-[#FACC15]/8"
+              : "border-white/10 bg-white/4"
+          }`}
+        >
+          <Sparkles
+            className={`w-4 h-4 shrink-0 ${
+              allowanceSpent || runningLow(credits) ? "text-[#FACC15]" : "text-accent-ink"
+            }`}
+          />
+          <span className="text-white/65 min-w-0">{allowance}</span>
+          <Link
+            href="/integrations"
+            className="ml-auto shrink-0 text-xs font-semibold text-accent-ink hover:underline"
+          >
+            Use your own API key
+          </Link>
+        </div>
+      )}
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-5">
         <StatCard

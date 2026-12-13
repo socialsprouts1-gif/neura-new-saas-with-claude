@@ -4,6 +4,8 @@ import Anthropic from "@anthropic-ai/sdk";
 import { decryptToken } from "@/lib/crypto";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { providerById, type ProviderId } from "@/lib/ai-providers";
+import { ALLOWANCE_SPENT, isMetered, type KeySource } from "@/lib/ai-credits";
+import { refundAiCredit, spendAiCredit } from "@/lib/ai-credits-server";
 
 // One call into whichever provider a tenant configured. The AI Assistant
 // writes replies with it; the chatbot generator builds flows with it. Both
@@ -106,21 +108,36 @@ async function workspaceKey(config: AiCallConfig): Promise<string | null> {
   }
 }
 
-export function resolveApiKey(config: AiCallConfig): string | null {
-  if (config.api_key_encrypted) {
-    try {
-      const key = decryptToken(config.api_key_encrypted).trim();
-      if (key) return key;
-    } catch (error) {
-      // A key encrypted under a previous TOKEN_ENCRYPTION_KEY can't be read
-      // back. Fall through to the env key rather than failing outright.
-      console.error("Could not decrypt the stored API key", error);
-    }
+/**
+ * The assistant's own key, if it has one that can still be read.
+ *
+ * Split out from the platform's key because the two are now charged
+ * differently: a workspace on its own key spends its own money, and
+ * metering that would be both pointless and a lie about what the
+ * allowance counts.
+ */
+function assistantKey(config: AiCallConfig): string | null {
+  if (!config.api_key_encrypted) return null;
+  try {
+    const key = decryptToken(config.api_key_encrypted).trim();
+    return key || null;
+  } catch (error) {
+    // A key encrypted under a previous TOKEN_ENCRYPTION_KEY can't be read
+    // back. Fall through to the platform key rather than failing outright.
+    console.error("Could not decrypt the stored API key", error);
+    return null;
   }
+}
 
+/** The platform operator's own key, which is the one that is metered. */
+function platformKey(config: AiCallConfig): string | null {
   const envVar = providerById(config.provider)?.envVar;
   const fromEnv = envVar ? process.env[envVar]?.trim() : undefined;
   return fromEnv || null;
+}
+
+export function resolveApiKey(config: AiCallConfig): string | null {
+  return assistantKey(config) ?? platformKey(config);
 }
 
 /**
@@ -155,12 +172,12 @@ export async function callProvider(
   }
 
   // Assistant's own key, then the workspace key from Integrations, then
-  // the platform's. resolveApiKey covers the first and the last, so the
-  // middle one is tried before falling back to it entirely.
-  const apiKey =
-    (config.api_key_encrypted ? resolveApiKey(config) : null) ??
-    (await workspaceKey(config)) ??
-    resolveApiKey(config);
+  // the platform's — and which of the three it was, because only the
+  // last one is charged to the allowance.
+  const own = assistantKey(config);
+  const shared = own ? null : await workspaceKey(config);
+  const apiKey = own ?? shared ?? platformKey(config);
+  const source: KeySource = own ? "assistant" : shared ? "workspace" : "platform";
 
   if (!apiKey) {
     return {
@@ -181,50 +198,73 @@ export async function callProvider(
     timeoutMs,
   };
 
-  try {
-    switch (provider.id as ProviderId) {
-      case "anthropic":
-        return { ok: true, text: await callAnthropic(request) };
-      case "google":
-        return { ok: true, text: await callGoogle(request) };
-      case "custom": {
-        const baseUrl = (config.api_base_url ?? "").trim().replace(/\/+$/, "");
-        if (!baseUrl) {
+  // One reply off the allowance, before the call rather than after:
+  // taking it first is what stops two replies written in the same moment
+  // from both spending the last credit. It is given back below if the
+  // provider never answered.
+  const metered = isMetered(source) && Boolean(config.org_id);
+  if (metered) {
+    const allowed = await spendAiCredit(config.org_id!);
+    if (!allowed) return { ok: false, error: ALLOWANCE_SPENT };
+  }
+
+  const attempt = async (): Promise<AiCallResult> => {
+    try {
+      switch (provider.id as ProviderId) {
+        case "anthropic":
+          return { ok: true, text: await callAnthropic(request) };
+        case "google":
+          return { ok: true, text: await callGoogle(request) };
+        case "custom": {
+          const baseUrl = (config.api_base_url ?? "").trim().replace(/\/+$/, "");
+          if (!baseUrl) {
+            return {
+              ok: false,
+              error:
+                "This uses a custom endpoint but no base URL is set. Add one on the AI Configuration tab, e.g. https://openrouter.ai/api/v1",
+            };
+          }
           return {
-            ok: false,
-            error:
-              "This uses a custom endpoint but no base URL is set. Add one on the AI Configuration tab, e.g. https://openrouter.ai/api/v1",
+            ok: true,
+            text: await callOpenAiCompatible({ ...request, baseUrl, tokenParam: "max_tokens" }),
           };
         }
-        return {
-          ok: true,
-          text: await callOpenAiCompatible({ ...request, baseUrl, tokenParam: "max_tokens" }),
-        };
+        case "openai":
+        default:
+          return {
+            ok: true,
+            text: await callOpenAiCompatible({
+              ...request,
+              baseUrl: "https://api.openai.com/v1",
+              tokenParam: "max_completion_tokens",
+            }),
+          };
       }
-      case "openai":
-      default:
-        return {
-          ok: true,
-          text: await callOpenAiCompatible({
-            ...request,
-            baseUrl: "https://api.openai.com/v1",
-            tokenParam: "max_completion_tokens",
-          }),
-        };
+    } catch (error) {
+      // Surface the provider's own message: "invalid api key" and "credit
+      // balance too low" need different fixes, and a generic string hides
+      // which one it was.
+      const message =
+        error instanceof Anthropic.APIError
+          ? `${provider.name} API error (${error.status}): ${error.message}`
+          : error instanceof Error
+            ? error.message
+            : `Unknown error calling ${provider.name}`;
+      console.error("Provider call failed", error);
+      return { ok: false, error: message };
     }
-  } catch (error) {
-    // Surface the provider's own message: "invalid api key" and "credit
-    // balance too low" need different fixes, and a generic string hides
-    // which one it was.
-    const message =
-      error instanceof Anthropic.APIError
-        ? `${provider.name} API error (${error.status}): ${error.message}`
-        : error instanceof Error
-          ? error.message
-          : `Unknown error calling ${provider.name}`;
-    console.error("Provider call failed", error);
-    return { ok: false, error: message };
+  };
+
+  const outcome = await attempt();
+
+  if (!outcome.ok && metered) {
+    // Nothing was generated, so nothing should have been charged. The
+    // refund is bounded at zero in SQL, so running it twice cannot mint
+    // a credit.
+    await refundAiCredit(config.org_id!);
   }
+
+  return outcome;
 }
 
 

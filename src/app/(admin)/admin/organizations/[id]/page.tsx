@@ -8,7 +8,8 @@ import { formatDate, formatMoney } from "@/types/admin";
 import { resolveFeatures, killedKeys, featureDef } from "@/lib/features";
 import FeatureGrid from "../../FeatureGrid";
 import ActionForm, { Field, SelectField } from "@/components/ui/ActionForm";
-import { adjustWalletBalance, assignPlan } from "../../actions";
+import { adjustAiCredits, adjustWalletBalance, assignPlan } from "../../actions";
+import { creditsLeft } from "@/lib/ai-credits";
 import { saveOrgFeatures } from "../../actions";
 import SuspendControls from "./SuspendControls";
 
@@ -34,7 +35,7 @@ export default async function AdminOrganizationPage({
       supabase
         .from("organizations")
         .select(
-          "id, name, created_at, feature_overrides, suspended_at, suspended_reason, wallet_balance_micros, wallet_currency"
+          "id, name, created_at, feature_overrides, suspended_at, suspended_reason, wallet_balance_micros, wallet_currency, ai_credits_granted, ai_credits_used"
         )
         .eq("id", id)
         .maybeSingle(),
@@ -167,6 +168,36 @@ export default async function AdminOrganizationPage({
             name="reason"
             placeholder="Goodwill credit after the 12 Oct outage"
           />
+        </ActionForm>
+      </Card>
+
+      <Card className="mb-6">
+        <h2 className="font-semibold mb-1">AI allowance</h2>
+        <p className="text-xs text-white/45 leading-relaxed mb-4 max-w-2xl">
+          Left:{" "}
+          <span className="text-white/80 font-semibold">
+            {creditsLeft({
+              granted: org.ai_credits_granted ?? 0,
+              used: org.ai_credits_used ?? 0,
+            }).toLocaleString("en-IN")}{" "}
+            AI replies
+          </span>{" "}
+          — {(org.ai_credits_used ?? 0).toLocaleString("en-IN")} of{" "}
+          {(org.ai_credits_granted ?? 0).toLocaleString("en-IN")} used. These are replies on your
+          own AI key, which you pay for. A workspace that has pasted its own key under Integrations
+          spends its own money and is never counted here. When this reaches zero the assistant
+          stops and tells them to add a key or ask you for more. A minus sign takes replies away.
+        </p>
+        <ActionForm action={adjustAiCredits} submitLabel="Apply" compact>
+          <input type="hidden" name="org_id" value={org.id} />
+          <Field
+            label="AI replies"
+            name="amount"
+            type="number"
+            placeholder="500"
+            hint="Whole replies. -500 takes them away."
+          />
+          <Field label="Reason" name="reason" placeholder="Included with the Growth plan" />
         </ActionForm>
       </Card>
 

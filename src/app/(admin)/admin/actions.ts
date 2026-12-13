@@ -22,6 +22,7 @@ import { sweepBillingEmails, sendBillingEmailForOrg } from "@/lib/billing-emails
 import { fillFor } from "@/lib/plan-templates";
 import { readTrialDays } from "@/lib/trial";
 import type { ActionResult } from "@/app/(dashboard)/actions";
+import { readGrant } from "@/lib/ai-credits";
 
 // requirePlatformAdmin() runs first in every action. It redirects rather than
 // returning, so nothing below it executes for a non-staff caller.
@@ -484,6 +485,55 @@ export async function saveWalletRates(formData: FormData): Promise<ActionResult>
  * up about. It is also the only way to put money in before the card
  * gateway is connected, which is how this gets tested at all.
  */
+/**
+ * Hands a workspace some of the platform's own AI allowance.
+ *
+ * Counted in replies, not money and not tokens. Only replies that run on
+ * the platform's API key are charged against it — a workspace that has
+ * pasted its own key is spending its own money and is never metered.
+ */
+export async function adjustAiCredits(formData: FormData): Promise<ActionResult> {
+  await requirePlatformAdmin();
+
+  const orgId = String(formData.get("org_id") ?? "").trim();
+  if (!orgId) return { ok: false, error: "No workspace." };
+
+  const parsed = readGrant(formData.get("amount"));
+  if ("error" in parsed) return { ok: false, error: parsed.error };
+
+  const reason = String(formData.get("reason") ?? "").trim();
+  if (!reason) return { ok: false, error: "Say why. It is the only record of where they went." };
+
+  const { data, error } = await createAdminClient().rpc("grant_ai_credits", {
+    p_org_id: orgId,
+    p_amount: parsed.amount,
+    p_reason: reason,
+  });
+
+  if (error) {
+    // 42883 — the function is not there. The database update that adds
+    // AI credits has not been run, and saying so beats a Postgres code.
+    if (error.code === "42883" || error.code === "42703") {
+      return {
+        ok: false,
+        error:
+          "AI credits need the latest database update. Run supabase/updates/run-me-latest.sql, then try again.",
+      };
+    }
+    return { ok: false, error: plainWriteError(error) };
+  }
+
+  revalidatePath(`/admin/organizations/${orgId}`);
+  const left = Number(data ?? 0);
+  return {
+    ok: true,
+    message:
+      parsed.amount > 0
+        ? `Added ${parsed.amount.toLocaleString("en-IN")} AI replies. ${left.toLocaleString("en-IN")} left.`
+        : `Took away ${Math.abs(parsed.amount).toLocaleString("en-IN")}. ${left.toLocaleString("en-IN")} left.`,
+  };
+}
+
 export async function adjustWalletBalance(formData: FormData): Promise<ActionResult> {
   await requirePlatformAdmin();
 
