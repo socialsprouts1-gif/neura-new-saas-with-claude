@@ -29,10 +29,13 @@ export interface PaywallPlan {
 export default function PaywallModal({
   title,
   detail,
+  sample,
   plans,
 }: {
   title: string;
   detail: string;
+  /** The branding line a free workspace's bots carry, when one applies. */
+  sample?: string;
   plans: PaywallPlan[];
 }) {
   const [open, setOpen] = useState(true);
@@ -79,6 +82,24 @@ export default function PaywallModal({
           </span>
           <h2 className="text-2xl font-bold mb-2">{title}</h2>
           <p className="text-sm text-white/55 max-w-md mx-auto leading-relaxed">{detail}</p>
+
+          {sample && (
+            // What their customer reads, not a description of it. A
+            // business owner decides to pay when they see their own
+            // chatbot advertising somebody else, and a sentence about it
+            // is not the same thing as seeing it.
+            <div className="max-w-md mx-auto mt-5 text-left">
+              <div className="text-[11px] font-semibold uppercase tracking-widest text-white/35 mb-2">
+                What your customers see on every bot reply
+              </div>
+              <div className="rounded-2xl rounded-tl-md border border-white/10 bg-white/5 px-4 py-3">
+                <p className="text-sm text-white/70 leading-relaxed">
+                  Yes, we&apos;re open until 8pm today.
+                </p>
+                <p className="text-sm text-white/40 leading-relaxed mt-2.5">— {sample}</p>
+              </div>
+            </div>
+          )}
         </div>
 
         {plans.length === 0 ? (

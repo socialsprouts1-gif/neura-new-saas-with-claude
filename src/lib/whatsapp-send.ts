@@ -2,6 +2,8 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/types/database";
 import { resolveConnection } from "@/lib/connections";
+import { bodyLimitFor, brandBody } from "@/lib/trial-branding";
+import { orgShowsBranding } from "@/lib/trial-branding-server";
 import {
   MetaApiError,
   InvalidAccessTokenError,
@@ -31,6 +33,8 @@ export const SERVICE_WINDOW_MS = 24 * 60 * 60 * 1000;
 export interface OrgConnection {
   /** waba_connections.id — needed to record credential failures against it. */
   id: string;
+  /** The workspace. Carried so a send can ask what its plan allows. */
+  orgId: string;
   phoneNumberId: string;
   /**
    * The WhatsApp Business Account. Sending never needs it, but templates,
@@ -70,6 +74,7 @@ export async function loadOrgConnection(
 
   return {
     id: resolved.id,
+    orgId,
     phoneNumberId: resolved.phoneNumberId,
     wabaId: resolved.wabaId,
     accessToken: resolved.accessToken,
@@ -123,7 +128,7 @@ export async function sendAndLogText({
   connection,
   conversationId,
   toWaId,
-  body,
+  body: rawBody,
   buttons,
   list,
   buttonExtras,
@@ -141,6 +146,17 @@ export async function sendAndLogText({
 
   const useList = Boolean(list?.sections.length);
   const useButtons = !useList && Boolean(buttons?.length);
+
+  // Once a trial is over the bots keep answering, and every automated
+  // reply says who built them. Applied here, at the one point every
+  // automated send passes through: ten callers would be ten chances to
+  // forget, and the one that forgot would be the one somebody used.
+  //
+  // The branded text is what goes out AND what is logged, so the inbox
+  // shows the operator exactly what their customer read.
+  const body = (await orgShowsBranding(supabase, connection.orgId))
+    ? brandBody(rawBody, bodyLimitFor(useList || useButtons))
+    : rawBody;
 
   let waMessageId: string | null = null;
   try {

@@ -65,7 +65,8 @@ export function billingState(
         planName,
         needsAttention: true,
         title: "Your free trial has ended",
-        detail: "Choose a plan to keep sending, receiving and automating on WhatsApp.",
+        detail:
+          "Your chatbots and AI assistant are still answering, and every automated reply now carries a Neura Chat line. Choose a plan to take it off.",
       };
     }
 
@@ -82,7 +83,8 @@ export function billingState(
           : daysLeft <= 0
             ? "Your free trial ends today"
             : `${daysLeft} day${daysLeft === 1 ? "" : "s"} left on your free trial`,
-      detail: "Add a plan whenever you're ready — nothing stops working before then.",
+      detail:
+        "Nothing stops working when it ends. Your bots keep answering, with a Neura Chat line on every automated reply until you pick a plan.",
     };
   }
 
@@ -107,7 +109,8 @@ export function billingState(
         subscription.status === "cancelled"
           ? "Your subscription was cancelled"
           : "Your subscription has expired",
-      detail: "Choose a plan to carry on where you left off.",
+      detail:
+        "Your bots are still answering, with a Neura Chat line on every automated reply. Choose a plan to take it off.",
     };
   }
 

@@ -1,5 +1,6 @@
 import { createClient } from "@/lib/supabase/server";
 import { billingState } from "@/lib/billing-state";
+import { BRAND_MARK, brandingApplies } from "@/lib/trial-branding";
 import { buildPricingTiers, type PlanRow } from "@/lib/pricing";
 import PaywallModal, { type PaywallPlan } from "./PaywallModal";
 
@@ -31,12 +32,21 @@ export default async function PaywallGate({
   const wall = await loadWall(orgId);
   if (!wall) return null;
 
-  return <PaywallModal title={wall.title} detail={wall.detail} plans={wall.plans} />;
+  return (
+    <PaywallModal
+      title={wall.title}
+      detail={wall.detail}
+      sample={wall.sample}
+      plans={wall.plans}
+    />
+  );
 }
 
 interface Wall {
   title: string;
   detail: string;
+  /** The branding line their bots carry, where it applies. */
+  sample?: string;
   plans: PaywallPlan[];
 }
 
@@ -69,6 +79,9 @@ async function loadWall(orgId: string): Promise<Wall | null> {
     return {
       title: state.title,
       detail: state.detail,
+      // Only where it is true: a lapsed payment is not marked, so showing
+      // the line to somebody in that state would be a lie.
+      sample: brandingApplies(state.stage) ? BRAND_MARK : undefined,
       plans: tiers
         .filter((tier) => tier.monthlyCents !== null)
         .slice(0, 3)
