@@ -148,6 +148,12 @@ export default function LoginPage() {
             <div>
               <div className="flex items-center justify-between mb-1.5">
                 <label className="text-xs font-medium text-white/70">Password</label>
+                <Link
+                  href="/auth/forgot"
+                  className="text-xs font-medium text-accent-ink hover:underline"
+                >
+                  Forgot password?
+                </Link>
               </div>
               <div className="relative">
                 <input
