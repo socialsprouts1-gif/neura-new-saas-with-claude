@@ -6,7 +6,7 @@ import { requireFeature } from "@/lib/org";
 import { instagramAllowance } from "@/lib/entitlement";
 import { Card } from "@/components/ui/primitives";
 import { InstagramGlyph } from "@/components/landing/BrandGlyphs";
-import { instagramEnv, scopedIdFor } from "@/lib/instagram-api";
+import { instagramEnv, scopedIdFor, subscribeToWebhooks } from "@/lib/instagram-api";
 import { redirectUri, SCOPES } from "@/lib/instagram";
 import { formatDate } from "@/types/admin";
 import LocalTime from "@/components/ui/LocalTime";
@@ -112,6 +112,7 @@ export default async function InstagramPage({
   // reconnect an account that looks connected — which is a thing nobody
   // would do unprompted, because nothing on the screen looks wrong.
   await backfillScopedIds(accounts);
+  await ensureSubscribed(accounts);
 
   const [{ data: ruleRows }, { data: eventRows }] = await Promise.all([
     supabase
@@ -181,6 +182,65 @@ export default async function InstagramPage({
           )}
         </div>
       </div>
+
+      {/* --- what connecting actually asks of them ------------------------
+          Two of these three are done inside the Instagram app on their
+          phone, and the third is the button above. Nothing here involves
+          Meta: the app, its webhook and its permissions are ours, set up
+          once, already reviewed. Saying so is half the point — the page
+          used to show them our setup values and they assumed the work
+          was theirs. */}
+      {!live && configured && (
+        <div className="mb-5 rounded-2xl border border-white/10 bg-white/4 p-5">
+          <h2 className="font-semibold mb-1">Connecting takes one tap</h2>
+          <p className="text-sm text-white/55 leading-relaxed mb-4">
+            There is nothing to set up in Meta. Our app is already reviewed and approved for
+            Instagram messages and comments — you just say yes to it.
+          </p>
+          <ol className="space-y-3">
+            {[
+              {
+                title: "Make the account Professional",
+                detail:
+                  "Instagram app → Settings and privacy → Account type and tools → Switch to professional account. Business or Creator, either is fine.",
+              },
+              {
+                title: "Let tools reply to your messages",
+                detail:
+                  "Instagram app → Settings and privacy → Messages and story replies → Connected tools → Allow access to messages. Comments work without it; direct messages do not.",
+              },
+              {
+                title: "Press Connect Instagram, and approve",
+                detail:
+                  "You will see Instagram's own permission screen, and land back here connected. That is the whole of it.",
+              },
+            ].map((step, index) => (
+              <li key={step.title} className="flex items-start gap-3">
+                <span className="w-6 h-6 rounded-full bg-accent/15 text-accent-ink text-xs font-bold flex items-center justify-center flex-shrink-0 mt-0.5">
+                  {index + 1}
+                </span>
+                <div className="min-w-0">
+                  <div className="text-sm font-semibold">{step.title}</div>
+                  <p className="text-[13px] text-white/50 leading-relaxed mt-0.5">{step.detail}</p>
+                </div>
+              </li>
+            ))}
+          </ol>
+        </div>
+      )}
+
+      {/* Instagram is not switched on for this deployment. A client can do
+          nothing about that and should not be shown which environment
+          variable is missing — staff get that in the panel below. */}
+      {!live && !configured && !isPlatformAdmin && (
+        <div className="mb-5 rounded-2xl border border-[#FACC15]/25 bg-[#FACC15]/8 p-5">
+          <h2 className="font-semibold mb-1">Instagram is not switched on yet</h2>
+          <p className="text-sm text-white/55 leading-relaxed">
+            This workspace cannot connect an Instagram account at the moment. Message us and we
+            will turn it on — there is nothing for you to set up.
+          </p>
+        </div>
+      )}
 
       {/* --- the brake ----------------------------------------------------
           Above the accounts, because the moment somebody needs it they
@@ -345,7 +405,13 @@ export default async function InstagramPage({
         </Card>
       )}
 
-      {/* --- the setup values, out of the way ------------------------------ */}
+      {/* --- the setup values, for whoever runs the platform ---------------
+          Shown to platform staff alone, and deliberately so. These are
+          configured once, on this deployment, against our own Meta app —
+          and every client who read them reasonably concluded they had to
+          go and do the same in a Meta account they have never opened.
+          Connecting is one button; this is the machinery behind it. */}
+      {isPlatformAdmin && (
       <details className="group rounded-2xl border border-white/8 bg-white/[0.02] overflow-hidden">
         <summary className="px-5 py-4 cursor-pointer text-sm font-medium text-white/55 hover:text-white transition-colors list-none flex items-center justify-between">
           <span>Setup details for Meta</span>
@@ -434,6 +500,7 @@ export default async function InstagramPage({
           )}
         </div>
       </details>
+      )}
     </div>
   );
 }
@@ -457,6 +524,52 @@ function Value({ label, value }: { label: string; value: string }) {
  * to rendering a page, and a page that will not load because a repair
  * did not work is worse than the thing being repaired.
  */
+/**
+ * Makes sure every connected account is actually receiving webhooks.
+ *
+ * Accounts connected before the OAuth callback learned to subscribe are
+ * authorised, stored, and completely inert: Meta sends nothing for them
+ * and there is no sign of it anywhere — the account looks connected,
+ * the automations look live, and no comment ever arrives.
+ *
+ * Subscribing is idempotent, so this runs on the way to rendering and
+ * repairs them the first time anybody opens the screen. Failures stay in
+ * the log: a repair that cannot run is not a reason to refuse the page.
+ */
+async function ensureSubscribed(
+  accounts: { id: string; status: string; ig_user_id: string; access_token_encrypted: string; last_error: string | null }[]
+): Promise<void> {
+  const live = accounts.filter((account) => account.status === "active");
+  if (live.length === 0) return;
+
+  const admin = createAdminClient();
+
+  await Promise.all(
+    live.map(async (account) => {
+      try {
+        const outcome = await subscribeToWebhooks(
+          account.ig_user_id,
+          decryptToken(account.access_token_encrypted)
+        );
+        if (!outcome.ok) {
+          console.error("Could not subscribe an Instagram account", outcome.error);
+          return;
+        }
+        // It is subscribed now, so a complaint about it no longer being
+        // subscribed is a stale complaint on the screen.
+        if (account.last_error?.includes("has not started sending us anything")) {
+          await admin
+            .from("instagram_connections")
+            .update({ last_error: null, last_error_at: null })
+            .eq("id", account.id);
+        }
+      } catch (error) {
+        console.error("Could not subscribe an Instagram account", error);
+      }
+    })
+  );
+}
+
 async function backfillScopedIds(
   accounts: { id: string; status: string; ig_scoped_id: string | null; access_token_encrypted: string }[]
 ): Promise<void> {

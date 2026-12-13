@@ -1,7 +1,8 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { randomBytes } from "node:crypto";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { exchangeCode, instagramEnv } from "@/lib/instagram-api";
+import { decryptToken } from "@/lib/crypto";
+import { exchangeCode, instagramEnv, subscribeToWebhooks } from "@/lib/instagram-api";
 import { readState } from "@/lib/instagram-state";
 
 // Where Instagram sends the customer back.
@@ -97,6 +98,35 @@ export async function GET(request: NextRequest) {
   if (error) {
     console.error("Could not save the Instagram connection", error);
     return back(error.code === "42P01" ? "failed=migration" : "failed=save", appUrl);
+  }
+
+  // Subscribing the account to this app's webhooks, here, so nobody ever
+  // has to know the step exists.
+  //
+  // Authorising grants the permissions and delivers nothing: without
+  // this call Meta sends no comment and no message for the account, and
+  // the connection looks perfect from both ends while being completely
+  // inert. It was the one piece of the setup still being done by hand,
+  // in Meta, by people who should never have to open it.
+  //
+  // A failure is recorded on the connection rather than thrown away.
+  // It does not fail the connect — they are connected, and an account
+  // that is subscribed a minute later by the repair on the Instagram
+  // screen is better than an authorisation they have to do again.
+  const subscription = await subscribeToWebhooks(
+    account.igUserId,
+    decryptToken(account.accessTokenEncrypted)
+  );
+
+  if (!subscription.ok) {
+    console.error("Connected the Instagram account but could not subscribe it", subscription.error);
+    await admin
+      .from("instagram_connections")
+      .update({
+        last_error: `Connected, but Instagram has not started sending us anything yet: ${subscription.error}`,
+        last_error_at: new Date().toISOString(),
+      })
+      .eq("ig_user_id", account.igUserId);
   }
 
   return back("connected=1", appUrl);

@@ -352,6 +352,73 @@ export async function listMedia(input: {
 }
 
 /**
+ * The webhook fields an account has to be subscribed to for any of this
+ * to work. Comments bring the public replies, messages the DMs, and
+ * messaging_postbacks the button taps the follow gate depends on.
+ */
+export const WEBHOOK_FIELDS = ["comments", "messages", "messaging_postbacks"] as const;
+
+/**
+ * Subscribes one connected account to this app's webhooks.
+ *
+ * The step everybody forgets, including us: authorising the app grants
+ * the permissions but delivers nothing. Until this call is made for an
+ * account, Meta sends no comment and no message for it, and the
+ * connection looks perfect on both sides while being completely inert.
+ *
+ * Done in the OAuth callback, immediately, so the customer never learns
+ * that any of it exists.
+ */
+export async function subscribeToWebhooks(
+  igUserId: string,
+  token: string
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  try {
+    const response = await fetch(`${GRAPH}/${igUserId}/subscribed_apps`, {
+      method: "POST",
+      headers: {
+        "content-type": "application/x-www-form-urlencoded",
+        authorization: `Bearer ${token}`,
+      },
+      body: new URLSearchParams({ subscribed_fields: WEBHOOK_FIELDS.join(",") }).toString(),
+    });
+
+    const detail = (await response.json().catch(() => null)) as { success?: boolean } | null;
+    if (response.ok && detail?.success !== false) return { ok: true };
+
+    return {
+      ok: false,
+      error: described(detail, `Instagram would not subscribe the account (${response.status}).`),
+    };
+  } catch (error) {
+    return {
+      ok: false,
+      error: error instanceof Error ? error.message : "Instagram was unreachable.",
+    };
+  }
+}
+
+/**
+ * Whether an account is already receiving this app's webhooks.
+ *
+ * Used to tell "connected but inert" from "connected and working" on
+ * the screen, without the customer having to send themselves a test
+ * message to find out.
+ */
+export async function isSubscribed(igUserId: string, token: string): Promise<boolean | null> {
+  try {
+    const response = await fetch(
+      `${GRAPH}/${igUserId}/subscribed_apps?access_token=${encodeURIComponent(token)}`
+    );
+    if (!response.ok) return null;
+    const body = (await response.json().catch(() => null)) as { data?: unknown[] } | null;
+    return Array.isArray(body?.data) && body.data.length > 0;
+  } catch {
+    return null;
+  }
+}
+
+/**
  * The app-scoped id for an account connected before it was stored.
  *
  * Connections made earlier have it null, which leaves every messaging
