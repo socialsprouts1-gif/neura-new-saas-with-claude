@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft, ArrowRight } from "lucide-react";
-import { GUIDES, guideBySlug, guideSlugs } from "@/lib/guides";
+import { GUIDES, guideBySlug, guideSlugs, lengthLabel } from "@/lib/guides";
 import GuideBlock from "../GuideBlocks";
 import { GUIDE_ICONS } from "../page";
 
@@ -48,7 +48,7 @@ export default async function GuidePage({ params }: { params: Promise<{ slug: st
           </div>
           <h1 className="text-2xl md:text-3xl font-bold mb-3 leading-tight">{guide.title}</h1>
           <p className="text-[15px] text-white/55 leading-relaxed">{guide.summary}</p>
-          <p className="text-[12px] text-white/30 mt-3">{guide.minutes} min read</p>
+          <p className="text-[12px] text-white/30 mt-3">{lengthLabel(guide)}</p>
         </header>
 
         <div className="space-y-7">

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { GUIDES, guideBySlug, guideSlugs, totalMinutes } from "../src/lib/guides.ts";
+import { GUIDES, guideBySlug, guideSlugs, lengthLabel, timecode, totalMinutes } from "../src/lib/guides.ts";
 
 // A handbook with a dead link or an empty section in it is worse than no
 // handbook: the reader concludes the product is unfinished rather than
@@ -135,8 +135,67 @@ test("the two guides people start with carry marks, not bare dots", () => {
 });
 
 test("every icon is one the page knows how to render", () => {
-  const known = new Set(["map", "clock", "split", "rocket", "lightbulb", "inbox", "bot"]);
+  const known = new Set(["map", "clock", "split", "rocket", "lightbulb", "inbox", "bot", "play"]);
   for (const guide of GUIDES) {
     assert.ok(known.has(guide.icon), `${guide.slug} asks for an icon that does not exist`);
   }
+});
+
+test("the tour's chapters are in order and inside the film", () => {
+  for (const guide of GUIDES) {
+    for (const block of guide.blocks) {
+      if (block.kind !== "video") continue;
+      assert.ok(block.tracks.length > 0, `${guide.slug} has a video with no file`);
+      assert.ok(block.chapters.length > 1, `${guide.slug} has a chapter list of one`);
+      assert.equal(block.chapters[0].at, 0, `${guide.slug} does not start at the beginning`);
+      block.chapters.forEach((chapter, index) => {
+        assert.ok(chapter.label.trim(), `${guide.slug} has an unlabelled chapter`);
+        assert.ok(chapter.at < block.seconds, `${guide.slug} points past the end of the film`);
+        if (index > 0) {
+          assert.ok(
+            chapter.at > block.chapters[index - 1].at,
+            `${guide.slug} has chapters out of order`
+          );
+        }
+      });
+    }
+  }
+});
+
+test("every video the guides offer is actually published", async () => {
+  // A chapter list in front of a 404 is worse than no video: the reader
+  // concludes the product is broken rather than that one file is.
+  const { existsSync } = await import("node:fs");
+  for (const guide of GUIDES) {
+    for (const block of guide.blocks) {
+      if (block.kind !== "video") continue;
+      for (const track of block.tracks) {
+        for (const file of [track.src, track.poster]) {
+          assert.match(file, /^\/[a-z0-9/._-]+$/, `${guide.slug}: "${file}" is not a public path`);
+          assert.ok(
+            existsSync(new URL("../public" + file, import.meta.url)),
+            `${guide.slug} points at ${file}, which is not in public/`
+          );
+        }
+      }
+    }
+  }
+});
+
+test("timecodes read the way a chapter list reads", () => {
+  assert.equal(timecode(0), "0:00");
+  assert.equal(timecode(9), "0:09");
+  assert.equal(timecode(72), "1:12");
+  assert.equal(timecode(180), "3:00");
+  assert.equal(timecode(-5), "0:00");
+});
+
+test("a film is a watch and a page is a read", () => {
+  const tour = guideBySlug("watch-the-tour");
+  assert.ok(tour);
+  assert.equal(lengthLabel(tour), "3 min watch");
+
+  const page = guideBySlug("how-it-works");
+  assert.ok(page);
+  assert.match(lengthLabel(page), /min read$/);
 });

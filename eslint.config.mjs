@@ -14,6 +14,16 @@ const eslintConfig = defineConfig([
     "next-env.d.ts",
   ]),
   {
+    // The film's build scripts. They run in plain Node, from the command
+    // line, never in the browser and never in the bundle — so CommonJS is
+    // what they are and `require` is how they say it. The rest of the
+    // config is about app code and applies to them unchanged.
+    files: ["tools/**/*.cjs"],
+    rules: {
+      "@typescript-eslint/no-require-imports": "off",
+    },
+  },
+  {
     rules: {
       // A leading underscore is how this codebase already says "required by
       // the signature, deliberately unused" — a server action has to accept

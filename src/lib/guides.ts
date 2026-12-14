@@ -58,7 +58,24 @@ export type Block =
   /** Short, high-value facts. The cheat codes. */
   | { kind: "tips"; title?: string; tips: Array<{ title: string; body: string }> }
   /** Something that will bite them. */
-  | { kind: "warn"; body: string };
+  | { kind: "warn"; body: string }
+  /**
+   * The tour, as a film.
+   *
+   * One cut per language rather than one file with subtitles: the words
+   * are drawn into the picture, which is what makes it readable with the
+   * sound off — and most people watch it with the sound off, on a phone,
+   * between two other things.
+   */
+  | {
+      kind: "video";
+      /** Cuts of the same film. The first one is what plays by default. */
+      tracks: Array<{ label: string; src: string; poster: string }>;
+      /** Where each part starts, in seconds, so nobody has to scrub. */
+      chapters: Array<{ at: number; label: string }>;
+      /** How long the film runs, in seconds. */
+      seconds: number;
+    };
 
 export interface Guide {
   slug: string;
@@ -67,13 +84,74 @@ export interface Guide {
   summary: string;
   /** Which lucide icon the page picks. Kept as a name, not a component,
    *  so this module stays plain data and testable. */
-  icon: "map" | "clock" | "split" | "rocket" | "lightbulb" | "inbox" | "bot";
+  icon: "map" | "clock" | "split" | "rocket" | "lightbulb" | "inbox" | "bot" | "play";
   /** Roughly how long it takes to read. Shown so nobody is ambushed. */
   minutes: number;
   blocks: Block[];
 }
 
 export const GUIDES: Guide[] = [
+  // -------------------------------------------------------------- the film
+  {
+    slug: "watch-the-tour",
+    title: "Watch: Neura Chat in 3 minutes",
+    summary:
+      "The whole product as a short film — what happens when a customer messages you, the inbox, the three kinds of bot, broadcasts and Instagram. In English or Hinglish.",
+    icon: "play",
+    minutes: 3,
+    blocks: [
+      {
+        kind: "text",
+        body: "Three minutes, start to finish. Send it to anybody who is about to use the app for the first time — it is quicker than explaining it, and it says the same thing every time. The words are on the screen, so it reads fine with the sound off.",
+      },
+      {
+        kind: "video",
+        seconds: 180,
+        tracks: [
+          {
+            label: "English",
+            src: "/guides/neura-chat-tour-en.mp4",
+            poster: "/guides/neura-chat-tour-en.jpg",
+          },
+          {
+            label: "Hinglish",
+            src: "/guides/neura-chat-tour-hi.mp4",
+            poster: "/guides/neura-chat-tour-hi.jpg",
+          },
+        ],
+        chapters: [
+          { at: 0, label: "Start here" },
+          { at: 9, label: "The problem" },
+          { at: 26, label: "What happens when a message arrives" },
+          { at: 50, label: "The inbox" },
+          { at: 72, label: "Three kinds of bot" },
+          { at: 104, label: "Broadcasts and the 24-hour rule" },
+          { at: 128, label: "Instagram" },
+          { at: 150, label: "Everything else" },
+          { at: 168, label: "Start here today" },
+        ],
+      },
+      {
+        kind: "tips",
+        title: "Where to go after watching",
+        tips: [
+          {
+            title: "Get your first bot live in 15 minutes",
+            body: "The film says start with one bot. That guide is the one that walks you through it, step by step.",
+          },
+          {
+            title: "The 24-hour rule",
+            body: "The one WhatsApp rule behind most of the errors people hit. Worth ten minutes before you send your first campaign.",
+          },
+          {
+            title: "Send this video to your staff",
+            body: "Anybody you give an account to can open this page and watch it. They do not need you to explain the app first.",
+          },
+        ],
+      },
+    ],
+  },
+
   // ---------------------------------------------------------------- the map
   {
     slug: "how-it-works",
@@ -405,6 +483,25 @@ export function guideBySlug(slug: string): Guide | null {
 /** Every slug, for the static params of the guide route. */
 export function guideSlugs(): string[] {
   return GUIDES.map((guide) => guide.slug);
+}
+
+/**
+ * "3 min watch" or "4 min read".
+ *
+ * A film and a page both take minutes, and the card has to say which
+ * kind of minutes they are: somebody with headphones on and somebody on
+ * a train want opposite things from the same number.
+ */
+export function lengthLabel(guide: Guide): string {
+  const watchable = guide.blocks.some((block) => block.kind === "video");
+  return `${guide.minutes} min ${watchable ? "watch" : "read"}`;
+}
+
+/** "2:24" from a number of seconds, for a chapter list. */
+export function timecode(seconds: number): string {
+  const whole = Math.max(0, Math.floor(seconds));
+  const minutes = Math.floor(whole / 60);
+  return `${minutes}:${String(whole % 60).padStart(2, "0")}`;
 }
 
 /** Total reading time, for the index. */

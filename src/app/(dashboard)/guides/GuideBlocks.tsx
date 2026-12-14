@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import BrandLogo from "@/components/ui/BrandLogo";
 import type { Block, LaneMark } from "@/lib/guides";
+import VideoBlock from "./VideoBlock";
 
 /**
  * The glyph a flow box wears.
@@ -91,6 +92,9 @@ const TONE: Record<string, { ring: string; text: string; dot: string; tint: stri
 
 export default function GuideBlock({ block }: { block: Block }) {
   switch (block.kind) {
+    case "video":
+      return <VideoBlock block={block} />;
+
     case "text":
       return (
         <p className="text-[15px] leading-[1.75] text-white/70 max-w-[62ch]">{block.body}</p>

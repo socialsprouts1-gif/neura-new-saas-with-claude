@@ -6,12 +6,13 @@ import {
   Inbox,
   Lightbulb,
   Map,
+  PlayCircle,
   Rocket,
   Split,
   type LucideIcon,
 } from "lucide-react";
 import { PageHeader } from "@/components/ui/primitives";
-import { GUIDES, totalMinutes, type Guide } from "@/lib/guides";
+import { GUIDES, lengthLabel, totalMinutes, type Guide } from "@/lib/guides";
 
 // The manual, in the sidebar rather than in a support email.
 //
@@ -30,6 +31,7 @@ export const GUIDE_ICONS: Record<Guide["icon"], LucideIcon> = {
   lightbulb: Lightbulb,
   inbox: Inbox,
   bot: Bot,
+  play: PlayCircle,
 };
 
 export default function GuidesPage() {
@@ -70,7 +72,7 @@ export default function GuidesPage() {
               <p className="text-[14px] leading-relaxed text-white/50 flex-1">{guide.summary}</p>
 
               <div className="flex items-center gap-1.5 mt-4 text-[12px] text-white/35">
-                {guide.minutes} min read
+                {lengthLabel(guide)}
                 <ArrowRight className="w-3 h-3 group-hover:translate-x-0.5 transition-transform" />
               </div>
             </Link>
