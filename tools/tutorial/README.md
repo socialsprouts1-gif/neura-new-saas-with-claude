@@ -1,0 +1,59 @@
+# The tutorial film
+
+The three-minute tour that plays on **Guides → Watch: Neura Chat in 3 minutes**.
+
+It is not a screen recording. Every frame is drawn in a browser from the
+timeline in `script.js`, screenshotted, and encoded. That means a re-cut
+costs a few minutes and differs from the last one only where the product
+does — which is the whole reason to build it this way rather than to
+record somebody clicking around once and never be able to change it.
+
+## The pieces
+
+| File | What it is |
+| --- | --- |
+| `script.js` | The timeline: every scene's start, end, on-screen words and narration, in English and Hinglish. The one file to edit. |
+| `stage.html` | The renderer. Opens at 1920×1080 and draws whatever frame it is told to. Nothing animates on its own, so two runs are identical. |
+| `render.cjs` | Drives the stage frame by frame and hands the frames to ffmpeg. |
+| `sample.cjs` | A handful of frames, for looking at a change without rendering 5,400. |
+| `narration.cjs` | Prints the narration script. |
+| `narration.md` | The printed script, for recording a voiceover. Generated — do not edit. |
+| `fonts/` | Space Grotesk, the product's own typeface, so the film is set in it. |
+
+## Changing it
+
+```bash
+cd tools/tutorial
+
+# look at one frame per scene first — seconds, not minutes
+node sample.cjs /tmp/look en
+
+# then cut the whole thing (about 8 minutes per language)
+node render.cjs en /tmp/tour
+node render.cjs hi /tmp/tour
+
+# and publish what it made
+cp /tmp/tour/*/neura-chat-tour-*.{mp4,jpg} ../../public/guides/
+
+# keep the recording script in step with the timeline
+node narration.cjs > narration.md
+```
+
+The chapter list on the guide page is in `src/lib/guides.ts` and has to
+match the scene starts in `script.js`. A test checks the files exist and
+that the chapters are in order, but nothing can check that a chapter
+label still describes what is on screen at that second — so read it.
+
+## Sound
+
+The film is cut silent, with an empty stereo track so that players and
+uploaders behave and so a voiceover has somewhere to go. The words are
+drawn into the picture on purpose: most people watch this on a phone with
+the sound off.
+
+To add narration later, record `narration.md` scene by scene and mix:
+
+```bash
+ffmpeg -i neura-chat-tour-en.mp4 -i voice-en.m4a \
+  -c:v copy -map 0:v:0 -map 1:a:0 -shortest neura-chat-tour-en-voiced.mp4
+```
