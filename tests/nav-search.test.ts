@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { MAX_RESULTS, rankLinks, score, type NavLink } from "../src/lib/nav-search.ts";
+import { MAX_RESULTS, allDestinations, rankLinks, score, type NavLink } from "../src/lib/nav-search.ts";
 
 const LINKS: NavLink[] = [
   { label: "Dashboard", href: "/overview", group: "Platform" },
@@ -68,4 +68,22 @@ test("the list is capped so it stays readable", () => {
   }));
   assert.equal(rankLinks(many, "screen").length, MAX_RESULTS);
   assert.equal(rankLinks(many, "screen", 3).length, 3);
+});
+
+test("the search also reaches screens that are not in the rail", () => {
+  const rail: NavLink[] = [{ label: "Instagram", href: "/instagram", group: "Channels and bots" }];
+  const all = allDestinations(rail);
+
+  const [best] = rankLinks(all, "results");
+  assert.equal(best.href, "/instagram/results");
+  assert.equal(best.parent, "Instagram");
+});
+
+test("a screen that later joins the rail is not listed twice", () => {
+  const rail: NavLink[] = [
+    { label: "Instagram", href: "/instagram", group: "Channels and bots" },
+    { label: "Instagram results", href: "/instagram/results", group: "Channels and bots" },
+  ];
+  const hrefs = allDestinations(rail).map((link) => link.href);
+  assert.equal(hrefs.filter((href) => href === "/instagram/results").length, 1);
 });

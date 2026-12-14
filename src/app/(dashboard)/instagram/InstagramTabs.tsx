@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { ArrowUpRight, Inbox, MessageSquare, Settings2 } from "lucide-react";
+import { ArrowUpRight, Inbox, MessageSquare, Settings2, TrendingUp } from "lucide-react";
 
 // Instagram's own sections, inside Instagram.
 //
@@ -19,6 +19,7 @@ import { ArrowUpRight, Inbox, MessageSquare, Settings2 } from "lucide-react";
 const TABS = [
   { href: "/instagram", label: "Overview", icon: Settings2, exact: true },
   { href: "/instagram/comments", label: "Comments", icon: MessageSquare, exact: false },
+  { href: "/instagram/results", label: "Results", icon: TrendingUp, exact: false },
   { href: "/inbox?channel=instagram", label: "Inbox", icon: Inbox, exact: false, away: true },
 ];
 

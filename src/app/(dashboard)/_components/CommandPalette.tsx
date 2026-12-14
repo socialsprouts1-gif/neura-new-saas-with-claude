@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "reac
 import { useRouter } from "next/navigation";
 import { CornerDownLeft, Search } from "lucide-react";
 import { NAV_LINKS } from "./Sidebar";
-import { rankLinks } from "@/lib/nav-search";
+import { allDestinations, rankLinks } from "@/lib/nav-search";
 
 // Jump to any screen by typing part of its name.
 //
@@ -23,7 +23,10 @@ export default function CommandPalette() {
   const [cursor, setCursor] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
 
-  const results = useMemo(() => rankLinks(NAV_LINKS, query), [query]);
+  // The rail plus the screens that live inside a section, built once:
+  // the rail's own list is fixed for the life of the page.
+  const destinations = useMemo(() => allDestinations(NAV_LINKS), []);
+  const results = useMemo(() => rankLinks(destinations, query), [destinations, query]);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {

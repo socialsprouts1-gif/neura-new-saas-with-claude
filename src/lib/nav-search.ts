@@ -21,6 +21,47 @@ export interface NavLink {
 export const MAX_RESULTS = 8;
 
 /**
+ * Screens that live inside another screen rather than in the rail.
+ *
+ * Instagram's own tabs are the reason this exists: they were kept out of
+ * the sidebar on purpose, so that one channel does not take four rows of
+ * a rail that already has twenty — but somebody who types "comments"
+ * still means a screen, and the search should find it.
+ */
+export const EXTRA_DESTINATIONS: NavLink[] = [
+  {
+    label: "Comments",
+    href: "/instagram/comments",
+    group: "Channels and bots",
+    parent: "Instagram",
+  },
+  {
+    label: "Results",
+    href: "/instagram/results",
+    group: "Channels and bots",
+    parent: "Instagram",
+  },
+  {
+    label: "Instagram messages",
+    href: "/inbox?channel=instagram",
+    group: "Channels and bots",
+    parent: "Inbox",
+  },
+];
+
+/**
+ * Everything the search can reach: the rail, plus the screens inside it.
+ *
+ * A screen already in the rail is not repeated, so adding one to the
+ * sidebar later quietly removes the duplicate rather than showing the
+ * same destination twice.
+ */
+export function allDestinations(nav: NavLink[]): NavLink[] {
+  const already = new Set(nav.map((link) => link.href));
+  return [...nav, ...EXTRA_DESTINATIONS.filter((link) => !already.has(link.href))];
+}
+
+/**
  * Every letter of the query, in order, somewhere in the text.
  *
  * What makes "wapay" find "WA Pay" and "igcom" find Instagram comments,
