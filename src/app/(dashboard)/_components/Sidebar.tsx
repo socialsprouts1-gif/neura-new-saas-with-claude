@@ -37,6 +37,8 @@ import {
   Wallet,
 } from "lucide-react";
 import { ClaudeGlyph, InstagramGlyph } from "@/components/landing/BrandGlyphs";
+import type { NavLink } from "@/lib/nav-search";
+import { CommandPaletteButton } from "./CommandPalette";
 
 // The navigation, in the order the product presents it. One heading, then
 // a flat list in which Leads, Manage and Invoice expand in place. Anything
@@ -58,7 +60,7 @@ interface NavItem {
    * same way and the only thing the sidebar needs of either is that it
    * accepts the sizing class.
    */
-  icon: (props: { className?: string }) => ReactNode;
+  icon: (props: { className?: string; strokeWidth?: number }) => ReactNode;
   label: string;
   href: string;
   soon?: boolean;
@@ -73,6 +75,15 @@ interface NavItem {
   needsCourier?: boolean;
   children?: NavChild[];
 }
+
+/**
+ * The line weight every icon in the rail is drawn at.
+ *
+ * Lucide's default is 2, which at this size is a thick line that reads
+ * as a toy next to the rest of the interface. The active row goes back
+ * to 2: on a filled accent pill a thin glyph disappears.
+ */
+const ICON_WEIGHT = 1.75;
 
 const PLATFORM: NavItem[] = [
   { icon: LayoutDashboard, label: "Dashboard", href: "/overview" },
@@ -95,64 +106,134 @@ const PLATFORM: NavItem[] = [
   { icon: LifeBuoy, label: "My support", href: "/support" },
 ];
 
-const MAIN: NavItem[] = [
+interface NavSection {
+  heading: string;
+  items: NavItem[];
+}
+
+/**
+ * The rest of the rail, in named groups.
+ *
+ * It was one unbroken list of nineteen rows, which is a list nobody
+ * reads: by the sixth item you are scanning rather than looking, and the
+ * thing you want is found by remembering roughly how far down it sits.
+ * Nothing is hidden here — every row that was in the list is still in
+ * the list — but three headings turn one wall of text into three short
+ * ones, and that is the whole of the difference.
+ */
+const MAIN_SECTIONS: NavSection[] = [
   {
-    icon: Settings,
-    label: "Manage",
-    href: "/templates",
-    children: [
-      { label: "Whatsapp Templates", href: "/templates" },
-      { label: "Groups", href: "/groups" },
-      { label: "Contacts", href: "/contacts" },
-      { label: "Transactions", href: "/transactions" },
-      { label: "Campaigns", href: "/campaigns" },
-      { label: "Whatsapp Forms", href: "/forms" },
-      { label: "Canned Messages", href: "/canned-messages" },
-      { label: "Tags", href: "/tags" },
-      { label: "Columns", href: "/columns" },
-      { label: "Opts Management", href: "/opts" },
-      { label: "Automations", href: "/automations" },
+    heading: "Business",
+    items: [
+      {
+        icon: Settings,
+        label: "Manage",
+        href: "/templates",
+        children: [
+          { label: "Whatsapp Templates", href: "/templates" },
+          { label: "Groups", href: "/groups" },
+          { label: "Contacts", href: "/contacts" },
+          { label: "Transactions", href: "/transactions" },
+          { label: "Campaigns", href: "/campaigns" },
+          { label: "Whatsapp Forms", href: "/forms" },
+          { label: "Canned Messages", href: "/canned-messages" },
+          { label: "Tags", href: "/tags" },
+          { label: "Columns", href: "/columns" },
+          { label: "Opts Management", href: "/opts" },
+          { label: "Automations", href: "/automations" },
+        ],
+      },
+      {
+        icon: DollarSign,
+        label: "Invoice",
+        href: "/invoice/list",
+        children: [
+          { label: "Invoices", href: "/invoice/list" },
+          { label: "Recurring", href: "/invoice/recurring" },
+          { label: "Settings", href: "/invoice/settings" },
+        ],
+      },
+      { icon: ShoppingBag, label: "Commerce", href: "/commerce" },
+      // Only once a courier account is connected. A shipping screen with
+      // no courier behind it is a screen where every button fails.
+      { icon: Truck, label: "Shipments", href: "/shipments", needsCourier: true },
+      { icon: Wallet, label: "WA Pay", href: "/wa-pay" },
+      { icon: ImageIcon, label: "Gallery", href: "/gallery" },
     ],
   },
   {
-    icon: DollarSign,
-    label: "Invoice",
-    href: "/invoice/list",
-    children: [
-      { label: "Invoices", href: "/invoice/list" },
-      { label: "Recurring", href: "/invoice/recurring" },
-      { label: "Settings", href: "/invoice/settings" },
+    heading: "Channels and bots",
+    items: [
+      { icon: Plug, label: "Integrations", href: "/integrations" },
+      // Its own line rather than a card inside Integrations: a business
+      // that has never heard of it will not go looking, and this is the
+      // one feature people tell each other about.
+      { icon: ClaudeGlyph, label: "Connect to Claude", href: "/connect-claude" },
+      // Next to Integrations because that is where somebody looks for it,
+      // and the two answer the same question from opposite ends: that one
+      // connects a service we support, this one lets any system at all
+      // tell us what happened.
+      { icon: Radio, label: "Connections", href: "/connections" },
+      { icon: InstagramGlyph, label: "Instagram", href: "/instagram" },
+      { icon: HelpCircle, label: "FAQ Bot", href: "/faq-bot" },
+      { icon: Bot, label: "Chatbot", href: "/chatbot" },
+      { icon: Sparkles, label: "AI Assistant", href: "/ai-assistant" },
     ],
   },
-  { icon: Plug, label: "Integrations", href: "/integrations" },
-  // Its own line rather than a card inside Integrations: a business that
-  // has never heard of it will not go looking, and this is the one feature
-  // people tell each other about.
-  { icon: ClaudeGlyph, label: "Connect to Claude", href: "/connect-claude" },
-  // Next to Integrations because that is where somebody looks for it,
-  // and the two answer the same question from opposite ends: that one
-  // connects a service we support, this one lets any system at all tell
-  // us what happened.
-  { icon: Radio, label: "Connections", href: "/connections" },
-  { icon: ShoppingBag, label: "Commerce", href: "/commerce" },
-  // Only once a courier account is connected. A shipping screen with
-  // no courier behind it is a screen where every button fails.
-  { icon: Truck, label: "Shipments", href: "/shipments", needsCourier: true },
-  { icon: Wallet, label: "WA Pay", href: "/wa-pay" },
-  { icon: ImageIcon, label: "Gallery", href: "/gallery" },
-  { icon: InstagramGlyph, label: "Instagram", href: "/instagram" },
-  { icon: HelpCircle, label: "FAQ Bot", href: "/faq-bot" },
-  { icon: Bot, label: "Chatbot", href: "/chatbot" },
-  { icon: Sparkles, label: "AI Assistant", href: "/ai-assistant" },
-  { icon: Building2, label: "Organizations", href: "/organizations" },
-  { icon: Code2, label: "API Endpoints", href: "/api-endpoints" },
-  { icon: CreditCard, label: "Billing", href: "/billing" },
-  { icon: Wallet, label: "WhatsApp Wallet", href: "/wallet" },
-  // Last, under Billing. Reference rather than daily work — somebody who
-  // needs it goes looking, and it should not sit between the Dashboard
-  // and the Inbox for everyone who does not.
-  { icon: BookOpen, label: "Guides", href: "/guides" },
-  { icon: Settings, label: "Settings", href: "/settings" },
+  {
+    heading: "Account",
+    items: [
+      { icon: Building2, label: "Organizations", href: "/organizations" },
+      { icon: Code2, label: "API Endpoints", href: "/api-endpoints" },
+      { icon: CreditCard, label: "Billing", href: "/billing" },
+      { icon: Wallet, label: "WhatsApp Wallet", href: "/wallet" },
+      // Reference rather than daily work — somebody who needs it goes
+      // looking, and it should not sit between the Dashboard and the
+      // Inbox for everyone who does not.
+      { icon: BookOpen, label: "Guides", href: "/guides" },
+      { icon: Settings, label: "Settings", href: "/settings" },
+    ],
+  },
+];
+
+/**
+ * Every destination in the rail, flattened, for the command palette.
+ *
+ * Built from the same two lists the sidebar renders, so a screen added
+ * to the menu is searchable without anybody remembering to add it here
+ * as well — which is exactly the kind of thing nobody remembers.
+ */
+export const NAV_LINKS: NavLink[] = [
+  ...PLATFORM.flatMap((item) =>
+    item.children
+      ? item.children
+          .filter((child) => !child.soon)
+          .map((child) => ({
+            label: child.label,
+            href: child.href,
+            group: "Platform",
+            parent: item.label,
+          }))
+      : item.soon
+        ? []
+        : [{ label: item.label, href: item.href, group: "Platform" }]
+  ),
+  ...MAIN_SECTIONS.flatMap((section) =>
+    section.items.flatMap((item) =>
+      item.children
+        ? item.children
+            .filter((child) => !child.soon)
+            .map((child) => ({
+              label: child.label,
+              href: child.href,
+              group: section.heading,
+              parent: item.label,
+            }))
+        : item.soon
+          ? []
+          : [{ label: item.label, href: item.href, group: section.heading }]
+    )
+  ),
 ];
 
 /**
@@ -193,11 +274,20 @@ export function SidebarNav({
       .filter((item) => !item.children || item.children.length > 0);
 
   const platform = visible(PLATFORM);
-  const main = visible(MAIN);
+  const sections = MAIN_SECTIONS.map((section) => ({
+    heading: section.heading,
+    items: visible(section.items),
+  })).filter((section) => section.items.length > 0);
 
   return (
     <>
       <nav className="flex-1 overflow-y-auto px-3 py-4 space-y-4 overscroll-contain">
+        {/* Above everything, because the whole point of it is to save
+            reading the rest. */}
+        <div className="mb-4">
+          <CommandPaletteButton />
+        </div>
+
         <div className="text-[11px] font-semibold uppercase tracking-widest text-white/30 px-3 mb-2">
           Platform
         </div>
@@ -207,11 +297,23 @@ export function SidebarNav({
           ))}
         </div>
 
-        <div className="space-y-0.5">
-          {main.map((item) => (
-            <NavEntry key={item.label} item={item} pathname={pathname} onNavigate={onNavigate} />
-          ))}
-        </div>
+        {sections.map((section) => (
+          <div key={section.heading} className="mb-4 last:mb-0">
+            <div className="text-[11px] font-semibold uppercase tracking-widest text-white/30 px-3 mb-2">
+              {section.heading}
+            </div>
+            <div className="space-y-0.5">
+              {section.items.map((item) => (
+                <NavEntry
+                  key={item.label}
+                  item={item}
+                  pathname={pathname}
+                  onNavigate={onNavigate}
+                />
+              ))}
+            </div>
+          </div>
+        ))}
       </nav>
 
       {/* An agency reselling under their own name. Their clients and their
@@ -358,7 +460,10 @@ function NavEntry({
             inside ? "text-accent-ink" : "text-white/60 hover:text-white hover:bg-white/5"
           }`}
         >
-          <item.icon className={`w-4 h-4 flex-shrink-0 ${inside ? "text-accent-ink" : ""}`} />
+          <item.icon
+            strokeWidth={ICON_WEIGHT}
+            className={`w-[18px] h-[18px] flex-shrink-0 ${inside ? "text-accent-ink" : ""}`}
+          />
           {item.label}
           <ChevronRight
             className={`ml-auto w-3.5 h-3.5 transition-transform ${
@@ -412,7 +517,10 @@ function NavEntry({
           : "text-white/60 hover:text-white hover:bg-white/5"
       }`}
     >
-      <item.icon className={`w-4 h-4 flex-shrink-0 ${isActive ? "text-[#0D110D]" : ""}`} />
+      <item.icon
+        strokeWidth={isActive ? 2 : ICON_WEIGHT}
+        className={`w-[18px] h-[18px] flex-shrink-0 ${isActive ? "text-[#0D110D]" : ""}`}
+      />
       {item.label}
       {isActive && <span className="ml-auto w-1.5 h-1.5 rounded-full bg-[#0D110D]" />}
     </Link>

@@ -450,6 +450,49 @@ const MARKS: Record<string, Mark> = {
     ),
   },
 
+  // The last two tiles that were still two grey letters. A catalogue
+  // where twenty-nine entries are logos and two are initials looks like
+  // two entries somebody forgot, which is exactly what it was.
+
+  cashfree: {
+    solid: "#6933FF",
+    art: (
+      <>
+        {/* Money moving: a bold arc with a head on it, which is the
+            shape their mark carries and the one thing that reads at
+            24px. */}
+        <path
+          d="M17.8 8.2A6.6 6.6 0 1 0 19 12"
+          fill="none"
+          stroke="#FFFFFF"
+          strokeWidth="2.4"
+          strokeLinecap="round"
+        />
+        <path
+          d="M14.4 7.6h4v4"
+          fill="none"
+          stroke="#FFFFFF"
+          strokeWidth="2.4"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      </>
+    ),
+  },
+
+  indiamart: {
+    solid: "#FFFFFF",
+    art: (
+      <>
+        {/* A market stall: the awning in their navy, the shopfront
+            under it. */}
+        <path d="M3 7.5 5.1 4h13.8L21 7.5v1.1a2.4 2.4 0 0 1-4.5 1.2 2.4 2.4 0 0 1-4.5 0 2.4 2.4 0 0 1-4.5 0A2.4 2.4 0 0 1 3 8.6V7.5Z" fill="#2D3E88" />
+        <path d="M5 11.6V20h14v-8.4" fill="none" stroke="#2D3E88" strokeWidth="1.8" strokeLinejoin="round" />
+        <rect x="9.6" y="13.8" width="4.8" height="6.2" rx="0.6" fill="#F7A800" />
+      </>
+    ),
+  },
+
   calendly: {
     art: (
       <>

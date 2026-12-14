@@ -3,6 +3,7 @@ import { createClient } from "@/lib/supabase/server";
 import { loadSiteContent } from "@/lib/site-content-server";
 import { appBrand } from "@/lib/app-brand";
 import Sidebar from "./_components/Sidebar";
+import CommandPalette from "./_components/CommandPalette";
 import TopBar from "./_components/TopBar";
 import WalletChip from "./_components/WalletChip";
 import BillingBanner from "./_components/BillingBanner";
@@ -46,6 +47,9 @@ export default async function DashboardLayout({ children }: { children: React.Re
     // "goes up" and cannot be scrolled back to, because the thing that
     // scrolls is inside the shell rather than the page.
     <div className="flex h-dvh bg-[var(--app-bg)] overflow-hidden">
+      {/* Listens for ⌘K anywhere in the product, so it works from a
+          screen whose own search box has the focus. */}
+      <CommandPalette />
       <Sidebar
         isPlatformAdmin={isPlatformAdmin}
         ownsBrand={ownsBrand}

@@ -12,7 +12,18 @@
 // exact mark is ever wanted, each of these takes a real path in its place
 // without anything else changing.
 
-type GlyphProps = { className?: string };
+type GlyphProps = {
+  className?: string;
+  /**
+   * Line weight, for the stroked marks.
+   *
+   * Lucide's default of 2 is heavy at the 16px the sidebar draws icons
+   * at: beside a 1.75 rail the hand-drawn glyphs read as a different
+   * set. The filled marks take the prop and ignore it, so every caller
+   * can pass one weight without knowing which is which.
+   */
+  strokeWidth?: number;
+};
 
 /** WhatsApp's bubble-and-handset, the one mark that must be exact. */
 export function WhatsAppGlyph({ className = "w-5 h-5" }: GlyphProps) {
@@ -30,13 +41,13 @@ export function WhatsAppGlyph({ className = "w-5 h-5" }: GlyphProps) {
  * outline, and a solid silhouette of it reads as a generic camera icon at
  * the 20px it sits at in the sidebar.
  */
-export function ClaudeGlyph({ className = "w-5 h-5" }: GlyphProps) {
+export function ClaudeGlyph({ className = "w-5 h-5", strokeWidth = 2.1 }: GlyphProps) {
   return (
     <svg
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
-      strokeWidth="2.1"
+      strokeWidth={strokeWidth}
       strokeLinecap="round"
       className={className}
       aria-hidden="true"
@@ -49,13 +60,13 @@ export function ClaudeGlyph({ className = "w-5 h-5" }: GlyphProps) {
   );
 }
 
-export function InstagramGlyph({ className = "w-5 h-5" }: GlyphProps) {
+export function InstagramGlyph({ className = "w-5 h-5", strokeWidth = 1.9 }: GlyphProps) {
   return (
     <svg
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
-      strokeWidth="1.9"
+      strokeWidth={strokeWidth}
       strokeLinecap="round"
       strokeLinejoin="round"
       className={className}
