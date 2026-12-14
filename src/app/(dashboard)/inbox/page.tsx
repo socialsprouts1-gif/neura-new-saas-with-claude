@@ -29,10 +29,15 @@ function isWindowOpen(lastInboundAt: string | null): boolean {
 export default async function InboxPage({
   searchParams,
 }: {
-  searchParams: Promise<{ c?: string }>;
+  searchParams: Promise<{ c?: string; channel?: string }>;
 }) {
   const { orgId, user } = await requireOrg();
-  const { c: selectedId } = await searchParams;
+  const { c: selectedId, channel: wantedChannel } = await searchParams;
+
+  // Only the two we have. Anything else in the URL opens on everything,
+  // which is what somebody who typed it by hand expects.
+  const initialChannel =
+    wantedChannel === "instagram" || wantedChannel === "whatsapp" ? wantedChannel : undefined;
   const supabase = await createClient();
 
   // Everything that does not depend on anything else, started together.
@@ -295,6 +300,7 @@ export default async function InboxPage({
     <div className="flex h-full min-h-0 overflow-hidden">
       <ConversationList
         rows={rows}
+        initialChannel={initialChannel}
         activeId={active?.id ?? null}
         teammates={teammates}
         allTags={allTags}

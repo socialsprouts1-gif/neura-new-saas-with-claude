@@ -6,6 +6,7 @@ import { requireFeature } from "@/lib/org";
 import { instagramAllowance } from "@/lib/entitlement";
 import { Card } from "@/components/ui/primitives";
 import { InstagramGlyph } from "@/components/landing/BrandGlyphs";
+import InstagramTabs from "./InstagramTabs";
 import { instagramEnv, scopedIdFor, subscribeToWebhooks } from "@/lib/instagram-api";
 import { redirectUri, SCOPES } from "@/lib/instagram";
 import { formatDate } from "@/types/admin";
@@ -182,6 +183,11 @@ export default async function InstagramPage({
           )}
         </div>
       </div>
+
+      {/* Instagram's own sections live here rather than in the sidebar:
+          one entry in the rail, and the screens that belong to this
+          channel behind it. */}
+      <InstagramTabs />
 
       {/* --- what connecting actually asks of them ------------------------
           Two of these three are done inside the Instagram app on their

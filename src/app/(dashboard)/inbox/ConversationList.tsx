@@ -92,6 +92,7 @@ export default function ConversationList({
   currentUserId,
   orgId,
   numbers,
+  initialChannel,
 }: {
   rows: ConversationRow[];
   activeId: string | null;
@@ -101,6 +102,12 @@ export default function ConversationList({
   orgId: string;
   /** Every active number, so the list can be narrowed to some of them. */
   numbers: Array<{ id: string; label: string; status?: string }>;
+  /**
+   * Which channel to open on, from the URL. Lets the Instagram screen
+   * hand somebody an inbox that is already showing Instagram, rather
+   * than every conversation they have and a tab to press.
+   */
+  initialChannel?: "all" | "whatsapp" | "instagram";
 }) {
   const router = useRouter();
 
@@ -124,7 +131,9 @@ export default function ConversationList({
     if (id === activeId) return;
     startNavigation(() => {
       showNow(id);
-      router.push(`/inbox?c=${id}`);
+      // The channel rides along, so a reload of this URL comes back to
+      // the same filtered list rather than to everything.
+      router.push(`/inbox?c=${id}${channel === "all" ? "" : `&channel=${channel}`}`);
     });
   };
 
@@ -135,7 +144,9 @@ export default function ConversationList({
   const [tag, setTag] = useState<string | null>(null);
   const [view, setView] = useState<View>("all");
   const [pickedNumbers, setPickedNumbers] = useState<string[]>([]);
-  const [channel, setChannel] = useState<"all" | "whatsapp" | "instagram">("all");
+  const [channel, setChannel] = useState<"all" | "whatsapp" | "instagram">(
+    initialChannel ?? "all"
+  );
 
   const visible = useMemo(() => {
     const needle = query.trim().toLowerCase();
