@@ -55,16 +55,20 @@ uploaders behave and so a voiceover has somewhere to go. The words are
 drawn into the picture on purpose: most people watch this on a phone with
 the sound off.
 
-The English cut has a voice on it. The Hinglish one does not yet, and
-the player says so under it.
+Both cuts are voiced. Re-cutting the picture does not re-cut the sound,
+so a change to the timeline means mixing both tracks again.
 
-To add one, hand `voice/<lang>/` to a text-to-speech tool or a person,
+To re-do one, hand `voice/<lang>/` to a text-to-speech tool or a person,
 get back **one continuous read of the whole script**, and run:
 
 ```bash
 node mix.cjs hi ~/voice-hi.mp3 /tmp/mix
 cp /tmp/mix/neura-chat-tour-hi.mp4 ../../public/guides/
 ```
+
+It reads the **silent** cut out of `public/guides/`, so re-render the
+picture before mixing — running it over an already-voiced file lays a
+second voice on top of the first.
 
 `mix.cjs` finds the nine lines inside the read and starts each one when
 its scene does. Do not just lay the read over the film from the top: a

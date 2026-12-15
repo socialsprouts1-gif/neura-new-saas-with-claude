@@ -123,7 +123,6 @@ export const GUIDES: Guide[] = [
             label: "Hinglish",
             src: "/guides/neura-chat-tour-hi.mp4",
             poster: "/guides/neura-chat-tour-hi.jpg",
-            note: "words on screen, no voice yet",
           },
         ],
         chapters: [
