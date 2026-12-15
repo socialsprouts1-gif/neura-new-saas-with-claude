@@ -13,6 +13,7 @@ import {
   CalendarCheck,
   Inbox as InboxIcon,
   Lock,
+  Play,
   Send,
   Users,
 } from "lucide-react";
@@ -223,6 +224,11 @@ export default async function DashboardPage({
   const activeBots = (bots ?? []).filter((b) => b.is_active).length;
   const connected = (connections ?? []).some((c) => c.status === "active");
 
+  // Still finding their way around: no number connected yet, or a
+  // fortnight so quiet that nothing has really started. Either way the
+  // three minutes are worth more than another chart.
+  const stillLearning = !connected || sent + received < 25;
+
   // Daily buckets for the activity chart. Built here rather than in SQL so
   // days with no messages still appear — a gap in a bar chart reads as an
   // outage, an empty column reads as a quiet day.
@@ -316,6 +322,36 @@ export default async function DashboardPage({
           A bare total cannot tell "80 messages, steady" from "80
           messages, all of them last Tuesday", and those are different
           businesses. */}
+      {/* The tour, for as long as it is still the most useful thing on
+          this screen.
+          ------------------------------------------------------------
+          A workspace that is sending and receiving every day does not
+          need a card explaining what the product is, so this one lets
+          itself out: it is gone the moment the numbers above say the
+          thing is working. Nobody has to dismiss it, and it is still in
+          Guides for anybody who wants it later. */}
+      {stillLearning && (
+        <Link
+          href="/guides/watch-the-tour"
+          className="group flex items-center gap-3.5 mb-3 rounded-2xl border border-accent/25 bg-accent/8 px-4 py-3.5 hover:border-accent/45 hover:bg-accent/12 transition-colors"
+        >
+          <span className="w-9 h-9 rounded-xl bg-accent text-[#0D110D] flex items-center justify-center flex-shrink-0">
+            <Play className="w-4 h-4 ml-0.5" fill="currentColor" />
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="block text-sm font-semibold">Watch: Neura Chat in 3 minutes</span>
+            <span className="block text-[13px] text-white/50 leading-relaxed">
+              The whole product as a short film — in English or Hinglish. Quicker than reading,
+              and you can send it to your staff.
+            </span>
+          </span>
+          <span className="hidden sm:inline-flex items-center gap-1.5 text-sm font-medium text-accent-ink flex-shrink-0">
+            Watch
+            <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition-transform" />
+          </span>
+        </Link>
+      )}
+
       {/* The one feature nobody finds by looking. It lives in the sidebar
           and in Integrations, and neither is where somebody is when the
           thought "could I just ask for this?" occurs to them. */}
