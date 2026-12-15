@@ -20,6 +20,7 @@ record somebody clicking around once and never be able to change it.
 | `narration.md` | The printed script, for recording a voiceover. Generated — do not edit. |
 | `voice.cjs` | Writes `voice/` — the narration split one file per scene, for a text-to-speech tool. |
 | `voice/` | What to hand to whoever makes the voice: nine clips per language, each with the seconds it has to fit. Generated. |
+| `mix.cjs` | Lays a finished voiceover onto the film, line by line. |
 | `fonts/` | Space Grotesk, the product's own typeface, so the film is set in it. |
 
 ## Changing it
@@ -54,9 +55,23 @@ uploaders behave and so a voiceover has somewhere to go. The words are
 drawn into the picture on purpose: most people watch this on a phone with
 the sound off.
 
-To add narration later, record `narration.md` scene by scene and mix:
+The English cut has a voice on it. The Hinglish one does not yet, and
+the player says so under it.
+
+To add one, hand `voice/<lang>/` to a text-to-speech tool or a person,
+get back **one continuous read of the whole script**, and run:
 
 ```bash
-ffmpeg -i neura-chat-tour-en.mp4 -i voice-en.m4a \
-  -c:v copy -map 0:v:0 -map 1:a:0 -shortest neura-chat-tour-en-voiced.mp4
+node mix.cjs hi ~/voice-hi.mp3 /tmp/mix
+cp /tmp/mix/neura-chat-tour-hi.mp4 ../../public/guides/
 ```
+
+`mix.cjs` finds the nine lines inside the read and starts each one when
+its scene does. Do not just lay the read over the film from the top: a
+read is shorter than the film, so by the third scene it is describing a
+picture that went by twenty seconds ago.
+
+It prints how far each line is from the length its words predict. Within
+a second or two is normal. A line several seconds out means a split
+landed mid-sentence — listen to that clip before publishing. It refuses
+outright if a line would run past its scene.

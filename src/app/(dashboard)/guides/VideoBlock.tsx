@@ -155,6 +155,7 @@ export default function VideoBlock({ block }: { block: VideoData }) {
 
       <figcaption className="text-[12px] text-white/30 mt-3">
         {timecode(block.seconds)} · {current.label}
+        {current.note && ` · ${current.note}`}
       </figcaption>
     </figure>
   );

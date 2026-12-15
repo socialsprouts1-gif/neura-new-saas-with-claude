@@ -70,7 +70,13 @@ export type Block =
   | {
       kind: "video";
       /** Cuts of the same film. The first one is what plays by default. */
-      tracks: Array<{ label: string; src: string; poster: string }>;
+      tracks: Array<{
+        label: string;
+        src: string;
+        poster: string;
+        /** Said under the player when this cut comes with a caveat. */
+        note?: string;
+      }>;
       /** Where each part starts, in seconds, so nobody has to scrub. */
       chapters: Array<{ at: number; label: string }>;
       /** How long the film runs, in seconds. */
@@ -117,6 +123,7 @@ export const GUIDES: Guide[] = [
             label: "Hinglish",
             src: "/guides/neura-chat-tour-hi.mp4",
             poster: "/guides/neura-chat-tour-hi.jpg",
+            note: "words on screen, no voice yet",
           },
         ],
         chapters: [
