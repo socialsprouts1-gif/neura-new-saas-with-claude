@@ -18,6 +18,8 @@ record somebody clicking around once and never be able to change it.
 | `sample.cjs` | A handful of frames, for looking at a change without rendering 5,400. |
 | `narration.cjs` | Prints the narration script. |
 | `narration.md` | The printed script, for recording a voiceover. Generated — do not edit. |
+| `voice.cjs` | Writes `voice/` — the narration split one file per scene, for a text-to-speech tool. |
+| `voice/` | What to hand to whoever makes the voice: nine clips per language, each with the seconds it has to fit. Generated. |
 | `fonts/` | Space Grotesk, the product's own typeface, so the film is set in it. |
 
 ## Changing it
@@ -35,8 +37,9 @@ node render.cjs hi /tmp/tour
 # and publish what it made
 cp /tmp/tour/*/neura-chat-tour-*.{mp4,jpg} ../../public/guides/
 
-# keep the recording script in step with the timeline
+# keep the recording scripts in step with the timeline
 node narration.cjs > narration.md
+node voice.cjs
 ```
 
 The chapter list on the guide page is in `src/lib/guides.ts` and has to
