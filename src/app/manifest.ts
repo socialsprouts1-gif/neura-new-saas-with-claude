@@ -9,6 +9,16 @@ import type { MetadataRoute } from "next";
 // start_url is the dashboard rather than the marketing page. Somebody
 // who installed this already decided; opening them on a page selling it
 // to them is a small insult every single morning.
+//
+// The dashboard is /overview. This used to say /dashboard, the old demo
+// page, which only redirects there — one wasted round trip on every
+// launch. `id` keeps the old value on purpose: it is what the browser uses
+// to recognise an install it already has, so phones that installed it
+// then pick this up as an update to the same app rather than a new one.
+//
+// Colours match the top bar, so the phone's status bar reads as part of
+// the app rather than a stripe above it. The background is the icon's
+// own backdrop, which is what the splash screen shows behind it.
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
@@ -16,12 +26,17 @@ export default function manifest(): MetadataRoute.Manifest {
     short_name: "Neura Chat",
     description:
       "Answer WhatsApp and Instagram automatically. Chatbots, an AI assistant, a shared inbox and campaigns, in one place.",
-    start_url: "/dashboard",
+    id: "/dashboard",
+    start_url: "/overview",
     scope: "/",
     display: "standalone",
-    orientation: "portrait-primary",
+    // Not locked. A tablet or a folded-out phone held sideways is a
+    // perfectly good way to read an inbox, and Android 16 ignores the
+    // lock on large screens anyway.
+    orientation: "any",
     background_color: "#0A0A0F",
-    theme_color: "#0A0A0F",
+    theme_color: "#FDFDFD",
+    lang: "en",
     categories: ["business", "productivity"],
     icons: [
       { src: "/icon-192.png", sizes: "192x192", type: "image/png", purpose: "any" },
@@ -33,7 +48,7 @@ export default function manifest(): MetadataRoute.Manifest {
     shortcuts: [
       { name: "Inbox", url: "/inbox", description: "Your conversations" },
       { name: "Instagram", url: "/instagram", description: "Comment and DM automations" },
-      { name: "Dashboard", url: "/dashboard", description: "Today at a glance" },
+      { name: "Dashboard", url: "/overview", description: "Today at a glance" },
     ],
   };
 }

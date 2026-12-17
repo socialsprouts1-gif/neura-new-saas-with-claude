@@ -9,7 +9,9 @@
 // the network. The only thing this adds is an installable app and a
 // readable screen when the phone has no signal.
 
-const CACHE = "neura-shell-v1";
+// Bumped whenever offline.html changes: a new name makes every phone
+// fetch the new page on update, and `activate` below deletes the old one.
+const CACHE = "neura-shell-v2";
 const OFFLINE_URL = "/offline.html";
 
 self.addEventListener("install", (event) => {

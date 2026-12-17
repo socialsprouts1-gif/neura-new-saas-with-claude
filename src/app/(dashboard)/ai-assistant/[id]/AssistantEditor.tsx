@@ -74,7 +74,7 @@ export default function AssistantEditor({
           </Link>
           <div className="min-w-0">
             <nav className="text-xs text-white/40 mb-1">
-              <Link href="/dashboard" className="hover:text-white/70">
+              <Link href="/overview" className="hover:text-white/70">
                 Dashboard
               </Link>
               {" > "}

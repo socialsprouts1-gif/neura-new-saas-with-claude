@@ -70,11 +70,18 @@ const FACEBOOK_DOMAIN_VERIFICATION =
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
-  themeColor: "#050508",
-  // Lets the app paint behind the notch and the home indicator once it
-  // is installed, which is the difference between a web page in a
-  // chromeless window and something that looks native.
-  viewportFit: "cover",
+  // The top bar's own colour in each theme, so the phone's status bar
+  // reads as part of the app rather than a black stripe above a light one.
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#FDFDFD" },
+    { media: "(prefers-color-scheme: dark)", color: "#141814" },
+  ],
+  // No `viewportFit: "cover"`. It asks to paint under the notch, and then
+  // every edge of every screen has to step around it by hand — which
+  // nothing here ever did, so on a phone held sideways the sidebar sat
+  // under the camera, and on an installed iPhone app the top bar sat
+  // under the clock. Without it the phone keeps the page in the visible
+  // area by itself, on every device, with nothing to remember.
 };
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -114,12 +121,14 @@ const metadata: Metadata = {
     apple: [{ url: "/icon-192.png", sizes: "192x192", type: "image/png" }],
   },
   // iOS reads none of the manifest, so the three things it does support
-  // are set here: open without Safari's chrome, name the icon, and keep
-  // the status bar dark against a dark app.
+  // are set here: open without Safari's chrome, name the icon, and give
+  // the status bar its own solid strip. "black-translucent" put white
+  // clock text over a light top bar — unreadable — and slid the page up
+  // underneath it.
   appleWebApp: {
     capable: true,
     title: "Neura Chat",
-    statusBarStyle: "black-translucent",
+    statusBarStyle: "default",
   },
   verification: {
     other: {
