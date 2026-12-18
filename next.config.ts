@@ -4,6 +4,13 @@ const nextConfig: NextConfig = {
   typescript: {
     ignoreBuildErrors: true,
   },
+  experimental: {
+    serverActions: {
+      // A WhatsApp form can carry pictures, which are saved inside the
+      // form itself. The default 1 MB refused a form with three of them.
+      bodySizeLimit: "3mb",
+    },
+  },
   async headers() {
     return [
       {

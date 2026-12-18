@@ -7,35 +7,65 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   AlertTriangle,
+  AlignJustify,
+  AlignLeft,
   ArrowLeft,
+  Asterisk,
+  CalendarDays,
+  Captions,
   Check,
   ChevronDown,
   ChevronUp,
+  CircleDot,
   ExternalLink,
+  FileUp,
+  Hash,
+  Heading1,
+  Heading2,
+  Image as ImageIcon,
+  ImageUp,
+  KeyRound,
+  Link2,
+  ListChecks,
   Loader2,
+  Mail,
+  Phone,
   Plus,
   Send,
+  SquareCheck,
+  SquareChevronDown,
+  Tags,
+  TextCursorInput,
   Trash2,
   Type,
+  type LucideIcon,
 } from "lucide-react";
 import {
-  COMPONENT_KINDS,
+  FILE_TYPES,
   FLOW_CATEGORIES,
   INPUT_TYPES,
   LIMITS,
+  PALETTE,
+  fieldFromPalette,
+  helperLimit,
   isAnswering,
   isChoosing,
+  isUpload,
   labelLimit,
   newField,
   newScreen,
   normaliseFieldName,
+  optionLimit,
+  stripDataPrefix,
   textLimit,
   uniqueName,
   validateFlow,
   type ComponentKind,
+  type FileTypes,
   type FormField,
   type FormScreen,
   type InputType,
+  type PaletteItem,
 } from "@/lib/flow-json";
 import { publishForm, saveForm, saveFormDelivery, sendForm, syncForm } from "../flow-actions";
 
@@ -52,6 +82,54 @@ const KIND_LABELS: Record<ComponentKind, string> = {
   CheckboxGroup: "Multiple Choice",
   DatePicker: "Date Picker",
   OptIn: "Consent Checkbox",
+  ChipsSelector: "Chips",
+  PhotoPicker: "Image Upload",
+  DocumentPicker: "File Upload",
+  Image: "Image",
+  EmbeddedLink: "Link",
+};
+
+/** The glyph on each palette tile. */
+const PALETTE_ICONS: Record<string, LucideIcon> = {
+  heading: Heading1,
+  subheading: Heading2,
+  body: AlignLeft,
+  caption: Captions,
+  input: TextCursorInput,
+  number: Hash,
+  email: Mail,
+  phone: Phone,
+  password: Asterisk,
+  passcode: KeyRound,
+  textarea: AlignJustify,
+  date: CalendarDays,
+  dropdown: SquareChevronDown,
+  radio: CircleDot,
+  checkbox: ListChecks,
+  chips: Tags,
+  optin: SquareCheck,
+  photo: ImageUp,
+  document: FileUp,
+  image: ImageIcon,
+  link: Link2,
+};
+
+/** What a typed text box shows before anything is typed. */
+const INPUT_PLACEHOLDERS: Record<InputType, string> = {
+  text: "Enter text...",
+  number: "Enter number",
+  email: "Enter email",
+  password: "••••••••",
+  passcode: "Enter passcode",
+  phone: "Enter phone number",
+};
+
+const FILE_TYPE_LABELS: Record<FileTypes, string> = {
+  any: "Any file",
+  pdf: "PDF only",
+  images: "Pictures only",
+  pdf_images: "PDF or pictures",
+  office: "PDF, Word or Excel",
 };
 
 const TEXT_KINDS: ComponentKind[] = [
@@ -134,9 +212,9 @@ export default function FlowBuilder({
       ),
     });
 
-  const addField = (kind: ComponentKind) =>
+  const addField = (item: PaletteItem) =>
     patchScreen(active.key, {
-      fields: [...active.fields, newField(kind, allFields(screens))],
+      fields: [...active.fields, fieldFromPalette(item, allFields(screens))],
     });
 
   const removeField = (fieldKey: string) =>
@@ -417,7 +495,7 @@ export default function FlowBuilder({
             </Field>
           </Card>
 
-          <AddComponent onAdd={addField} />
+          <AddComponent onAdd={addField} isLastScreen={active.key === screens[screens.length - 1]?.key} />
 
           {!validation.ok && (
             <div className="rounded-xl border border-[#FACC15]/25 bg-[#FACC15]/8 p-3.5">
@@ -492,6 +570,9 @@ function FieldEditor({
   screens: FormScreen[];
   onChange: (patch: Partial<FormField>) => void;
 }) {
+  if (field.kind === "Image") return <ImageEditor field={field} onChange={onChange} />;
+  if (field.kind === "EmbeddedLink") return <LinkEditor field={field} onChange={onChange} />;
+
   if (!isAnswering(field.kind)) {
     return (
       <div className="space-y-4">
@@ -564,9 +645,9 @@ function FieldEditor({
         </Counted>
       </Field>
 
-      {field.kind !== "OptIn" && (
-        <Field label="Instructions (Optional)">
-          <Counted value={field.helperText} limit={LIMITS.helperText}>
+      {field.kind !== "OptIn" && field.kind !== "ChipsSelector" && (
+        <Field label={isUpload(field.kind) ? "Description (Optional)" : "Instructions (Optional)"}>
+          <Counted value={field.helperText} limit={helperLimit(field.kind)}>
             <input
               value={field.helperText}
               onChange={(event) => onChange({ helperText: event.target.value })}
@@ -575,6 +656,39 @@ function FieldEditor({
             />
           </Counted>
         </Field>
+      )}
+
+      {isUpload(field.kind) && (
+        <div className="grid sm:grid-cols-2 gap-4">
+          <Field label="Most files one person can send">
+            <select
+              value={field.maxFiles ?? 1}
+              onChange={(event) => onChange({ maxFiles: Number(event.target.value) })}
+              className={input}
+            >
+              {Array.from({ length: LIMITS.maxFiles }, (_, index) => index + 1).map((count) => (
+                <option key={count} value={count} className="bg-[var(--surface-3)]">
+                  {count}
+                </option>
+              ))}
+            </select>
+          </Field>
+          {field.kind === "DocumentPicker" && (
+            <Field label="Accepts">
+              <select
+                value={field.fileTypes ?? "any"}
+                onChange={(event) => onChange({ fileTypes: event.target.value as FileTypes })}
+                className={input}
+              >
+                {FILE_TYPES.map((type) => (
+                  <option key={type} value={type} className="bg-[var(--surface-3)]">
+                    {FILE_TYPE_LABELS[type]}
+                  </option>
+                ))}
+              </select>
+            </Field>
+          )}
+        </div>
       )}
 
       {isChoosing(field.kind) && (
@@ -611,6 +725,7 @@ function FieldEditor({
           </div>
           <button
             type="button"
+            disabled={field.options.length >= optionLimit(field.kind)}
             onClick={() =>
               onChange({
                 options: [
@@ -626,10 +741,10 @@ function FieldEditor({
                 ],
               })
             }
-            className="btn-secondary text-xs mt-2"
+            className="btn-secondary text-xs mt-2 disabled:opacity-40"
           >
             <Plus className="w-3.5 h-3.5" />
-            Add option
+            {field.kind === "ChipsSelector" ? "Add chip" : "Add option"}
           </button>
         </Field>
       )}
@@ -659,58 +774,229 @@ function FieldEditor({
   );
 }
 
-function AddComponent({ onAdd }: { onAdd: (kind: ComponentKind) => void }) {
+const PALETTE_GROUPS: PaletteItem["group"][] = ["Text", "Questions", "Choices", "Uploads", "Media"];
+
+/** The tiles a component is picked from, grouped the way people look for them. */
+function AddComponent({
+  onAdd,
+  isLastScreen,
+}: {
+  onAdd: (item: PaletteItem) => void;
+  isLastScreen: boolean;
+}) {
   return (
     <div className="glass-card p-4">
-      <p className="text-xs font-medium text-white/60 mb-2.5">Add a component</p>
-      <div className="flex flex-wrap gap-1.5">
-        {COMPONENT_KINDS.map((kind) => (
-          <button
-            key={kind}
-            type="button"
-            onClick={() => onAdd(kind)}
-            className="px-3 py-1.5 rounded-lg border border-white/10 bg-white/3 hover:border-white/25 text-xs transition-colors"
-          >
-            {KIND_LABELS[kind]}
-          </button>
+      <p className="text-xs font-medium text-white/60 mb-3">Add a component</p>
+      <div className="space-y-3.5">
+        {PALETTE_GROUPS.map((group) => (
+          <div key={group}>
+            <p className="text-[11px] font-bold uppercase tracking-widest text-white/35 mb-1.5">
+              {group}
+            </p>
+            <div className="grid grid-cols-3 sm:grid-cols-4 xl:grid-cols-5 gap-1.5">
+              {PALETTE.filter((item) => item.group === group).map((item) => {
+                const Icon = PALETTE_ICONS[item.id] ?? Type;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => onAdd(item)}
+                    className="flex flex-col items-center justify-center gap-1.5 rounded-xl border border-white/10 bg-white/3 hover:border-accent/40 hover:bg-accent/8 px-2 py-3 text-[12px] font-medium text-center transition-colors min-w-0"
+                  >
+                    <Icon className="w-[18px] h-[18px] text-accent-ink shrink-0" />
+                    <span className="leading-tight break-words">{item.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+            {group === "Uploads" && !isLastScreen && (
+              <p className="text-[11.5px] text-white/40 mt-1.5 leading-relaxed">
+                Uploads only work on the last screen — WhatsApp sends files with the final submit.
+              </p>
+            )}
+          </div>
         ))}
       </div>
     </div>
   );
 }
 
+/** Choose a picture; it is shrunk in the browser to what WhatsApp accepts. */
+function ImageEditor({
+  field,
+  onChange,
+}: {
+  field: FormField;
+  onChange: (patch: Partial<FormField>) => void;
+}) {
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+
+  const choose = async (file: File | undefined) => {
+    if (!file) return;
+    setProblem(null);
+    if (!/^image\/(jpeg|png|webp|gif)$/.test(file.type)) {
+      setProblem("Choose a JPG, PNG or WebP picture.");
+      return;
+    }
+    setBusy(true);
+    try {
+      const shrunk = await shrinkImage(file, LIMITS.imageChars);
+      if (!shrunk) {
+        setProblem("That picture could not be made small enough. Try a simpler one.");
+        return;
+      }
+      onChange({ src: shrunk.base64, aspectRatio: shrunk.ratio });
+    } catch {
+      setProblem("That picture could not be read. Try another one.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="space-y-4">
+      <Field label="Picture" hint="JPG, PNG or WebP. Large pictures are shrunk automatically.">
+        <div className="flex flex-wrap items-center gap-3">
+          {field.src && (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              src={`data:image/jpeg;base64,${stripDataPrefix(field.src)}`}
+              alt=""
+              className="h-16 w-auto max-w-[8rem] rounded-lg object-contain border border-white/10 bg-white"
+            />
+          )}
+          <label className="btn-secondary text-xs cursor-pointer">
+            {busy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <ImageUp className="w-3.5 h-3.5" />}
+            {field.src ? "Change picture" : "Choose picture"}
+            <input
+              type="file"
+              accept="image/jpeg,image/png,image/webp,image/gif"
+              className="sr-only"
+              onChange={(event) => {
+                void choose(event.target.files?.[0]);
+                event.target.value = "";
+              }}
+            />
+          </label>
+        </div>
+        {problem && <p className="text-[12px] text-[#F87171] mt-1.5">{problem}</p>}
+      </Field>
+      <Field label="Description for screen readers (Optional)">
+        <input
+          value={field.text}
+          onChange={(event) => onChange({ text: event.target.value })}
+          placeholder="e.g. Our shop front"
+          className={input}
+        />
+      </Field>
+    </div>
+  );
+}
+
+/** A tappable line of text that opens a web page. */
+function LinkEditor({
+  field,
+  onChange,
+}: {
+  field: FormField;
+  onChange: (patch: Partial<FormField>) => void;
+}) {
+  return (
+    <div className="space-y-4">
+      <Field label="Link text">
+        <Counted value={field.text} limit={LIMITS.linkText}>
+          <input
+            value={field.text}
+            onChange={(event) => onChange({ text: event.target.value })}
+            className={input}
+          />
+        </Counted>
+      </Field>
+      <Field label="Opens" hint="A full web address starting with https://">
+        <input
+          value={field.url ?? ""}
+          onChange={(event) => onChange({ url: event.target.value })}
+          placeholder="https://yourshop.com/terms"
+          inputMode="url"
+          className={input}
+        />
+      </Field>
+    </div>
+  );
+}
+
+/**
+ * Shrinks a picture until its base64 fits the limit: narrower first, then
+ * lower JPEG quality. Drawn on white, because a transparent PNG turned
+ * into a JPEG otherwise goes black behind the logo.
+ */
+async function shrinkImage(
+  file: File,
+  maxChars: number
+): Promise<{ base64: string; ratio: number } | null> {
+  const bitmap = await createImageBitmap(file);
+  const ratio = bitmap.width / Math.max(1, bitmap.height);
+  const canvas = document.createElement("canvas");
+  const context = canvas.getContext("2d");
+  if (!context) return null;
+
+  for (const width of [1000, 800, 640, 480, 360]) {
+    const scale = Math.min(1, width / bitmap.width);
+    canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+    canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+    context.fillStyle = "#FFFFFF";
+    context.fillRect(0, 0, canvas.width, canvas.height);
+    context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    for (const quality of [0.85, 0.72, 0.6, 0.5]) {
+      const base64 = stripDataPrefix(canvas.toDataURL("image/jpeg", quality));
+      if (base64.length <= maxChars) return { base64, ratio };
+    }
+  }
+  return null;
+}
+
 // --- preview --------------------------------------------------------------
 
-/** What the screen will look like inside WhatsApp. */
+/**
+ * What the screen will look like inside WhatsApp, in a phone.
+ *
+ * Colours are written as hex on purpose: the light theme redefines
+ * "white" as ink so the rest of the app reads on paper, and a preview
+ * built from `bg-white` came out black with black text on it.
+ */
 function Preview({ screen }: { screen: FormScreen }) {
   return (
-    <div className="rounded-2xl bg-white text-[#111B21] overflow-hidden border border-white/10">
-      <div className="flex items-center gap-2 px-4 py-3 border-b border-black/8">
-        <span className="grid place-items-center w-6 h-6 rounded-full bg-[#128C7E] text-white text-[12px] font-semibold">
-          ×
-        </span>
-        <span className="flex-1 text-center text-sm font-semibold truncate">
-          {screen.title || "Untitled"}
-        </span>
-        <span className="text-black/40 text-sm">···</span>
-      </div>
+    <div className="mx-auto w-full max-w-[300px] rounded-[2.4rem] bg-[#0D110D] p-2.5 shadow-xl">
+      <div className="relative rounded-[1.9rem] bg-[#FFFFFF] text-[#111B21] overflow-hidden">
+        <div className="absolute left-1/2 top-1.5 -translate-x-1/2 h-4 w-20 rounded-full bg-[#0D110D]" />
+        <div className="flex items-center gap-2 px-4 pt-8 pb-3 border-b border-[#000000]/8">
+          <span className="grid place-items-center w-6 h-6 rounded-full bg-[#128C7E] text-[#FFFFFF] text-[12px] font-semibold">
+            ×
+          </span>
+          <span className="flex-1 text-center text-sm font-semibold truncate">
+            {screen.title || "Untitled"}
+          </span>
+          <span className="text-[#000000]/40 text-sm">···</span>
+        </div>
 
-      <div className="p-4 space-y-3.5 min-h-[18rem]">
-        {screen.fields.map((field) => (
-          <PreviewField key={field.key} field={field} />
-        ))}
+        <div className="p-4 space-y-3.5 min-h-[22rem] max-h-[34rem] overflow-y-auto">
+          {screen.fields.map((field) => (
+            <PreviewField key={field.key} field={field} />
+          ))}
 
-        <button
-          type="button"
-          disabled
-          className="w-full rounded-full bg-[#075E54] text-white text-sm font-medium py-3 mt-2"
-        >
-          {screen.buttonLabel || "Continue"}
-        </button>
+          <button
+            type="button"
+            disabled
+            className="w-full rounded-full bg-[#008069] text-[#FFFFFF] text-sm font-medium py-3 mt-2"
+          >
+            {screen.buttonLabel || "Continue"}
+          </button>
 
-        <p className="text-[12px] text-black/45 text-center pt-1">
-          Managed by the business. <span className="underline">Learn more</span>
-        </p>
+          <p className="text-[12px] text-[#000000]/45 text-center pt-1">
+            Managed by the business. <span className="underline">Learn more</span>
+          </p>
+        </div>
       </div>
     </div>
   );
@@ -743,7 +1029,11 @@ function PreviewField({ field }: { field: FormField }) {
               field.kind === "TextArea" ? "h-16" : ""
             }`}
           >
-            {field.kind === "DatePicker" ? "Select a date" : "Enter text..."}
+            {field.kind === "DatePicker"
+              ? "Select a date"
+              : field.kind === "TextInput" && field.inputType !== "text"
+                ? INPUT_PLACEHOLDERS[field.inputType]
+                : "Enter text..."}
           </div>
           {field.helperText && (
             <div className="text-[12px] text-black/45 mt-1">{field.helperText}</div>
@@ -797,6 +1087,70 @@ function PreviewField({ field }: { field: FormField }) {
             {star}
           </span>
         </div>
+      );
+
+    case "ChipsSelector":
+      return (
+        <div>
+          <div className="text-xs text-black/60 mb-1.5">
+            {field.label}
+            {star}
+          </div>
+          <div className="flex flex-wrap gap-1.5">
+            {field.options.map((option) => (
+              <span
+                key={option.id}
+                className="rounded-full border border-black/20 px-3 py-1 text-[12.5px] text-black/75"
+              >
+                {option.title}
+              </span>
+            ))}
+          </div>
+        </div>
+      );
+
+    case "PhotoPicker":
+    case "DocumentPicker":
+      return (
+        <div>
+          <div className="text-xs text-black/60 mb-1">
+            {field.label}
+            {star}
+          </div>
+          {field.helperText && (
+            <div className="text-[12px] text-black/45 mb-1.5">{field.helperText}</div>
+          )}
+          <div className="rounded-lg border border-dashed border-black/25 px-3 py-3 text-sm text-[#008069] flex items-center gap-2">
+            {field.kind === "PhotoPicker" ? (
+              <ImageUp className="w-4 h-4" />
+            ) : (
+              <FileUp className="w-4 h-4" />
+            )}
+            {field.kind === "PhotoPicker" ? "Take photo or choose from gallery" : "Upload document"}
+          </div>
+          <div className="text-[11px] text-black/40 mt-1">
+            Up to {field.maxFiles ?? 1} file{(field.maxFiles ?? 1) === 1 ? "" : "s"}
+          </div>
+        </div>
+      );
+
+    case "Image":
+      return field.src ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img
+          src={`data:image/jpeg;base64,${stripDataPrefix(field.src)}`}
+          alt={field.text}
+          className="w-full rounded-lg object-contain"
+        />
+      ) : (
+        <div className="rounded-lg bg-black/5 aspect-video grid place-items-center text-black/30">
+          <ImageIcon className="w-6 h-6" />
+        </div>
+      );
+
+    case "EmbeddedLink":
+      return (
+        <p className="text-sm text-[#008069] font-medium">{field.text || "Link"}</p>
       );
   }
 }

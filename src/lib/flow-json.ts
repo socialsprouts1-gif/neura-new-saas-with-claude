@@ -41,8 +41,34 @@ export const COMPONENT_KINDS = [
   "CheckboxGroup",
   "DatePicker",
   "OptIn",
+  "ChipsSelector",
+  "PhotoPicker",
+  "DocumentPicker",
+  "Image",
+  "EmbeddedLink",
 ] as const;
 export type ComponentKind = (typeof COMPONENT_KINDS)[number];
+
+/**
+ * Which files a document upload accepts. A short list of presets rather
+ * than Meta's twenty MIME types, because "PDF only" is the question a
+ * business is actually answering.
+ */
+export const FILE_TYPES = ["any", "pdf", "images", "pdf_images", "office"] as const;
+export type FileTypes = (typeof FILE_TYPES)[number];
+
+const MIME_TYPES: Record<Exclude<FileTypes, "any">, string[]> = {
+  pdf: ["application/pdf"],
+  images: ["image/jpeg", "image/png", "image/webp", "image/heic"],
+  pdf_images: ["application/pdf", "image/jpeg", "image/png", "image/webp", "image/heic"],
+  office: [
+    "application/pdf",
+    "application/msword",
+    "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    "application/vnd.ms-excel",
+    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  ],
+};
 
 export const INPUT_TYPES = ["text", "number", "email", "password", "passcode", "phone"] as const;
 export type InputType = (typeof INPUT_TYPES)[number];
@@ -56,6 +82,9 @@ const ANSWERING: ReadonlySet<ComponentKind> = new Set([
   "CheckboxGroup",
   "DatePicker",
   "OptIn",
+  "ChipsSelector",
+  "PhotoPicker",
+  "DocumentPicker",
 ]);
 
 /** Components that offer a list of choices. */
@@ -63,7 +92,11 @@ const CHOOSING: ReadonlySet<ComponentKind> = new Set([
   "Dropdown",
   "RadioButtonsGroup",
   "CheckboxGroup",
+  "ChipsSelector",
 ]);
+
+/** Components the customer attaches files through. */
+const UPLOADING: ReadonlySet<ComponentKind> = new Set(["PhotoPicker", "DocumentPicker"]);
 
 export function isAnswering(kind: ComponentKind): boolean {
   return ANSWERING.has(kind);
@@ -73,24 +106,60 @@ export function isChoosing(kind: ComponentKind): boolean {
   return CHOOSING.has(kind);
 }
 
+export function isUpload(kind: ComponentKind): boolean {
+  return UPLOADING.has(kind);
+}
+
+/** Answers that arrive as a list rather than one value. */
+function isListAnswer(kind: ComponentKind): boolean {
+  return kind === "CheckboxGroup" || kind === "ChipsSelector";
+}
+
 // Meta's own limits. Exceeding any of them is a rejected upload, so the
 // editor counts against these rather than discovering them later.
 export const LIMITS = {
   screenTitle: 80,
   heading: 80,
   body: 4096,
-  label: { TextInput: 20, TextArea: 20, DatePicker: 40, default: 30 },
+  label: { TextInput: 20, TextArea: 20, DatePicker: 40, OptIn: 120, wide: 80, default: 30 },
   helperText: 80,
+  /** An upload's description line, which Meta allows to run longer. */
+  uploadDescription: 300,
   footerLabel: 35,
   optionTitle: 30,
   childrenPerScreen: 50,
   options: 200,
+  /** Radio buttons, checkboxes and chips stop at twenty. */
+  shortOptions: 20,
+  /** Chips are a choice between several, so one chip is refused. */
+  chipsMinimum: 2,
+  linkText: 25,
+  linksPerScreen: 2,
+  imagesPerScreen: 3,
+  /** Base64 characters for one picture — about 150 KB of image. */
+  imageChars: 200_000,
+  /** All the pictures in one form together, so saving it stays quick. */
+  formImageChars: 1_200_000,
+  /** WhatsApp sends at most ten files back with a submission. */
+  maxFiles: 10,
 } as const;
 
 export function labelLimit(kind: ComponentKind): number {
   if (kind === "TextInput" || kind === "TextArea") return LIMITS.label.TextInput;
   if (kind === "DatePicker") return LIMITS.label.DatePicker;
+  if (kind === "OptIn") return LIMITS.label.OptIn;
+  if (kind === "ChipsSelector" || isUpload(kind)) return LIMITS.label.wide;
   return LIMITS.label.default;
+}
+
+/** The most options a choice component can carry. */
+export function optionLimit(kind: ComponentKind): number {
+  return kind === "Dropdown" ? LIMITS.options : LIMITS.shortOptions;
+}
+
+/** How long an upload's instructions may be. */
+export function helperLimit(kind: ComponentKind): number {
+  return isUpload(kind) ? LIMITS.uploadDescription : LIMITS.helperText;
 }
 
 export function textLimit(kind: ComponentKind): number {
@@ -116,6 +185,16 @@ export interface FormField {
   required: boolean;
   helperText: string;
   options: FieldOption[];
+  /** EmbeddedLink: the web address it opens. */
+  url?: string;
+  /** Image: the picture, as base64 JPEG or PNG without a data: prefix. */
+  src?: string;
+  /** Image: width over height, so the picture keeps its shape. */
+  aspectRatio?: number;
+  /** Uploads: the most files one person may attach. */
+  maxFiles?: number;
+  /** DocumentPicker: which files it accepts. */
+  fileTypes?: FileTypes;
 }
 
 export interface FormScreen {
@@ -138,10 +217,10 @@ function localKey(prefix: string): string {
 }
 
 export function newField(kind: ComponentKind, existing: FormField[] = []): FormField {
-  return {
+  const field: FormField = {
     key: localKey("f"),
     kind,
-    text: kind === "TextHeading" ? "Welcome to our form" : "",
+    text: STARTER_TEXT[kind] ?? "",
     name: uniqueName(defaultName(kind), existing),
     label: defaultLabel(kind),
     inputType: "text",
@@ -154,6 +233,79 @@ export function newField(kind: ComponentKind, existing: FormField[] = []): FormF
         ]
       : [],
   };
+  if (kind === "EmbeddedLink") field.url = "https://";
+  if (isUpload(kind)) field.maxFiles = 1;
+  if (kind === "DocumentPicker") field.fileTypes = "any";
+  return field;
+}
+
+/** Words a new text component starts with, so it is never added empty. */
+const STARTER_TEXT: Partial<Record<ComponentKind, string>> = {
+  TextHeading: "Welcome to our form",
+  TextSubheading: "A few quick details",
+  TextBody: "Fill this in and we'll get back to you shortly.",
+  TextCaption: "Takes less than a minute.",
+  EmbeddedLink: "Read our terms",
+};
+
+/** A text box preset for one kind of answer — the palette's Number, Email, Phone… */
+export function newInputField(inputType: InputType, existing: FormField[] = []): FormField {
+  const field = newField("TextInput", existing);
+  const preset = INPUT_PRESETS[inputType];
+  field.inputType = inputType;
+  field.label = preset.label;
+  field.name = uniqueName(preset.name, existing);
+  return field;
+}
+
+const INPUT_PRESETS: Record<InputType, { label: string; name: string }> = {
+  text: { label: "Your Name", name: "text_field" },
+  number: { label: "Number", name: "number" },
+  email: { label: "Email", name: "email" },
+  password: { label: "Password", name: "password" },
+  passcode: { label: "Passcode", name: "passcode" },
+  phone: { label: "Phone Number", name: "phone" },
+};
+
+/** One tile in the builder's palette. */
+export interface PaletteItem {
+  id: string;
+  label: string;
+  group: "Text" | "Questions" | "Choices" | "Uploads" | "Media";
+  kind: ComponentKind;
+  inputType?: InputType;
+}
+
+/** Everything the builder offers, grouped the way a person looks for it. */
+export const PALETTE: PaletteItem[] = [
+  { id: "heading", label: "Heading", group: "Text", kind: "TextHeading" },
+  { id: "subheading", label: "Subheading", group: "Text", kind: "TextSubheading" },
+  { id: "body", label: "Paragraph", group: "Text", kind: "TextBody" },
+  { id: "caption", label: "Caption", group: "Text", kind: "TextCaption" },
+  { id: "input", label: "Input", group: "Questions", kind: "TextInput", inputType: "text" },
+  { id: "number", label: "Number", group: "Questions", kind: "TextInput", inputType: "number" },
+  { id: "email", label: "Email", group: "Questions", kind: "TextInput", inputType: "email" },
+  { id: "phone", label: "Phone", group: "Questions", kind: "TextInput", inputType: "phone" },
+  { id: "password", label: "Password", group: "Questions", kind: "TextInput", inputType: "password" },
+  { id: "passcode", label: "Passcode", group: "Questions", kind: "TextInput", inputType: "passcode" },
+  { id: "textarea", label: "Long text", group: "Questions", kind: "TextArea" },
+  { id: "date", label: "Date", group: "Questions", kind: "DatePicker" },
+  { id: "dropdown", label: "Dropdown", group: "Choices", kind: "Dropdown" },
+  { id: "radio", label: "Single choice", group: "Choices", kind: "RadioButtonsGroup" },
+  { id: "checkbox", label: "Checkboxes", group: "Choices", kind: "CheckboxGroup" },
+  { id: "chips", label: "Chips", group: "Choices", kind: "ChipsSelector" },
+  { id: "optin", label: "Opt-in", group: "Choices", kind: "OptIn" },
+  { id: "photo", label: "Image upload", group: "Uploads", kind: "PhotoPicker" },
+  { id: "document", label: "File upload", group: "Uploads", kind: "DocumentPicker" },
+  { id: "image", label: "Image", group: "Media", kind: "Image" },
+  { id: "link", label: "Link", group: "Media", kind: "EmbeddedLink" },
+];
+
+/** Makes the component a palette tile stands for. */
+export function fieldFromPalette(item: PaletteItem, existing: FormField[] = []): FormField {
+  return item.kind === "TextInput" && item.inputType
+    ? newInputField(item.inputType, existing)
+    : newField(item.kind, existing);
 }
 
 export function newScreen(index: number): FormScreen {
@@ -182,6 +334,12 @@ function defaultName(kind: ComponentKind): string {
       return "date";
     case "OptIn":
       return "consent";
+    case "ChipsSelector":
+      return "interests";
+    case "PhotoPicker":
+      return "photos";
+    case "DocumentPicker":
+      return "documents";
     default:
       return "field";
   }
@@ -203,6 +361,12 @@ function defaultLabel(kind: ComponentKind): string {
       return "Pick a date";
     case "OptIn":
       return "I agree to be contacted";
+    case "ChipsSelector":
+      return "Pick what interests you";
+    case "PhotoPicker":
+      return "Upload a photo";
+    case "DocumentPicker":
+      return "Upload a document";
     default:
       return "";
   }
@@ -353,8 +517,39 @@ export function validateFlow(screens: FormScreen[]): Validation {
   const seenScreenIds = new Set<string>();
   const seenNames = new Set<string>();
 
+  // Files only travel with the final submission: WhatsApp refuses an
+  // upload in the hand-over between screens, and takes one upload box per
+  // submission. Said here in words, because Meta's refusal is a JSON path.
+  const uploads = screens.flatMap((screen, index) =>
+    screen.fields.filter((field) => isUpload(field.kind)).map(() => index)
+  );
+  if (uploads.length > 1) {
+    errors.push("A form can have only one upload box — WhatsApp sends one set of files per form.");
+  }
+  if (uploads.some((index) => index !== screens.length - 1)) {
+    errors.push(
+      "Uploads have to go on the last screen — WhatsApp only sends files when the form is submitted."
+    );
+  }
+
+  const pictureChars = screens
+    .flatMap((screen) => screen.fields)
+    .reduce((sum, field) => sum + (field.kind === "Image" ? (field.src?.length ?? 0) : 0), 0);
+  if (pictureChars > LIMITS.formImageChars) {
+    errors.push("The pictures in this form add up to too much — remove one or use smaller ones.");
+  }
+
   for (const [index, screen] of screens.entries()) {
     const where = screen.title || `Screen ${index + 1}`;
+
+    const images = screen.fields.filter((field) => field.kind === "Image").length;
+    if (images > LIMITS.imagesPerScreen) {
+      errors.push(`${where} has more than ${LIMITS.imagesPerScreen} images.`);
+    }
+    const links = screen.fields.filter((field) => field.kind === "EmbeddedLink").length;
+    if (links > LIMITS.linksPerScreen) {
+      errors.push(`${where} has more than ${LIMITS.linksPerScreen} links.`);
+    }
 
     if (!screen.screenId) {
       errors.push(`${where} has no screen id.`);
@@ -402,6 +597,25 @@ export function validateFlow(screens: FormScreen[]): Validation {
 function validateField(field: FormField, where: string, seenNames: Set<string>): string[] {
   const errors: string[] = [];
 
+  if (field.kind === "Image") {
+    if (!field.src) errors.push(`${where}: an image has no picture chosen.`);
+    else if (field.src.length > LIMITS.imageChars) {
+      errors.push(`${where}: an image is too large — choose a smaller picture.`);
+    }
+    return errors;
+  }
+
+  if (field.kind === "EmbeddedLink") {
+    if (!field.text.trim()) errors.push(`${where}: a link has no text.`);
+    else if (field.text.length > LIMITS.linkText) {
+      errors.push(`${where}: link text is over ${LIMITS.linkText} characters.`);
+    }
+    if (!isWebAddress(field.url)) {
+      errors.push(`${where}: the link "${field.text || "Link"}" needs a full https:// address.`);
+    }
+    return errors;
+  }
+
   if (!isAnswering(field.kind)) {
     if (!field.text.trim()) {
       errors.push(`${where}: a ${field.kind} has no text.`);
@@ -431,16 +645,27 @@ function validateField(field: FormField, where: string, seenNames: Set<string>):
     errors.push(`${where}: the label for "${field.name}" is over ${labelLimit(field.kind)} characters.`);
   }
 
-  if (field.helperText.length > LIMITS.helperText) {
-    errors.push(`${where}: the instructions for "${field.name}" are over ${LIMITS.helperText} characters.`);
+  if (field.helperText.length > helperLimit(field.kind)) {
+    errors.push(
+      `${where}: the instructions for "${field.name}" are over ${helperLimit(field.kind)} characters.`
+    );
+  }
+
+  if (isUpload(field.kind)) {
+    const most = field.maxFiles ?? 1;
+    if (!Number.isInteger(most) || most < 1 || most > LIMITS.maxFiles) {
+      errors.push(`${where}: "${field.name}" can take between 1 and ${LIMITS.maxFiles} files.`);
+    }
   }
 
   if (isChoosing(field.kind)) {
     if (field.options.length === 0) {
       errors.push(`${where}: "${field.name}" has no options.`);
+    } else if (field.kind === "ChipsSelector" && field.options.length < LIMITS.chipsMinimum) {
+      errors.push(`${where}: "${field.name}" needs at least ${LIMITS.chipsMinimum} chips.`);
     }
-    if (field.options.length > LIMITS.options) {
-      errors.push(`${where}: "${field.name}" has more than ${LIMITS.options} options.`);
+    if (field.options.length > optionLimit(field.kind)) {
+      errors.push(`${where}: "${field.name}" has more than ${optionLimit(field.kind)} options.`);
     }
     const ids = new Set<string>();
     for (const option of field.options) {
@@ -456,6 +681,17 @@ function validateField(field: FormField, where: string, seenNames: Set<string>):
   }
 
   return errors;
+}
+
+/** A web address a customer's phone can open: https, with a real host. */
+export function isWebAddress(value: string | undefined): boolean {
+  if (!value) return false;
+  try {
+    const url = new URL(value.trim());
+    return url.protocol === "https:" && url.hostname.includes(".");
+  } catch {
+    return false;
+  }
 }
 
 // --- the document Meta reads ---------------------------------------------
@@ -480,7 +716,12 @@ export function buildFlowJson(screens: FormScreen[]): FlowJson {
     version: FLOW_JSON_VERSION,
     screens: screens.map((screen, index) => {
       const isLast = index === screens.length - 1;
-      const inherited = screens.slice(0, index).flatMap(answeringFields);
+      // Uploads are left out of the hand-over: WhatsApp refuses files in a
+      // navigate payload, and validation keeps them on the last screen.
+      const inherited = screens
+        .slice(0, index)
+        .flatMap(answeringFields)
+        .filter((field) => !isUpload(field.kind));
       const own = answeringFields(screen);
 
       // Everything the next screen (or the completion) should receive:
@@ -537,7 +778,7 @@ function answeringFields(screen: FormScreen): FormField[] {
 /** The declared type of a relayed answer, with the example Meta requires. */
 function dataSchema(field: FormField): Json {
   if (field.kind === "OptIn") return { type: "boolean", __example__: false };
-  if (field.kind === "CheckboxGroup") {
+  if (isListAnswer(field.kind)) {
     return { type: "array", items: { type: "string" }, __example__: [] };
   }
   return { type: "string", __example__: "" };
@@ -604,7 +845,77 @@ function toComponent(field: FormField): Json {
           title: option.title,
         })),
       };
+
+    case "ChipsSelector":
+      // No `required` on chips: Meta asks for a minimum count instead.
+      return {
+        type: "ChipsSelector",
+        name: field.name,
+        label: field.label,
+        "data-source": field.options.map((option) => ({
+          id: option.id,
+          title: option.title,
+        })),
+        ...(field.required ? { "min-selected-items": 1 } : {}),
+      };
+
+    case "PhotoPicker":
+      // Neither picker takes `required` either: one upload is the minimum.
+      return {
+        type: "PhotoPicker",
+        name: field.name,
+        label: field.label,
+        ...(trimmedHelper ? { description: trimmedHelper } : {}),
+        "photo-source": "camera_gallery",
+        "min-uploaded-photos": field.required ? 1 : 0,
+        "max-uploaded-photos": clampFiles(field.maxFiles),
+      };
+
+    case "DocumentPicker": {
+      const types = field.fileTypes && field.fileTypes !== "any" ? MIME_TYPES[field.fileTypes] : null;
+      return {
+        type: "DocumentPicker",
+        name: field.name,
+        label: field.label,
+        ...(trimmedHelper ? { description: trimmedHelper } : {}),
+        "min-uploaded-documents": field.required ? 1 : 0,
+        "max-uploaded-documents": clampFiles(field.maxFiles),
+        ...(types ? { "allowed-mime-types": types } : {}),
+      };
+    }
+
+    case "Image":
+      return {
+        type: "Image",
+        src: stripDataPrefix(field.src ?? ""),
+        "scale-type": "contain",
+        "aspect-ratio": imageRatio(field.aspectRatio),
+        ...(field.text.trim() ? { "alt-text": field.text.trim() } : {}),
+      };
+
+    case "EmbeddedLink":
+      return {
+        type: "EmbeddedLink",
+        text: field.text,
+        "on-click-action": { name: "open_url", url: (field.url ?? "").trim() },
+      };
   }
+}
+
+function clampFiles(value: number | undefined): number {
+  const most = Math.round(value ?? 1);
+  return Number.isFinite(most) ? Math.min(LIMITS.maxFiles, Math.max(1, most)) : 1;
+}
+
+/** A picture's shape, kept sensible: a broken ratio becomes a square. */
+function imageRatio(value: number | undefined): number {
+  if (!value || !Number.isFinite(value) || value <= 0) return 1;
+  return Math.round(Math.min(4, Math.max(0.25, value)) * 100) / 100;
+}
+
+/** Meta takes the bare base64, not a data: URL. */
+export function stripDataPrefix(src: string): string {
+  return src.replace(/^data:[^;,]+;base64,/, "");
 }
 
 /**

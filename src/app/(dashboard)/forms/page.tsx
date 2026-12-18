@@ -16,7 +16,7 @@ import { formatDate } from "@/types/admin";
 import { FormsToolbar, DeleteFormButton } from "./FormsToolbar";
 import { listConnections } from "@/lib/connections";
 import { optionLabel } from "@/lib/number-identity";
-import { formatAnswer } from "@/lib/flow-reply";
+import { formatAnswer, uploadedFiles } from "@/lib/flow-reply";
 import type { FormScreen } from "@/lib/flow-json";
 
 export default async function FormsPage() {
@@ -183,9 +183,32 @@ export default async function FormsPage() {
                   {SOURCE_LABEL[sourceOf.get(response.flow_token ?? "") ?? ""] ?? "—"}
                 </Td>
                 <Td className="text-xs text-white/70 max-w-md">
-                  {Object.entries(response.answers ?? {})
-                    .map(([key, value]) => `${key}: ${formatAnswer(value)}`)
-                    .join(" · ")}
+                  {Object.entries(response.answers ?? {}).map(([key, value], index) => {
+                    const files = uploadedFiles(value);
+                    return (
+                      <span key={key}>
+                        {index > 0 && " · "}
+                        {key}:{" "}
+                        {files
+                          ? files.map((file, position) => (
+                              <span key={file.id}>
+                                {position > 0 && ", "}
+                                {/* Fetched through us: WhatsApp holds the file
+                                    and only the number's token can read it. */}
+                                <a
+                                  href={`/api/forms/media/${response.id}/${file.id}`}
+                                  target="_blank"
+                                  rel="noopener"
+                                  className="text-accent-ink hover:underline"
+                                >
+                                  {file.fileName}
+                                </a>
+                              </span>
+                            ))
+                          : formatAnswer(value)}
+                      </span>
+                    );
+                  })}
                 </Td>
                 <Td className="text-white/40 text-xs whitespace-nowrap">
                   {formatDate(response.created_at)}

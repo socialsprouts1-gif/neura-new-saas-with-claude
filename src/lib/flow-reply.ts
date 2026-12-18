@@ -43,9 +43,51 @@ export function readFlowReply(content: unknown): FlowReply | null {
 export function formatAnswer(value: unknown): string {
   if (value === null || value === undefined) return "—";
   if (typeof value === "boolean") return value ? "Yes" : "No";
+  const files = uploadedFiles(value);
+  if (files) return files.map((file) => file.fileName).join(", ");
   if (Array.isArray(value)) {
     return value.length > 0 ? value.map((entry) => String(entry)).join(", ") : "—";
   }
   const text = String(value).trim();
   return text || "—";
+}
+
+/** One file a customer attached through a form's upload box. */
+export interface UploadedFile {
+  /** WhatsApp's media id: what the file is fetched by. */
+  id: string;
+  fileName: string;
+  mimeType: string | null;
+}
+
+/**
+ * The files in an upload answer, or null when the answer is not one.
+ *
+ * WhatsApp hands an upload back as a list of descriptions — file name,
+ * type and a media id — not the file itself. Recognised by shape rather
+ * than by field name, so a form renamed after it was sent still reads.
+ */
+export function uploadedFiles(value: unknown): UploadedFile[] | null {
+  if (!Array.isArray(value) || value.length === 0) return null;
+  const files: UploadedFile[] = [];
+  for (const entry of value) {
+    if (!entry || typeof entry !== "object") return null;
+    const record = entry as Record<string, unknown>;
+    const id = typeof record.id === "string" || typeof record.id === "number" ? String(record.id) : "";
+    if (!/^\d+$/.test(id)) return null;
+    files.push({
+      id,
+      fileName:
+        typeof record.file_name === "string" && record.file_name.trim()
+          ? record.file_name.trim()
+          : "file",
+      mimeType: typeof record.mime_type === "string" ? record.mime_type : null,
+    });
+  }
+  return files;
+}
+
+/** Every file across a submission's answers, for checking a download is one of them. */
+export function allUploadedFiles(answers: Record<string, unknown> | null | undefined): UploadedFile[] {
+  return Object.values(answers ?? {}).flatMap((value) => uploadedFiles(value) ?? []);
 }
