@@ -11,7 +11,7 @@ import { creditsLeft, describeAllowance, runningLow } from "@/lib/ai-credits";
 import { loadAiCredits } from "@/lib/ai-credits-server";
 
 export default async function AiAssistantPage() {
-  const { orgId } = await requireFeature("ai_assistant");
+  const { orgId, orgName } = await requireFeature("ai_assistant");
   const supabase = await createClient();
 
   const numbers = (await listActiveConnections(supabase, orgId)).map((connection) => ({
@@ -53,7 +53,7 @@ export default async function AiAssistantPage() {
 
   return (
     <div className="p-6 md:p-8">
-      <PageHeader title="AI assistants" subtitle="Umm Clothing · Automate" />
+      <PageHeader title="AI assistants" subtitle={`${orgName} · Automate`} />
 
       {allowance && (
         <div

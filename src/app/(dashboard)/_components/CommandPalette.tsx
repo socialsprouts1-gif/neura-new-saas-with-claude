@@ -168,7 +168,8 @@ export function CommandPaletteButton() {
     >
       <Search className="w-4 h-4 flex-shrink-0" strokeWidth={1.75} />
       <span className="flex-1 text-left">Go to…</span>
-      <kbd className="text-[11px] font-semibold text-white/30 border border-white/12 rounded-md px-1.5 py-0.5">
+      {/* A shortcut hint means nothing on a touchscreen, so phones go without. */}
+      <kbd className="hidden sm:inline text-[11px] font-semibold text-white/30 border border-white/12 rounded-md px-1.5 py-0.5">
         {mac ? "⌘K" : "Ctrl K"}
       </kbd>
     </button>

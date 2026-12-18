@@ -37,7 +37,7 @@ export const GUIDE_ICONS: Record<Guide["icon"], LucideIcon> = {
 export default function GuidesPage() {
   return (
     <div className="p-6 md:p-8">
-      <PageHeader title="Guides" subtitle="Umm Clothing · Help" />
+      <PageHeader title="Guides" subtitle="Help" />
 
       {/* One of them is the one to read first, and saying so is worth
           more than listing six equally. */}

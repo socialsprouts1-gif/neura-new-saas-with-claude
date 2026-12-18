@@ -16,7 +16,7 @@ import type { FlowNode } from "@/types/flow";
 export const maxDuration = 120;
 
 export default async function ChatbotPage() {
-  const { orgId } = await requireFeature("chatbot");
+  const { orgId, orgName } = await requireFeature("chatbot");
   const supabase = await createClient();
 
   // Which numbers are spoken for, so the picker can say who has each one
@@ -55,7 +55,7 @@ export default async function ChatbotPage() {
           the reason somebody says the automation is not replying. */}
       <PageHeader
         title="Chatbots"
-        subtitle="Umm Clothing · Automation"
+        subtitle={`${orgName} · Automation`}
         action={<BotToolbar />}
       />
 

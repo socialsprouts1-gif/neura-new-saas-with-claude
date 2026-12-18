@@ -77,7 +77,7 @@ export default async function WalletPage() {
 
   return (
     <div className="p-6 md:p-8 space-y-6">
-      <PageHeader title="WhatsApp wallet" subtitle="Umm Clothing · Money" />
+      <PageHeader title="WhatsApp wallet" subtitle={`${orgName} · Money`} />
 
       {needsMigration ? (
         <SetupNeeded

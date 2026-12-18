@@ -19,7 +19,7 @@ import type { BookingItem } from "./BookingList";
 // for once it is set up.
 
 export default async function AppointmentsPage() {
-  const { orgId, role } = await requireFeature("appointments");
+  const { orgId, orgName, role } = await requireFeature("appointments");
   const supabase = await createClient();
   const canManage = role === "owner" || role === "admin";
 
@@ -115,7 +115,7 @@ export default async function AppointmentsPage() {
 
   return (
     <div className="p-6 md:p-8">
-      <PageHeader title="Appointments" subtitle="Umm Clothing · Bookings" />
+      <PageHeader title="Appointments" subtitle={`${orgName} · Bookings`} />
 
       {/* The headline is the one that says the product is working: a
           booking the business did not have to take. */}

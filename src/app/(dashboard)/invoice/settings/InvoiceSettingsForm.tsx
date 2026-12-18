@@ -80,7 +80,7 @@ export default function InvoiceSettingsForm({
             label="Business name"
             name="business_name"
             defaultValue={settings.business_name ?? ""}
-            placeholder="Umm Clothing Pvt Ltd"
+            placeholder="Your Business Pvt Ltd"
           />
           <Field
             label="Phone"
