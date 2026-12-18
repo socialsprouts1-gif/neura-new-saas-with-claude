@@ -1,4 +1,5 @@
-import { FileCheck, Megaphone, MessageSquare, Send } from "lucide-react";
+import Link from "next/link";
+import { BarChart3, FileCheck, Megaphone, MessageSquare, Send } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import { requireFeature } from "@/lib/org";
 import { listActiveConnections, optionLabel } from "@/lib/connections";
@@ -18,6 +19,7 @@ import {
   describeOutcome,
   type FailedRecipient,
 } from "@/lib/campaign-failures";
+import { describeAudience } from "@/lib/campaign-report";
 import {
   NewCampaignButton,
   CampaignRowActions,
@@ -229,7 +231,9 @@ export default async function CampaignsPage({
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0">
                     <h3 className="text-[15px] font-bold leading-snug break-words">
-                      {campaign.name ?? "Untitled"}
+                      <Link href={`/campaigns/${campaign.id}`} className="hover:underline">
+                        {campaign.name ?? "Untitled"}
+                      </Link>
                       {campaign.is_drip && (
                         <span className="ml-2 align-middle text-[11px] font-bold uppercase tracking-widest text-white/35">
                           drip
@@ -321,11 +325,9 @@ export default async function CampaignsPage({
       )}
 
       <p className="text-xs text-white/35 mt-4 max-w-2xl leading-relaxed">
-        Recipients are queued rather than sent inline, so a large run survives a closed tab.
-        Press <span className="text-white/60">Send queued now</span> to send a batch
-        immediately, or point a scheduler at{" "}
-        <code className="text-white/50">/api/cron/dispatch-campaigns</code> to drain the queue
-        on its own — see the README.
+        Messages go out in batches, so a large campaign keeps sending even after you close this
+        tab. Press <span className="text-white/60">Send queued now</span> to send the next batch
+        straight away.
       </p>
     </div>
   );
@@ -393,31 +395,23 @@ function ProgressBar({
       )}
 
       {total > 0 && (
-        // A plain link, not a button: the browser downloads it, so there
-        // is no pending state to manage and it works on a phone.
-        <a
-          href={`/api/campaigns/${campaignId}/report`}
-          className="inline-block text-[12px] text-accent-ink hover:underline mt-1.5"
-        >
-          Download report
-        </a>
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 mt-2.5">
+          <Link
+            href={`/campaigns/${campaignId}`}
+            className="inline-flex items-center gap-1.5 rounded-full bg-[var(--accent-soft)] text-accent-ink px-3 py-1.5 text-[12.5px] font-semibold hover:brightness-95"
+          >
+            <BarChart3 className="w-3.5 h-3.5" /> View report
+          </Link>
+          {/* A plain link, not a button: the browser downloads it, so
+              there is no pending state to manage and it works on a phone. */}
+          <a
+            href={`/api/campaigns/${campaignId}/report`}
+            className="text-[12px] text-accent-ink hover:underline"
+          >
+            Download report
+          </a>
+        </div>
       )}
     </div>
   );
-}
-
-function describeAudience(audience: unknown): string {
-  const value = audience as { kind?: string; value?: string; waIds?: string[] } | null;
-  switch (value?.kind) {
-    case "tag":
-      return `Tag: ${value.value}`;
-    case "group":
-      return "Contact group";
-    case "numbers":
-      return `${value.waIds?.length ?? 0} imported numbers`;
-    case "all":
-      return "All contacts";
-    default:
-      return "—";
-  }
 }
