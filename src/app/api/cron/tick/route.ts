@@ -4,6 +4,7 @@ import { isSupabaseConfigured } from "@/lib/supabase/env";
 import { withCronLock } from "@/lib/cron-lock";
 import { dispatchDueCampaigns } from "@/lib/campaign-dispatch";
 import { resumeParkedFlows } from "@/lib/flow-resume";
+import { resumeWaitingRuns } from "@/lib/workflows/resume";
 import { dispatchDueReminders } from "@/lib/appointment-reminders";
 import { dispatchScheduledMessages } from "@/lib/scheduled-dispatch";
 import { dispatchDueDrips } from "@/lib/drip-engine";
@@ -37,6 +38,9 @@ const JOBS: Array<{ name: string; run: () => Promise<unknown> }> = [
   { name: "scheduled-messages", run: () => dispatchScheduledMessages() },
   { name: "appointment-reminders", run: () => dispatchDueReminders() },
   { name: "resume-flows", run: () => resumeParkedFlows() },
+  // Flows waiting on a Wait step. Every minute, so "wait 10 minutes"
+  // means ten minutes and not tomorrow morning.
+  { name: "resume-workflows", run: () => resumeWaitingRuns() },
   { name: "drip-campaigns", run: () => dispatchDueDrips() },
   { name: "dispatch-campaigns", run: () => dispatchDueCampaigns() },
   { name: "instagram-followups", run: () => sweepInstagramFollowups() },

@@ -35,6 +35,7 @@ import {
   Truck,
   Users,
   Wallet,
+  Workflow,
 } from "lucide-react";
 import { ClaudeGlyph, InstagramGlyph } from "@/components/landing/BrandGlyphs";
 import type { NavLink } from "@/lib/nav-search";
@@ -176,6 +177,9 @@ const MAIN_SECTIONS: NavSection[] = [
       { icon: Radio, label: "Connections", href: "/connections" },
       { icon: InstagramGlyph, label: "Instagram", href: "/instagram" },
       { icon: HelpCircle, label: "FAQ Bot", href: "/faq-bot" },
+      // Next to the chatbot, because the question is always "which one":
+      // the chatbot answers what people type, a flow starts from an event.
+      { icon: Workflow, label: "Flows", href: "/flows" },
       { icon: Bot, label: "Chatbot", href: "/chatbot" },
       { icon: Sparkles, label: "AI Assistant", href: "/ai-assistant" },
     ],

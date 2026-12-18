@@ -206,8 +206,8 @@ export const FEATURES: readonly FeatureDef[] = [
     key: "automations",
     label: "Automations",
     group: "Automation",
-    description: "Rules that fire on an event rather than a keyword.",
-    paths: ["/automations"],
+    description: "Rules and flows that fire on an event rather than a keyword.",
+    paths: ["/automations", "/flows"],
   },
   {
     key: "integrations",

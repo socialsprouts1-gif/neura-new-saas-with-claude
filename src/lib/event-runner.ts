@@ -23,6 +23,7 @@ import { fillTemplateText } from "@/lib/template-variables";
 import { sendTemplateMessage, describeMetaError, MetaApiError } from "@/lib/meta-whatsapp";
 import { recordOutboundTemplate } from "@/lib/outbound-log";
 import { enrol } from "@/lib/drip-engine";
+import { fireWorkflows } from "@/lib/workflows/fire";
 import {
   fillFromEvent,
   missingValues,
@@ -124,6 +125,20 @@ export async function handleEvent(input: {
     };
   }
 
+  // Flows listening for this event name. Started alongside the rules
+  // below, and counted with them: to whoever sent the event, a flow
+  // that ran is as much "something happened" as a rule that did.
+  const flows = await fireWorkflows(
+    {
+      orgId: input.orgId,
+      event: { type: "api_event", eventName: input.name },
+      dedupeKey: eventId ? `event:${eventId}` : null,
+      contact: { id: contactId, phone: waId || null, name: input.contactName, email: input.email },
+      payload: input.data,
+    },
+    admin
+  );
+
   try {
     const { data: rules } = await admin
       .from("event_automations")
@@ -147,11 +162,11 @@ export async function handleEvent(input: {
     );
 
     if (listening.length === 0) {
-      await stamp(admin, eventId, "no_match", 0, null);
-      return { eventId, matched: 0 };
+      await stamp(admin, eventId, flows.started > 0 ? "matched" : "no_match", flows.started, null);
+      return { eventId, matched: flows.started };
     }
 
-    let done = 0;
+    let done = flows.started;
     const problems: string[] = [];
 
     for (const rule of listening) {

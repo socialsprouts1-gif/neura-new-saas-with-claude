@@ -52,7 +52,15 @@ export async function handleDirectMessage(
     ig_scoped_id?: string | null;
     access_token_encrypted: string;
   },
-  message: DirectMessage
+  message: DirectMessage,
+  options: {
+    /**
+     * File it in the inbox but do not answer: a flow already has. Set for
+     * a story reply that started a flow, so the customer is not answered
+     * twice.
+     */
+    quiet?: boolean;
+  } = {}
 ): Promise<void> {
   // The account's own outgoing message, echoed back. Parsing drops these,
   // but a sender id equal to the account is the same thing by another
@@ -159,7 +167,7 @@ export async function handleDirectMessage(
     await countEmailFor(admin, orgId, message.fromId);
   }
 
-  if (!conversation.bot_enabled) return;
+  if (options.quiet || !conversation.bot_enabled) return;
 
   // Checked before composing anything. Outside the window Instagram
   // refuses the send, and there is no template fallback as there is on

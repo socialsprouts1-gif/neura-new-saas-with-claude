@@ -20,6 +20,7 @@ import {
 } from "@/lib/template-status";
 import { loadOrgConnection, sendAndLogText } from "@/lib/whatsapp-send";
 import { readFlowReply } from "@/lib/flow-reply";
+import { inboundWhatsAppFlows, paymentFlows } from "@/lib/workflows/hooks";
 import { resumeParkedFlows } from "@/lib/flow-resume";
 import { handleFunnelInbound, handleFunnelOptIntent, isFunnelConnection } from "@/lib/funnel/engine";
 import { applyInboundToDrips } from "@/lib/drip-engine";
@@ -400,6 +401,7 @@ async function handleWhatsAppPayments(
         currency: order.currency,
         provider: "whatsapp",
       });
+      await paymentFlows(supabase, { orgId, outcome: "received", orderId: order.id, provider: "WhatsApp Pay" });
     } catch (error) {
       console.error("Handling a WhatsApp payment update failed", error);
     }
@@ -711,6 +713,26 @@ async function handleInboundMessages(
       }).catch((error) => {
         console.error("Funnel failed on an inbound message", error);
       });
+      await Promise.allSettled(sideEffects);
+      continue;
+    }
+
+    // Flows that start from this message: an ad click, a first message,
+    // a form, a cart. When one starts it answers, and the chatbot stays
+    // quiet for this message — the customer gets one reply, not two.
+    const flowsStarted = await inboundWhatsAppFlows(supabase, {
+      orgId,
+      connectionId,
+      conversationId: conversation.id,
+      contactId: contact.id,
+      waId,
+      contactName: contact.name,
+      isNewContact: !existingContact,
+      message: message as { id?: string; type?: string; referral?: unknown; order?: unknown },
+      content,
+      text: inboundText,
+    });
+    if (flowsStarted > 0) {
       await Promise.allSettled(sideEffects);
       continue;
     }

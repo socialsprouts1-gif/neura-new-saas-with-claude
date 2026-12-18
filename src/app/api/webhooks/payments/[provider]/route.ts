@@ -10,6 +10,7 @@ import { formatAmount } from "@/lib/orders";
 import { loadOrgConnection, sendAndLogText } from "@/lib/whatsapp-send";
 import { loadInvoiceSettings, recordInvoicePayment } from "@/lib/invoice-engine";
 import { dispatchWebhookEvent } from "@/lib/outgoing-webhooks";
+import { paymentFlows } from "@/lib/workflows/hooks";
 import { orderIdFromReference, walletOrderIdFromReference } from "@/lib/checkout";
 import { activateSubscription } from "@/lib/subscription-activate";
 import { checkoutIdFromReference } from "@/lib/funnel/reference";
@@ -339,6 +340,7 @@ export async function POST(
       currency: invoice.currency,
       provider,
     });
+    await paymentFlows(supabase, { orgId, outcome: "received", invoiceId: invoice.id, provider });
 
     return NextResponse.json({ ok: true, kind: "invoice" });
   }
@@ -354,6 +356,7 @@ export async function POST(
       .from("store_orders")
       .update({ payment_status: event, updated_at: new Date().toISOString() })
       .eq("id", order!.id);
+    await paymentFlows(supabase, { orgId, outcome: "failed", orderId: order!.id, provider });
     return NextResponse.json({ ok: true, note: "Recorded a failed attempt" });
   }
 
@@ -389,6 +392,7 @@ export async function POST(
     currency: order!.currency,
     provider,
   });
+  await paymentFlows(supabase, { orgId, outcome: "received", orderId: order!.id, provider });
 
   return NextResponse.json({ ok: true });
 }

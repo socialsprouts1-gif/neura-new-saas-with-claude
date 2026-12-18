@@ -3,6 +3,8 @@ import { NextResponse, type NextRequest } from "next/server";
 import { after } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { handleComment } from "@/lib/instagram-comments";
+import { parseStoryEvents } from "@/lib/workflows/instagram-events";
+import { instagramCommentFlows, instagramStoryFlows } from "@/lib/workflows/hooks";
 import { handleDirectMessage } from "@/lib/instagram-dm";
 import { isAccountId, parseDirectMessage, parsePostbacks } from "@/lib/instagram";
 import { handlePostback } from "@/lib/instagram-postback";
@@ -168,6 +170,9 @@ async function dispatch(payload: InstagramWebhook): Promise<void> {
 
     const taps = parsePostbacks(entry);
     const messages = parseDirectMessage(entry);
+    // Story replies and mentions, for flows. A mention has no text, so
+    // the message parser above never sees it.
+    const stories = parseStoryEvents(entry).filter((story) => isAccountId(connection, story.toId));
     const comments = (entry.changes ?? []).filter((change) => change.field === "comments");
 
     // What Instagram actually sent.
@@ -176,7 +181,24 @@ async function dispatch(payload: InstagramWebhook): Promise<void> {
     // arrives, the app does exactly what it does when a tap arrives and
     // is mishandled — nothing. One row here tells those apart without
     // a server log nobody can reach.
-    if (taps.length === 0 && messages.length === 0 && comments.length === 0) {
+    // Flows first: one that starts from a story reply answers it, and the
+    // chatbot then only files the message in the inbox rather than
+    // replying a second time.
+    const answeredByFlow = new Set<string>();
+    for (const story of stories) {
+      const started = await instagramStoryFlows(admin, {
+        orgId: connection.org_id,
+        igConnectionId: connection.id,
+        kind: story.kind,
+        messageId: story.messageId,
+        fromId: story.fromId,
+        text: story.text,
+        storyUrl: story.storyUrl,
+      });
+      if (started > 0) answeredByFlow.add(story.messageId);
+    }
+
+    if (taps.length === 0 && messages.length === 0 && comments.length === 0 && stories.length === 0) {
       await admin.from("instagram_comment_events").insert({
         org_id: connection.org_id,
         connection_id: connection.id,
@@ -216,7 +238,9 @@ async function dispatch(payload: InstagramWebhook): Promise<void> {
         });
         continue;
       }
-      await handleDirectMessage(connection, message);
+      await handleDirectMessage(connection, message, {
+        quiet: answeredByFlow.has(message.messageId),
+      });
     }
 
     for (const change of entry.changes ?? []) {
@@ -228,6 +252,20 @@ async function dispatch(payload: InstagramWebhook): Promise<void> {
 
       const from = value.from as { id?: string; username?: string } | undefined;
       const media = value.media as { id?: string } | undefined;
+
+      // A flow listening for comments takes this one. Instagram allows a
+      // single private reply per comment, so the comment automations stand
+      // aside rather than both trying and one being refused.
+      const flowsStarted = await instagramCommentFlows(admin, {
+        orgId: connection.org_id,
+        igConnectionId: connection.id,
+        commentId,
+        mediaId: asText(media?.id),
+        text: asText(value.text) ?? "",
+        fromId: asText(from?.id),
+        fromUsername: asText(from?.username),
+      });
+      if (flowsStarted > 0) continue;
 
       await handleComment(connection, {
         commentId,

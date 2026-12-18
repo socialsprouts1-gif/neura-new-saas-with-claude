@@ -66,6 +66,7 @@ import type {
 // and the table types below use it.
 import type { OrgRole } from "@/lib/member-role";
 import type { FunnelAssetRow, FunnelFollowupRow, FunnelLeadRow } from "@/lib/funnel/types";
+import type { WorkflowCounterRow, WorkflowRow, WorkflowRunRow } from "@/lib/workflows/rows";
 export { ORG_ROLES } from "@/lib/member-role";
 export type { OrgRole };
 export type WabaStatus = "pending" | "active" | "disabled" | "error";
@@ -1821,6 +1822,24 @@ export interface Database {
         Update: Partial<FlowSend>;
         Relationships: [];
       };
+      workflows: {
+        Row: WorkflowRow;
+        Insert: Partial<WorkflowRow> & { org_id: string };
+        Update: Partial<WorkflowRow>;
+        Relationships: [];
+      };
+      workflow_runs: {
+        Row: WorkflowRunRow;
+        Insert: Partial<WorkflowRunRow> & { org_id: string; workflow_id: string; trigger_type: string };
+        Update: Partial<WorkflowRunRow>;
+        Relationships: [];
+      };
+      workflow_counters: {
+        Row: WorkflowCounterRow;
+        Insert: Partial<WorkflowCounterRow> & { workflow_id: string; org_id: string; name: string };
+        Update: Partial<WorkflowCounterRow>;
+        Relationships: [];
+      };
       flow_responses: {
         Row: FlowResponse;
         Insert: Partial<FlowResponse> & { org_id: string };
@@ -1906,6 +1925,11 @@ export interface Database {
       };
     };
     Functions: {
+      /** Adds one to a flow's counter and returns the new value, atomically. */
+      bump_workflow_counter: {
+        Args: { p_workflow_id: string; p_org_id: string; p_name: string };
+        Returns: number;
+      };
       /**
        * Hands out the next invoice number and steps the counter, under a
        * row lock. GST wants consecutive serial numbers, so this exists

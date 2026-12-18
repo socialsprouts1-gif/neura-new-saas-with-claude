@@ -4,6 +4,7 @@ import { isSupabaseConfigured } from "@/lib/supabase/env";
 import { withCronLock } from "@/lib/cron-lock";
 import { dispatchDueCampaigns } from "@/lib/campaign-dispatch";
 import { resumeParkedFlows } from "@/lib/flow-resume";
+import { resumeWaitingRuns } from "@/lib/workflows/resume";
 import { dispatchDueReminders } from "@/lib/appointment-reminders";
 import { runAllDueRecurringInvoices } from "@/lib/invoice-engine";
 import { sweepBillingEmails } from "@/lib/billing-emails";
@@ -39,6 +40,7 @@ interface JobResult {
 const JOBS: Array<{ name: string; run: (origin: string) => Promise<unknown> }> = [
   { name: "dispatch-campaigns", run: () => dispatchDueCampaigns() },
   { name: "resume-flows", run: () => resumeParkedFlows() },
+  { name: "resume-workflows", run: () => resumeWaitingRuns() },
   { name: "appointment-reminders", run: () => dispatchDueReminders() },
   { name: "recurring-invoices", run: (origin) => runAllDueRecurringInvoices(origin) },
   { name: "scheduled-messages", run: () => dispatchScheduledMessages() },
