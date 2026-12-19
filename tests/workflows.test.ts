@@ -433,3 +433,141 @@ test("recipe ids are unique and every recipe's steps suit its trigger", async ()
     for (const s of entry.steps) assert.ok(allowed.includes(s.kind), `${entry.id}: ${s.kind}`);
   }
 });
+
+// --- the second batch: questions, formatting, orders, appointments, email ----------
+
+test("a question has a path per button, then anything else, then no reply", async () => {
+  const { askOutlets } = await import("../src/lib/workflows/engine.ts");
+  const outlets = askOutlets({ buttons: [{ id: "p", title: "Price" }, { id: "c", title: "Catalogue" }] });
+  assert.deepEqual(outlets.map((o) => o.id), ["p", "c", "answered", "no_reply"]);
+  assert.deepEqual(askOutlets({}).map((o) => o.id), ["answered", "no_reply"]);
+  // Never more than three buttons, whatever was stored.
+  const many = Array.from({ length: 5 }, (_, i) => ({ id: `b${i}`, title: `B${i}` }));
+  assert.equal(askOutlets({ buttons: many }).length, 5);
+});
+
+test("a reply goes down the button tapped, or the button whose words were typed", async () => {
+  const { matchReply } = await import("../src/lib/workflows/engine.ts");
+  const data = { buttons: [{ id: "p", title: "Price" }, { id: "c", title: "Catalogue" }] };
+  assert.equal(matchReply(data, { buttonId: "p" }), "p");
+  assert.equal(matchReply(data, { buttonId: "node_1:c" }), "c");
+  assert.equal(matchReply(data, { text: "  catalogue " }), "c");
+  assert.equal(matchReply(data, { text: "how much is it?" }), "answered");
+  assert.equal(matchReply({}, { text: "hello" }), "answered");
+  assert.equal(matchReply(data, { text: "" }), "answered");
+});
+
+test("a question waits a day by default, between five minutes and seven days", async () => {
+  const { askWaitMs } = await import("../src/lib/workflows/engine.ts");
+  assert.equal(askWaitMs({}), 24 * 3_600_000);
+  assert.equal(askWaitMs({ wait_hours: 2 }), 2 * 3_600_000);
+  assert.equal(askWaitMs({ wait_hours: 0.01 }), 5 * 60_000);
+  assert.equal(askWaitMs({ wait_hours: 1000 }), 7 * 86_400_000);
+  assert.equal(askWaitMs({ wait_hours: "abc" }), 24 * 3_600_000);
+});
+
+test("answer names are made safe", async () => {
+  const { variableName } = await import("../src/lib/workflows/engine.ts");
+  assert.equal(variableName("{{ city }}", "answer"), "city");
+  assert.equal(variableName("their answer", "answer"), "their_answer");
+  assert.equal(variableName("", "answer"), "answer");
+});
+
+test("formatting values", async () => {
+  const { formatValue } = await import("../src/lib/workflows/engine.ts");
+  const now = new Date("2026-12-19T06:00:00Z");
+  const f = (op: string, input: string, arg = "", rep = "") => formatValue(op, input, arg, rep, now);
+  assert.equal(f("first_word", "  Priya Sharma "), "Priya");
+  assert.equal(f("capitalize", "priya o'brien-sharma"), "Priya O'Brien-Sharma");
+  assert.equal(f("upper", "abc"), "ABC");
+  assert.equal(f("lower", "ABC"), "abc");
+  assert.equal(f("trim", "  a   b "), "a b");
+  assert.equal(f("digits", "+91 98765-43210"), "919876543210");
+  assert.equal(f("add", "₹1,000", "250"), "1250");
+  assert.equal(f("subtract", "10", "2.5"), "7.5");
+  assert.equal(f("multiply", "3", "1.5"), "4.5");
+  assert.equal(f("divide", "10", "4"), "2.5");
+  assert.equal(f("divide", "10", "0"), "", "no dividing by zero");
+  assert.equal(f("percent_off", "2000", "10"), "1800");
+  assert.equal(f("round", "4.6"), "5");
+  assert.equal(f("add", "abc", "1"), "", "not a number comes out empty");
+  assert.equal(f("date_plus_days", "", "3"), "22 Dec 2026");
+  assert.equal(f("date_plus_days", "", "x"), "");
+  assert.equal(f("replace", "Hello NAME", "NAME", "Asha"), "Hello Asha");
+  assert.equal(f("default", "", "friend"), "friend");
+  assert.equal(f("default", "Asha", "friend"), "Asha");
+  assert.equal(f("unknown", "same"), "same");
+});
+
+test("the date is the business's date, not the server's", async () => {
+  const { formatValue } = await import("../src/lib/workflows/engine.ts");
+  // 20:00 UTC on the 18th is already the 19th in India.
+  assert.equal(formatValue("date_plus_days", "", "0", "", new Date("2026-12-18T20:00:00Z")), "19 Dec 2026");
+});
+
+test("email lists", async () => {
+  const { emailList } = await import("../src/lib/workflows/engine.ts");
+  assert.deepEqual(emailList("a@b.in, c@d.com"), ["a@b.in", "c@d.com"]);
+  assert.deepEqual(emailList("{{contact.email}}"), ["{{contact.email}}"]);
+  assert.equal(emailList("a@b.in, nope"), null);
+});
+
+test("order-status and appointment triggers", () => {
+  assert.ok(triggerMatches("order_status_changed", { status: "" }, { type: "order_status_changed", status: "shipped" }));
+  assert.ok(triggerMatches("order_status_changed", { status: "shipped" }, { type: "order_status_changed", status: "shipped" }));
+  assert.ok(!triggerMatches("order_status_changed", { status: "shipped" }, { type: "order_status_changed", status: "delivered" }));
+  assert.ok(triggerMatches("appointment", { event: "booked" }, { type: "appointment", status: "booked" }));
+  assert.ok(!triggerMatches("appointment", { event: "booked" }, { type: "appointment", status: "cancelled" }));
+  assert.ok(!triggerMatches("appointment", {}, { type: "appointment", status: "booked" }), "no event chosen fires nothing");
+});
+
+test("the appointment trigger needs its event before it can go live", () => {
+  const g = graph([step("tag", "add_tag", { tag: "x" })], [[TRIGGER_NODE_ID, "tag"]]);
+  assert.ok(checkWorkflow("appointment", {}, g).errors.some((e) => /When it is/.test(e)));
+  assert.deepEqual(checkWorkflow("appointment", { event: "booked" }, g).errors, []);
+});
+
+test("question checks", () => {
+  const ask = (data: Record<string, unknown>) =>
+    checkWorkflow("wa_new_contact", {}, graph([step("q", "wa_ask", data)], [[TRIGGER_NODE_ID, "q"]])).errors;
+  assert.deepEqual(ask({}), []);
+  assert.ok(ask({ buttons: [{ id: "a", title: "x".repeat(21) }] }).some((e) => /20 characters/.test(e)));
+  assert.ok(ask({ buttons: [{ id: "a", title: "Yes" }, { id: "b", title: "yes" }] }).some((e) => /same thing/.test(e)));
+  assert.ok(ask({ buttons: [{ id: "a", title: "" }] }).some((e) => /no text/.test(e)));
+  assert.ok(ask({ wait_hours: 500 }).some((e) => /168/.test(e)));
+});
+
+test("format, media and email checks", () => {
+  const one = (kind: WorkflowNode["kind"], data: Record<string, unknown>) =>
+    checkWorkflow("wa_new_contact", {}, graph([step("s", kind, data)], [[TRIGGER_NODE_ID, "s"]])).errors;
+  assert.ok(one("format_value", { operation: "add", argument: "" }).some((e) => /needs a number/.test(e)));
+  assert.ok(one("format_value", { operation: "add", argument: "ten" }).some((e) => /has to be a number/.test(e)));
+  assert.deepEqual(one("format_value", { operation: "add", argument: "{{counter.x}}" }), []);
+  assert.ok(one("format_value", { operation: "replace", argument: "" }).some((e) => /text to find/.test(e)));
+  assert.ok(one("wa_media", { url: "http://x.com/a.jpg" }).some((e) => /https/.test(e)));
+  assert.deepEqual(one("wa_media", { url: "https://x.com/a.jpg" }), []);
+  assert.ok(one("email_alert", { to: "boss@shop.in, nope" }).some((e) => /isn't an email/.test(e)));
+  assert.ok(one("email_alert", { to: "a@a.in b@b.in c@c.in d@d.in e@e.in f@f.in" }).some((e) => /five/.test(e)));
+  assert.deepEqual(one("email_alert", { to: "boss@shop.in" }), []);
+});
+
+test("the new steps are offered where they make sense", () => {
+  const afterAppointment = stepsFor("appointment").map((s) => s.kind);
+  assert.ok(afterAppointment.includes("wa_ask"));
+  assert.ok(afterAppointment.includes("ai_reply"));
+  assert.ok(!stepsFor("ig_comment").map((s) => s.kind).includes("wa_ask"));
+  assert.ok(stepsFor("ig_comment").map((s) => s.kind).includes("ai_reply"));
+  assert.ok(stepsFor("ig_comment").map((s) => s.kind).includes("email_alert"));
+});
+
+test("a branching recipe hangs each path off the right button", async () => {
+  const { recipe, recipeGraph } = await import("../src/lib/workflows/recipes.ts");
+  const g = recipeGraph(recipe("ask-and-route")!);
+  const ask = g.nodes.find((n) => n.kind === "wa_ask")!;
+  assert.equal(nextNodeId(g, ask.id, "price"), "add_tag_2");
+  assert.equal(nextNodeId(g, ask.id, "talk"), "handoff_3");
+  assert.equal(nextNodeId(g, ask.id, "no_reply"), "add_tag_4");
+  // Side by side, not stacked on one another.
+  const xs = ["add_tag_2", "handoff_3", "add_tag_4"].map((id) => g.nodes.find((n) => n.id === id)!.position.x);
+  assert.equal(new Set(xs).size, 3);
+});

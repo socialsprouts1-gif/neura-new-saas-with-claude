@@ -115,6 +115,7 @@ export function outletsOf(node: Pick<WorkflowNode, "kind" | "data">): Outlet[] {
       label: `${branch.label} · ${branch.percent}%`,
     }));
   }
+  if (node.kind === "wa_ask") return askOutlets(node.data);
   const def = stepDef(node.kind);
   return def?.outlets ?? [{ id: "next", label: "Next" }];
 }
@@ -354,6 +355,8 @@ export function keywordHit(keywords: unknown, text: string): boolean {
 /** Something that happened, as a flow's trigger sees it. */
 export interface TriggerEvent {
   type: TriggerType;
+  /** An order's new status, or what happened to an appointment. */
+  status?: string | null;
   adId?: string | null;
   formId?: string | null;
   /** In rupees (or the order's currency), not paise. */
@@ -391,6 +394,12 @@ export function triggerMatches(
       return keywordHit(config.keywords, event.text ?? "");
     case "api_event":
       return setting("event_name") !== "" && plain(setting("event_name")) === plain(event.eventName ?? "");
+    case "order_status_changed":
+      return !setting("status") || setting("status") === String(event.status ?? "");
+    case "appointment":
+      // No event chosen is not "every event": a flow written for bookings
+      // must not also fire on cancellations.
+      return setting("event") !== "" && setting("event") === String(event.status ?? "");
     default:
       return true;
   }
@@ -539,9 +548,47 @@ export function checkWorkflow(triggerType: string, triggerConfig: Record<string,
       else if (asked > MAX_DELAY_MS) warnings.push(`${name} is longer than 30 days, and will wait 30.`);
     }
 
+    if (node.kind === "wa_ask") {
+      const buttons = askButtons(node.data);
+      const raw = Array.isArray(node.data.buttons) ? node.data.buttons : [];
+      if (raw.length > 3) errors.push(`${name} can have at most three buttons.`);
+      if (buttons.some((button) => !button.title.trim())) errors.push(`${name}: a button has no text.`);
+      if (buttons.some((button) => button.title.length > 20)) {
+        errors.push(`${name}: button text stops at 20 characters.`);
+      }
+      const titles = buttons.map((button) => button.title.trim().toLowerCase());
+      if (new Set(titles).size !== titles.length) errors.push(`${name}: two buttons say the same thing.`);
+      const hours = Number(node.data.wait_hours);
+      if (String(node.data.wait_hours ?? "").trim() && (!Number.isFinite(hours) || hours <= 0 || hours > 168)) {
+        errors.push(`${name}: wait between a few minutes and 168 hours (7 days).`);
+      }
+    }
+
+    if (node.kind === "wa_media" && String(node.data.url ?? "").trim() && !isHttps(node.data.url)) {
+      if (!String(node.data.url).includes("{{")) errors.push(`${name} needs a full https:// link to the file.`);
+    }
+
+    if (node.kind === "format_value") {
+      const operation = String(node.data.operation ?? "");
+      const argument = String(node.data.argument ?? "").trim();
+      if (["add", "subtract", "multiply", "divide", "percent_off", "date_plus_days"].includes(operation)) {
+        if (!argument) errors.push(`${name} needs a number in “With”.`);
+        else if (!argument.includes("{{") && !Number.isFinite(toNumber(argument))) {
+          errors.push(`${name}: “With” has to be a number.`);
+        }
+      }
+      if (operation === "replace" && !argument) errors.push(`${name} needs the text to find, in “With”.`);
+    }
+
+    if (node.kind === "email_alert" && String(node.data.to ?? "").trim()) {
+      const addresses = emailList(String(node.data.to));
+      if (addresses === null) errors.push(`${name}: “To” has an address that isn't an email.`);
+      else if (addresses.length > 5) errors.push(`${name} can email at most five addresses.`);
+    }
+
     // A branch with nothing on either side decides nothing. Any other
     // step at the end of a line is simply the last step.
-    if (["condition", "splitter", "working_hours"].includes(node.kind)) {
+    if (["condition", "splitter", "working_hours", "wa_ask"].includes(node.kind)) {
       const connected = outletsOf(node).filter((outlet) => nextNodeId(graph, node.id, outlet.id));
       if (connected.length === 0) warnings.push(`${name} has nothing connected to its paths.`);
     }
@@ -622,4 +669,150 @@ export function splitValues(raw: unknown, variables: Variables): string[] {
     .split(",")
     .map((part) => interpolate(part.trim(), variables).trim())
     .filter((part, index, all) => part !== "" || index < all.length - 1);
+}
+
+
+// --- asking a question --------------------------------------------------------------
+
+export interface AskButton {
+  id: string;
+  title: string;
+}
+
+/** The buttons on a question, read without trusting them. At most three. */
+export function askButtons(data: Record<string, unknown>): AskButton[] {
+  const raw = Array.isArray(data.buttons) ? data.buttons : [];
+  return raw
+    .map((entry) => entry as Partial<AskButton>)
+    .filter((entry) => typeof entry.id === "string" && entry.id)
+    .slice(0, 3)
+    .map((entry) => ({ id: String(entry.id), title: String(entry.title ?? "").slice(0, 40) }));
+}
+
+/** One way out per button, then any other answer, then no answer at all. */
+export function askOutlets(data: Record<string, unknown>): Outlet[] {
+  const buttons = askButtons(data);
+  return [
+    ...buttons.map((button) => ({ id: button.id, label: button.title || "Button" })),
+    { id: "answered", label: buttons.length > 0 ? "Typed something else" : "Replied" },
+    { id: "no_reply", label: "No reply" },
+  ];
+}
+
+/**
+ * Which way out a reply takes: the button they tapped, or the button whose
+ * words they typed, or "anything else".
+ */
+export function matchReply(
+  data: Record<string, unknown>,
+  reply: { text?: string | null; buttonId?: string | null }
+): string {
+  const buttons = askButtons(data);
+  if (reply.buttonId) {
+    const tapped = buttons.find((button) => button.id === reply.buttonId || reply.buttonId?.endsWith(`:${button.id}`));
+    if (tapped) return tapped.id;
+  }
+  const typed = plain(reply.text ?? "");
+  const named = buttons.find((button) => typed !== "" && plain(button.title) === typed);
+  return named ? named.id : "answered";
+}
+
+/** How long a question waits for its answer: five minutes to seven days, a day by default. */
+export function askWaitMs(data: Record<string, unknown>): number {
+  const raw = String(data.wait_hours ?? "").trim();
+  const hours = raw ? Number(raw) : 24;
+  if (!Number.isFinite(hours) || hours <= 0) return 24 * 3_600_000;
+  return Math.min(7 * 86_400_000, Math.max(5 * 60_000, Math.round(hours * 3_600_000)));
+}
+
+/** The name an answer is saved under: letters, digits, dots and dashes. */
+export function variableName(raw: unknown, fallback: string): string {
+  const cleaned = String(raw ?? "").trim().replace(/^\{\{\s*|\s*\}\}$/g, "").replace(/[^\w.\-]/g, "_");
+  return cleaned || fallback;
+}
+
+// --- formatting a value ---------------------------------------------------------------
+
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+function tidyNumber(value: number): string {
+  if (!Number.isFinite(value)) return "";
+  const rounded = Math.round(value * 100) / 100;
+  return Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(2).replace(/0$/, "");
+}
+
+/**
+ * One small change to a value, as the Format step does it.
+ *
+ * Never throws: a number that is not a number comes out empty, so the
+ * next step can check for that instead of the run failing on a typo.
+ */
+export function formatValue(
+  operation: string,
+  input: string,
+  argument: string,
+  replaceWith: string,
+  now: Date,
+  timeZone = "Asia/Kolkata"
+): string {
+  const value = String(input ?? "");
+  switch (operation) {
+    case "first_word":
+      return value.trim().split(/\s+/)[0] ?? "";
+    case "upper":
+      return value.toUpperCase();
+    case "lower":
+      return value.toLowerCase();
+    case "capitalize":
+      return value
+        .toLowerCase()
+        .replace(/(^|[\s\-'])(\p{L})/gu, (_match, before: string, letter: string) => before + letter.toUpperCase());
+    case "trim":
+      return value.replace(/\s+/g, " ").trim();
+    case "digits":
+      return value.replace(/\D/g, "");
+    case "add":
+      return tidyNumber(toNumber(value) + toNumber(argument));
+    case "subtract":
+      return tidyNumber(toNumber(value) - toNumber(argument));
+    case "multiply":
+      return tidyNumber(toNumber(value) * toNumber(argument));
+    case "divide": {
+      const by = toNumber(argument);
+      return by === 0 ? "" : tidyNumber(toNumber(value) / by);
+    }
+    case "percent_off":
+      return tidyNumber(toNumber(value) * (1 - toNumber(argument) / 100));
+    case "round":
+      return tidyNumber(Math.round(toNumber(value)));
+    case "date_plus_days": {
+      const days = toNumber(argument);
+      if (!Number.isFinite(days)) return "";
+      const at = new Date(now.getTime() + days * 86_400_000);
+      let parts: Intl.DateTimeFormatPart[];
+      try {
+        parts = new Intl.DateTimeFormat("en-GB", { timeZone, day: "numeric", month: "numeric", year: "numeric" }).formatToParts(at);
+      } catch {
+        parts = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "numeric", year: "numeric" }).formatToParts(at);
+      }
+      const part = (type: string) => Number(parts.find((entry) => entry.type === type)?.value ?? 0);
+      return `${part("day")} ${MONTHS[part("month") - 1]} ${part("year")}`;
+    }
+    case "replace":
+      return argument ? value.split(argument).join(replaceWith) : value;
+    case "default":
+      return value.trim() ? value : argument;
+    default:
+      return value;
+  }
+}
+
+/** "a@b.in, c@d.in" as addresses, or null when one of them is not an address. */
+export function emailList(raw: string): string[] | null {
+  const parts = String(raw ?? "")
+    .split(/[,;\s]+/)
+    .map((part) => part.trim())
+    .filter(Boolean);
+  if (parts.some((part) => !part.includes("{{") && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(part))) return null;
+  return parts;
 }

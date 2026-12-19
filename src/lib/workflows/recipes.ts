@@ -14,8 +14,12 @@ export interface Recipe {
   name: string;
   description: string;
   trigger: TriggerType;
-  /** The steps in order, each joined to the one before by its first way out. */
-  steps: Array<{ kind: StepKind; data?: Record<string, unknown>; via?: string }>;
+  /**
+   * The steps in order. Each joins the one before by its first way out,
+   * unless it names an earlier step (`from`, by position) and the way out
+   * it hangs off (`via`) — which is how a recipe branches.
+   */
+  steps: Array<{ kind: StepKind; data?: Record<string, unknown>; via?: string; from?: number }>;
 }
 
 export const RECIPES: Recipe[] = [
@@ -27,6 +31,30 @@ export const RECIPES: Recipe[] = [
     steps: [
       { kind: "wa_template", data: { variables: "{{contact.name}}" } },
       { kind: "add_tag", data: { tag: "ad-lead" } },
+    ],
+  },
+  {
+    id: "ask-and-route",
+    name: "Ask what they want",
+    description:
+      "Someone taps your ad: ask what they need with buttons, tag the ones who want prices, hand the rest to your team.",
+    trigger: "wa_ad_click",
+    steps: [
+      {
+        kind: "wa_ask",
+        data: {
+          question: "Hi {{contact.name}}! 👋 What can we help you with?",
+          buttons: [
+            { id: "price", title: "Price list" },
+            { id: "talk", title: "Talk to someone" },
+          ],
+          save_as: "interest",
+          wait_hours: 24,
+        },
+      },
+      { kind: "add_tag", data: { tag: "wants-prices" }, from: 0, via: "price" },
+      { kind: "handoff", from: 0, via: "talk" },
+      { kind: "add_tag", data: { tag: "no-reply" }, from: 0, via: "no_reply" },
     ],
   },
   {
@@ -106,6 +134,7 @@ export const RECIPES: Recipe[] = [
   },
 ];
 
+
 export function recipe(id: string): Recipe | undefined {
   return RECIPES.find((entry) => entry.id === id);
 }
@@ -113,21 +142,36 @@ export function recipe(id: string): Recipe | undefined {
 /** Spacing between steps on the canvas, top to bottom. */
 const GAP_Y = 190;
 
+/** Spacing between branches side by side. */
+const GAP_X = 290;
+
 /** A recipe laid out as a graph, ready to save. */
 export function recipeGraph(source: Recipe): WorkflowGraph {
   const graph = emptyGraph(source.trigger);
+  const ids: string[] = [];
+  const children = new Map<string, number>();
   let previous = TRIGGER_NODE_ID;
+
   source.steps.forEach((entry, index) => {
     const def = stepDef(entry.kind);
     const id = `${entry.kind}_${index + 1}`;
+    const parent = entry.from !== undefined ? (ids[entry.from] ?? previous) : previous;
+    const parentNode = graph.nodes.find((node) => node.id === parent)!;
+    // Branches of one step stand side by side under it.
+    const sibling = children.get(parent) ?? 0;
+    children.set(parent, sibling + 1);
+    const branching = source.steps.filter((other) => other.from !== undefined && (ids[other.from] ?? "") === parent).length;
+    const offset = entry.from !== undefined && branching > 1 ? (sibling - (branching - 1) / 2) * GAP_X : 0;
+
     graph.nodes.push({
       id,
       kind: entry.kind,
-      position: { x: 0, y: GAP_Y * (index + 1) },
+      position: { x: parentNode.position.x + offset, y: parentNode.position.y + GAP_Y },
       data: { ...(def?.defaults ?? {}), ...(entry.data ?? {}) },
     });
-    const outlet = previous === TRIGGER_NODE_ID ? "next" : (entry.via ?? firstOutlet(graph, previous));
-    graph.edges.push({ id: `e_${previous}_${id}`, source: previous, target: id, sourceHandle: outlet });
+    const outlet = parent === TRIGGER_NODE_ID ? "next" : (entry.via ?? firstOutlet(graph, parent));
+    graph.edges.push({ id: `e_${parent}_${outlet}_${id}`, source: parent, target: id, sourceHandle: outlet });
+    ids.push(id);
     previous = id;
   });
   return graph;

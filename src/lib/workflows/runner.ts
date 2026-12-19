@@ -3,9 +3,18 @@ import { selectWithCards, type SelectOutcome } from "@/lib/template-fetch";
 import { resolveTemplateShape } from "@/lib/template-unpack";
 import { buildTemplateComponents } from "@/lib/template-components";
 import { fillTemplateText } from "@/lib/template-variables";
-import { sendTemplateMessage, describeMetaError, MetaApiError } from "@/lib/meta-whatsapp";
+import {
+  sendMediaMessage,
+  sendTemplateMessage,
+  describeMetaError,
+  MetaApiError,
+  type MetaMediaType,
+} from "@/lib/meta-whatsapp";
 import { recordOutboundTemplate } from "@/lib/outbound-log";
-import { loadOrgConnection, sendAndLogText, type RunnerClient } from "@/lib/whatsapp-send";
+import { isWithinServiceWindow, loadOrgConnection, sendAndLogText, type RunnerClient } from "@/lib/whatsapp-send";
+import { mediaProblem } from "@/lib/media-kinds";
+import { generateAssistantReply } from "@/lib/ai-assistant";
+import { sendEmail } from "@/lib/email";
 import { FORM_SEND_COLUMNS, sendFormToContact, type SendableForm } from "@/lib/form-send";
 import { enrol } from "@/lib/drip-engine";
 import { chatPayload, chatStyleFor } from "@/lib/chat-relay";
@@ -16,6 +25,12 @@ import { LEAD_STAGES } from "@/types/portal";
 import { stepDef } from "./catalog";
 import {
   MAX_STEPS,
+  askButtons,
+  askWaitMs,
+  emailList,
+  formatValue,
+  matchReply,
+  variableName,
   branchesOf,
   chooseBranch,
   delayMs,
@@ -63,6 +78,8 @@ interface StepResult {
   context?: Partial<RunContext>;
   /** A Wait: when to come back. */
   wait?: string;
+  /** A question: park here, at this step, until they answer or `wait` passes. */
+  awaitReply?: boolean;
   stop?: boolean;
 }
 
@@ -73,6 +90,8 @@ interface StepInput {
   run: WorkflowRunRow;
   context: RunContext;
   variables: Variables;
+  /** Which step of the run this is, counting from one. */
+  stepNumber: number;
 }
 
 /**
@@ -115,7 +134,15 @@ export async function continueRun(
 
     let result: StepResult;
     try {
-      result = await executeStep(node, { admin, orgId: run.org_id, workflow, run, context, variables });
+      result = await executeStep(node, {
+        admin,
+        orgId: run.org_id,
+        workflow,
+        run,
+        context,
+        variables,
+        stepNumber: steps.length + 1,
+      });
     } catch (thrown) {
       result = { ok: false, note: describeThrown(thrown) };
     }
@@ -130,6 +157,14 @@ export async function continueRun(
       note: result.note.slice(0, 500),
       at: new Date().toISOString(),
     });
+
+    if (result.awaitReply && result.wait) {
+      status = "waiting";
+      resumeAt = result.wait;
+      parkedAt = node.id;
+      context.awaiting = { node: node.id };
+      break;
+    }
 
     if (result.wait) {
       const after = nextNodeId(graph, node.id, "next");
@@ -410,6 +445,58 @@ async function executeStep(node: WorkflowNode, input: StepInput): Promise<StepRe
         : { ok: false, note: `The chat app answered ${response.status}.` };
     }
 
+    case "wa_ask":
+      return askQuestion(node, input);
+
+    case "wa_media":
+      return sendMedia(input, data);
+
+    case "ai_reply":
+      return aiReply(input, data);
+
+    case "format_value": {
+      const name = variableName(data.save_as, "value");
+      const result = formatValue(
+        String(data.operation ?? "first_word"),
+        text("input"),
+        text("argument").trim(),
+        text("replace_with"),
+        new Date()
+      );
+      return {
+        ok: true,
+        note: `Saved {{${name}}} = “${clip(result)}”`,
+        variables: { ...variables, [name]: result },
+      };
+    }
+
+    case "email_alert": {
+      const addresses = emailList(text("to"));
+      if (!addresses || addresses.length === 0) return { ok: false, note: "No email address to send to." };
+      const subject = text("subject").trim().slice(0, 200) || "A message from your flow";
+      const message = text("message").trim();
+      const html = `<div style="font-family:system-ui,sans-serif;font-size:15px;line-height:1.6;white-space:pre-wrap">${escapeHtml(message)}</div>`;
+      const results = await Promise.all(
+        addresses.slice(0, 5).map((to, index) =>
+          sendEmail({
+            to,
+            orgId: input.orgId,
+            kind: "flow_alert",
+            dedupeKey: `flow:${input.run.id}:${node.id}:${input.stepNumber}:${index}`,
+            body: { subject, html, text: message },
+          })
+        )
+      );
+      const sent = results.filter((result) => result.ok && !result.skipped).length;
+      if (results.some((result) => result.skipped === "not_configured")) {
+        return { ok: false, note: "Email isn't set up on this platform yet, so nothing was sent." };
+      }
+      if (sent === 0) {
+        return { ok: false, note: results.find((result) => result.error)?.error ?? "The email could not be sent." };
+      }
+      return { ok: true, note: `Emailed ${sent} address${sent === 1 ? "" : "es"}: “${clip(subject)}”` };
+    }
+
     default:
       return { ok: false, note: `This kind of step (${node.kind}) is not supported.` };
   }
@@ -425,6 +512,15 @@ async function whatsappTarget(
 > {
   const waId = input.context.waId;
   if (!waId) return { error: "This contact has no WhatsApp number." };
+
+  // Somebody who said stop is not messaged by a flow, whatever the flow
+  // says — the same rule campaigns follow. Checked at the send, not at the
+  // start, because they may opt out while the flow is waiting on them.
+  const { data: contact } = input.context.contactId
+    ? await input.admin.from("contacts").select("opted_out").eq("id", input.context.contactId).maybeSingle()
+    : await input.admin.from("contacts").select("opted_out").eq("org_id", input.orgId).eq("wa_id", waId).maybeSingle();
+  if (contact?.opted_out) return { error: "They opted out of messages, so nothing was sent." };
+
   const connection = await loadOrgConnection(input.admin, input.orgId, {
     connectionId: chosenConnection || input.context.connectionId,
     conversationId: chosenConnection ? null : input.context.conversationId,
@@ -769,4 +865,207 @@ async function callApi(input: StepInput, data: Record<string, unknown>): Promise
 function clip(value: string, length = 80): string {
   const text = String(value ?? "").replace(/\s+/g, " ").trim();
   return text.length > length ? `${text.slice(0, length - 1)}…` : text;
+}
+
+
+// --- the second batch: questions, media, AI -------------------------------------------
+
+async function askQuestion(node: WorkflowNode, input: StepInput): Promise<StepResult> {
+  const question = interpolate(String(node.data.question ?? ""), input.variables).trim();
+  if (!question) return { ok: false, note: "The question is empty." };
+
+  const target = await whatsappTarget(input, "");
+  if ("error" in target) return { ok: false, note: target.error };
+  const conversation = await whatsappConversation(input);
+  if (!conversation) {
+    return { ok: false, note: "They have never messaged this number, so WhatsApp won't allow a question yet." };
+  }
+
+  // Ids carry the step, so a tap is matched to the question it answers.
+  const buttons = askButtons(node.data)
+    .filter((button) => button.title.trim())
+    .map((button) => ({ id: `${node.id}:${button.id}`, title: button.title.trim().slice(0, 20) }));
+
+  const outcome = await sendAndLogText({
+    supabase: input.admin,
+    connection: target.connection,
+    conversationId: conversation.id,
+    toWaId: target.waId,
+    body: question,
+    buttons: buttons.length > 0 ? buttons : undefined,
+    lastInboundAt: conversation.last_inbound_at,
+  });
+  if (!outcome.ok) return { ok: false, note: outcome.error };
+
+  const until = new Date(Date.now() + askWaitMs(node.data)).toISOString();
+  return {
+    ok: true,
+    awaitReply: true,
+    wait: until,
+    context: { conversationId: conversation.id },
+    note: `Asked: “${clip(question)}” — waiting for an answer until ${until.slice(0, 16).replace("T", " ")} UTC.`,
+  };
+}
+
+/**
+ * The customer answered the question a run was waiting at. Saves the
+ * answer, takes the path it picks, and carries on.
+ */
+export async function answerRun(
+  admin: Admin,
+  run: WorkflowRunRow,
+  workflow: Pick<WorkflowRow, "id" | "name" | "graph">,
+  reply: { text: string; buttonId: string | null }
+): Promise<WorkflowRunRow> {
+  const graph = readGraph(workflow.graph);
+  const asked = findNode(graph, run.context?.awaiting?.node ?? run.current_node);
+  const outlet = asked ? matchReply(asked.data, reply) : "answered";
+  const button = asked ? askButtons(asked.data).find((entry) => entry.id === outlet) : undefined;
+  const answer = button?.title ?? reply.text;
+  const name = variableName(asked?.data.save_as, "answer");
+
+  const next = asked
+    ? (nextNodeId(graph, asked.id, outlet) ?? (outlet !== "answered" ? nextNodeId(graph, asked.id, "answered") : null))
+    : null;
+
+  return continueRun(
+    admin,
+    {
+      ...run,
+      current_node: next,
+      variables: { ...run.variables, [name]: answer },
+      context: { ...run.context, awaiting: null },
+      steps: [
+        ...(run.steps ?? []),
+        {
+          node: asked?.id ?? "answer",
+          kind: "answer",
+          label: "Answer",
+          ok: true,
+          note: `Answered: “${clip(answer)}”`,
+          at: new Date().toISOString(),
+        },
+      ],
+    },
+    workflow
+  );
+}
+
+/** Nobody answered in time: take the "No reply" path, or finish. */
+export async function timeOutRun(
+  admin: Admin,
+  run: WorkflowRunRow,
+  workflow: Pick<WorkflowRow, "id" | "name" | "graph">
+): Promise<WorkflowRunRow> {
+  const graph = readGraph(workflow.graph);
+  const asked = run.context?.awaiting?.node ?? run.current_node;
+  return continueRun(
+    admin,
+    {
+      ...run,
+      current_node: asked ? nextNodeId(graph, asked, "no_reply") : null,
+      context: { ...run.context, awaiting: null },
+      steps: [
+        ...(run.steps ?? []),
+        {
+          node: asked ?? "answer",
+          kind: "answer",
+          label: "No reply",
+          ok: true,
+          note: "No answer came in time.",
+          at: new Date().toISOString(),
+        },
+      ],
+    },
+    workflow
+  );
+}
+
+async function sendMedia(input: StepInput, data: Record<string, unknown>): Promise<StepResult> {
+  const kind = (["image", "video", "document"].includes(String(data.media_type)) ? String(data.media_type) : "image") as MetaMediaType;
+  const url = interpolate(String(data.url ?? ""), input.variables).trim();
+  const wrong = mediaProblem(kind, url);
+  if (wrong) return { ok: false, note: wrong };
+
+  const target = await whatsappTarget(input, String(data.connection_id ?? ""));
+  if ("error" in target) return { ok: false, note: target.error };
+  const conversation = await whatsappConversation(input);
+  if (!conversation || !isWithinServiceWindow(conversation.last_inbound_at)) {
+    return {
+      ok: false,
+      note: "Outside WhatsApp's 24 hours since their last message — only a template can be sent now.",
+    };
+  }
+
+  const caption = interpolate(String(data.caption ?? ""), input.variables).trim();
+  const filename = kind === "document" ? decodeURIComponent(url.split("?")[0].split("/").pop() ?? "") || undefined : undefined;
+  const result = await sendMediaMessage(target.connection.phoneNumberId, target.waId, kind, url, target.connection.accessToken, {
+    caption: caption || undefined,
+    filename,
+  });
+
+  const sentAt = new Date().toISOString();
+  await input.admin.from("messages").insert({
+    conversation_id: conversation.id,
+    direction: "outbound",
+    type: kind,
+    content: { link: url, caption, source: "flow" },
+    wa_message_id: result.messages[0]?.id ?? null,
+    status: "sent",
+  });
+  await input.admin.from("conversations").update({ last_message_at: sentAt }).eq("id", conversation.id);
+
+  return { ok: true, note: `Sent the ${kind}${caption ? `: “${clip(caption)}”` : "."}`, context: { conversationId: conversation.id } };
+}
+
+async function aiReply(input: StepInput, data: Record<string, unknown>): Promise<StepResult> {
+  const prompt = interpolate(String(data.prompt ?? ""), input.variables).trim();
+  if (!prompt) return { ok: false, note: "There is nothing for the AI to answer." };
+  const name = variableName(data.save_as, "ai.reply");
+  const chosen = String(data.assistant_id ?? "").trim();
+
+  let query = input.admin.from("ai_assistants").select("*").eq("org_id", input.orgId).eq("is_active", true);
+  query = chosen ? query.eq("id", chosen) : query.order("created_at").limit(1);
+  const { data: assistant } = await query.maybeSingle();
+  if (!assistant) {
+    return {
+      ok: false,
+      note: chosen
+        ? "That AI assistant is switched off or was deleted. Pick another one."
+        : "There is no switched-on AI assistant in this workspace yet.",
+    };
+  }
+
+  const [{ data: knowledge }, { data: org }] = await Promise.all([
+    input.admin
+      .from("assistant_knowledge")
+      .select("*")
+      .eq("org_id", input.orgId)
+      .eq("is_active", true)
+      .or(`assistant_id.is.null,assistant_id.eq.${assistant.id}`)
+      .order("created_at"),
+    input.admin.from("organizations").select("name").eq("id", input.orgId).maybeSingle(),
+  ]);
+
+  const extra = interpolate(String(data.instructions ?? ""), input.variables).trim();
+  const generated = await generateAssistantReply({
+    assistant: extra ? { ...assistant, system_prompt: `${assistant.system_prompt}\n\n${extra}`.trim() } : assistant,
+    orgName: org?.name ?? "",
+    contactName: input.variables["contact.name"] || null,
+    history: [{ role: "user", text: prompt }],
+    knowledge: knowledge ?? [],
+  });
+
+  if (generated.status !== "replied") {
+    return { ok: false, note: generated.status === "skipped" ? generated.reason : generated.error };
+  }
+  return {
+    ok: true,
+    note: `AI wrote: “${clip(generated.text)}”`,
+    variables: { ...input.variables, [name]: generated.text },
+  };
+}
+
+function escapeHtml(value: string): string {
+  return value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 }

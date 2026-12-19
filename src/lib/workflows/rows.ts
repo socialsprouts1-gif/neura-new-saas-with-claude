@@ -43,6 +43,11 @@ export interface RunContext {
   conversationId: string | null;
   /** The comment a reply goes under, for a flow started by a comment. */
   commentId: string | null;
+  /**
+   * Set while the run waits for the customer to answer a question: the
+   * step that asked. Their next message goes to this run, not the chatbot.
+   */
+  awaiting?: { node: string } | null;
 }
 
 export type WorkflowRunRow = {

@@ -21,6 +21,7 @@ import {
 import { fillTemplate } from "@/lib/booking-dialogue";
 import { sendAndLogText, type OrgConnection, type RunnerClient } from "@/lib/whatsapp-send";
 import { toE164 } from "@/lib/crm";
+import { orderStatusFlows } from "@/lib/workflows/hooks";
 
 // Taking an order on WhatsApp, and getting paid for it.
 //
@@ -561,6 +562,12 @@ export async function updateOrderStatus(args: {
     .eq("id", orderId);
 
   if (error) return { ok: false, error: error.message };
+
+  // Flows waiting for this order to move on. Only on a real change: the
+  // same status saved twice is not news to anybody.
+  if (order.status !== status) {
+    await orderStatusFlows(supabase, { orgId, orderId, status });
+  }
 
   if (!args.notify || !order.conversation_id) return { ok: true };
 

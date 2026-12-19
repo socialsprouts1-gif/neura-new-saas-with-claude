@@ -21,9 +21,11 @@ export type TriggerType =
   | "ig_story_reply"
   | "ig_story_mention"
   | "inbound_webhook"
-  | "api_event";
+  | "api_event"
+  | "order_status_changed"
+  | "appointment";
 
-export type TriggerGroup = "WhatsApp" | "Instagram" | "Payments & orders" | "Apps";
+export type TriggerGroup = "WhatsApp" | "Instagram" | "Payments & orders" | "Bookings" | "Apps";
 
 /** One setting on a trigger or a step, as the builder renders it. */
 export interface StepField {
@@ -48,7 +50,11 @@ export interface StepField {
     /** The splitter's paths and their shares. */
     | "branches"
     /** Days of the week, for working hours. */
-    | "days";
+    | "days"
+    /** Up to three reply buttons on a question. */
+    | "buttons"
+    /** One of the workspace's AI assistants. */
+    | "assistant";
   placeholder?: string;
   hint?: string;
   options?: { value: string; label: string }[];
@@ -186,6 +192,61 @@ export const TRIGGERS: TriggerDef[] = [
     ],
   },
   {
+    type: "order_status_changed",
+    label: "Order status changes",
+    group: "Payments & orders",
+    channel: "whatsapp",
+    description: "An order is confirmed, shipped, delivered, cancelled or refunded.",
+    fields: [
+      {
+        name: "status",
+        label: "Only when it becomes",
+        kind: "select",
+        options: [
+          { value: "", label: "Any status" },
+          { value: "confirmed", label: "Confirmed" },
+          { value: "shipped", label: "Shipped" },
+          { value: "delivered", label: "Delivered" },
+          { value: "cancelled", label: "Cancelled" },
+          { value: "refunded", label: "Refunded" },
+        ],
+      },
+    ],
+    provides: [
+      ...CONTACT_VALUES,
+      { name: "trigger.status", label: "New status" },
+      { name: "trigger.reference", label: "Order reference" },
+      { name: "trigger.total", label: "Order total" },
+    ],
+  },
+  {
+    type: "appointment",
+    label: "Appointment",
+    group: "Bookings",
+    channel: "whatsapp",
+    description: "An appointment is booked, finished, missed or cancelled.",
+    fields: [
+      {
+        name: "event",
+        label: "When it is",
+        kind: "select",
+        required: true,
+        options: [
+          { value: "booked", label: "Booked" },
+          { value: "completed", label: "Finished" },
+          { value: "no_show", label: "Missed (no-show)" },
+          { value: "cancelled", label: "Cancelled" },
+        ],
+      },
+    ],
+    provides: [
+      ...CONTACT_VALUES,
+      { name: "trigger.title", label: "Appointment name" },
+      { name: "trigger.when", label: "Date and time" },
+      { name: "trigger.event", label: "What happened" },
+    ],
+  },
+  {
     type: "ig_comment",
     label: "Comment on a post",
     group: "Instagram",
@@ -265,7 +326,7 @@ export const TRIGGERS: TriggerDef[] = [
   },
 ];
 
-export const TRIGGER_GROUPS: TriggerGroup[] = ["WhatsApp", "Instagram", "Payments & orders", "Apps"];
+export const TRIGGER_GROUPS: TriggerGroup[] = ["WhatsApp", "Instagram", "Payments & orders", "Bookings", "Apps"];
 
 const TRIGGER_BY_TYPE = new Map(TRIGGERS.map((trigger) => [trigger.type, trigger]));
 
@@ -300,9 +361,14 @@ export type StepKind =
   | "stop"
   | "webhook"
   | "http_request"
-  | "chat_alert";
+  | "chat_alert"
+  | "wa_ask"
+  | "wa_media"
+  | "ai_reply"
+  | "format_value"
+  | "email_alert";
 
-export type StepGroup = "WhatsApp" | "Instagram" | "Contact" | "Logic" | "Apps";
+export type StepGroup = "WhatsApp" | "Instagram" | "AI" | "Contact" | "Logic" | "Apps";
 
 export interface Outlet {
   id: string;
@@ -387,6 +453,61 @@ export const STEPS: StepDef[] = [
     outlets: MAY_FAIL,
     defaults: { form_id: "", body: "" },
   },
+  {
+    kind: "wa_ask",
+    label: "Ask a question",
+    group: "WhatsApp",
+    channel: "whatsapp",
+    description:
+      "Ask, with up to three tap buttons, and wait for their answer. Goes down the path they pick, or \"No reply\" when time runs out.",
+    fields: [
+      { name: "question", label: "Question", kind: "textarea", required: true, maxLength: 1024 },
+      {
+        name: "buttons",
+        label: "Buttons",
+        kind: "buttons",
+        hint: "Optional. Up to three, 20 characters each. Each button gets its own path.",
+      },
+      {
+        name: "save_as",
+        label: "Save their answer as",
+        kind: "text",
+        placeholder: "answer",
+        hint: "Later steps can use what they said by this name — pick it from “Insert a value”.",
+      },
+      {
+        name: "wait_hours",
+        label: "Wait for an answer (hours)",
+        kind: "number",
+        placeholder: "24",
+      },
+    ],
+    defaults: { question: "What are you looking for?", buttons: [], save_as: "answer", wait_hours: 24 },
+  },
+  {
+    kind: "wa_media",
+    label: "Send image or file",
+    group: "WhatsApp",
+    channel: "whatsapp",
+    description: "An image, video or document from a link. Within 24 hours of their last message.",
+    fields: [
+      {
+        name: "media_type",
+        label: "Type",
+        kind: "select",
+        options: [
+          { value: "image", label: "Image" },
+          { value: "video", label: "Video" },
+          { value: "document", label: "Document (PDF…)" },
+        ],
+      },
+      { name: "url", label: "Link to the file", kind: "text", required: true, placeholder: "https://…/brochure.pdf" },
+      { name: "caption", label: "Caption", kind: "textarea", maxLength: 1024 },
+      { name: "connection_id", label: "Send from", kind: "phone_number" },
+    ],
+    outlets: MAY_FAIL,
+    defaults: { media_type: "image", url: "", caption: "", connection_id: "" },
+  },
   // Instagram
   {
     kind: "ig_dm",
@@ -427,6 +548,68 @@ export const STEPS: StepDef[] = [
     fields: [{ name: "body", label: "Reply", kind: "textarea", required: true, maxLength: 1000 }],
     outlets: MAY_FAIL,
     defaults: { body: "Sent you a DM! 📩" },
+  },
+  // AI
+  {
+    kind: "ai_reply",
+    label: "AI writes a reply",
+    group: "AI",
+    description:
+      "Your AI assistant writes an answer, using its knowledge. Saved as a value — send it with the next step.",
+    fields: [
+      { name: "assistant_id", label: "Assistant", kind: "assistant" },
+      {
+        name: "prompt",
+        label: "What to answer",
+        kind: "textarea",
+        required: true,
+        placeholder: "{{trigger.message}}",
+      },
+      {
+        name: "instructions",
+        label: "Extra instructions",
+        kind: "textarea",
+        placeholder: "Keep it under 3 lines and end with a question.",
+      },
+      { name: "save_as", label: "Save the reply as", kind: "text", required: true, placeholder: "ai.reply" },
+    ],
+    outlets: MAY_FAIL,
+    defaults: { assistant_id: "", prompt: "{{trigger.message}}", instructions: "", save_as: "ai.reply" },
+  },
+  {
+    kind: "format_value",
+    label: "Format a value",
+    group: "AI",
+    description: "Tidy or work out a value: first name, capitals, maths, a date some days ahead, find and replace.",
+    fields: [
+      { name: "input", label: "Value", kind: "text", placeholder: "{{contact.name}}" },
+      {
+        name: "operation",
+        label: "Do this",
+        kind: "select",
+        options: [
+          { value: "first_word", label: "Keep the first word (first name)" },
+          { value: "capitalize", label: "Capitalise Each Word" },
+          { value: "upper", label: "UPPER CASE" },
+          { value: "lower", label: "lower case" },
+          { value: "trim", label: "Remove extra spaces" },
+          { value: "digits", label: "Keep only the digits" },
+          { value: "add", label: "Add a number" },
+          { value: "subtract", label: "Subtract a number" },
+          { value: "multiply", label: "Multiply by" },
+          { value: "divide", label: "Divide by" },
+          { value: "percent_off", label: "Take a % off" },
+          { value: "round", label: "Round to a whole number" },
+          { value: "date_plus_days", label: "Date: today + days" },
+          { value: "replace", label: "Find and replace" },
+          { value: "default", label: "Use a fallback when empty" },
+        ],
+      },
+      { name: "argument", label: "With", kind: "text", placeholder: "10, a word, a number of days…" },
+      { name: "replace_with", label: "Replace with", kind: "text" },
+      { name: "save_as", label: "Save as", kind: "text", required: true, placeholder: "first_name" },
+    ],
+    defaults: { input: "{{contact.name}}", operation: "first_word", argument: "", replace_with: "", save_as: "first_name" },
   },
   // Contact
   {
@@ -681,9 +864,32 @@ export const STEPS: StepDef[] = [
     outlets: MAY_FAIL,
     defaults: { url: "", message: "New lead: {{contact.name}} {{contact.phone}}" },
   },
+  {
+    kind: "email_alert",
+    label: "Email your team",
+    group: "Apps",
+    description: "Send an email to you or your team — up to five addresses.",
+    fields: [
+      { name: "to", label: "To", kind: "text", required: true, placeholder: "sales@yourshop.com, owner@yourshop.com" },
+      { name: "subject", label: "Subject", kind: "text", required: true, placeholder: "New lead: {{contact.name}}" },
+      {
+        name: "message",
+        label: "Message",
+        kind: "textarea",
+        required: true,
+        placeholder: "{{contact.name}} ({{contact.phone}}) just came in from {{flow.name}}.",
+      },
+    ],
+    outlets: MAY_FAIL,
+    defaults: {
+      to: "",
+      subject: "New from {{flow.name}}: {{contact.name}}",
+      message: "{{contact.name}} ({{contact.phone}}) just came through {{flow.name}}.",
+    },
+  },
 ];
 
-export const STEP_GROUPS: StepGroup[] = ["WhatsApp", "Instagram", "Contact", "Logic", "Apps"];
+export const STEP_GROUPS: StepGroup[] = ["WhatsApp", "Instagram", "AI", "Contact", "Logic", "Apps"];
 
 const STEP_BY_KIND = new Map(STEPS.map((step) => [step.kind, step]));
 

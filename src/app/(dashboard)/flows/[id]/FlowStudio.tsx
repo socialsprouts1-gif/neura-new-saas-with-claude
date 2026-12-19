@@ -77,6 +77,7 @@ interface Choices {
   sequences: Array<{ id: string; name: string }>;
   numbers: Array<{ id: string; label: string }>;
   posts: Array<{ id: string; caption: string; thumbnail: string | null }>;
+  assistants: Array<{ id: string; name: string }>;
 }
 
 interface StudioProps extends Choices {
@@ -92,7 +93,7 @@ interface StudioProps extends Choices {
   runs: RunView[];
 }
 
-const ChoicesContext = createContext<Choices>({ templates: [], forms: [], sequences: [], numbers: [], posts: [] });
+const ChoicesContext = createContext<Choices>({ templates: [], forms: [], sequences: [], numbers: [], posts: [], assistants: [] });
 
 // --- canvas nodes ----------------------------------------------------------------------
 
@@ -151,6 +152,11 @@ function summary(kind: StepData["kind"], values: Record<string, unknown>, choice
           .join(" · ");
       }
       if (triggerType === "api_event") return v("event_name") || "Name the event";
+      if (triggerType === "order_status_changed") return v("status") ? `Becomes ${v("status")}` : "Any status change";
+      if (triggerType === "appointment") {
+        const words: Record<string, string> = { booked: "Booked", completed: "Finished", no_show: "Missed", cancelled: "Cancelled" };
+        return words[v("event")] ?? "Choose when";
+      }
       if (triggerType === "wa_ad_click") return v("ad_id") ? `Ad ${v("ad_id")}` : "Any ad";
       return trigger.description;
     }
@@ -186,6 +192,18 @@ function summary(kind: StepData["kind"], values: Record<string, unknown>, choice
     case "http_request":
     case "chat_alert":
       return hostOf(values.url);
+    case "wa_ask": {
+      const buttons = Array.isArray(values.buttons) ? values.buttons.length : 0;
+      return `${clip(v("question"), 30) || "Write the question"}${buttons ? ` · ${buttons} button${buttons === 1 ? "" : "s"}` : ""}`;
+    }
+    case "wa_media":
+      return `${v("media_type") || "image"} · ${hostOf(values.url)}`;
+    case "ai_reply":
+      return `{{${v("save_as") || "ai.reply"}}} ← ${choices.assistants.find((a) => a.id === v("assistant_id"))?.name ?? "your assistant"}`;
+    case "format_value":
+      return v("save_as") ? `{{${v("save_as")}}} = ${v("operation").replace(/_/g, " ")}` : "Name the result";
+    case "email_alert":
+      return clip(v("to"), 34) || "Who to email";
     case "handoff":
       return "Your team takes over the chat";
     case "stop":
@@ -214,10 +232,11 @@ function StepCard({ data, selected }: NodeProps<StepNode>) {
 
   return (
     <div
-      className={`w-[248px] rounded-2xl border bg-[var(--card-bg)] shadow-lg transition-shadow ${
+      // Wider when there are many ways out, so each label stays readable.
+      style={{ width: Math.max(248, outlets.length * 96), background: "var(--surface-1, var(--card-bg))" }}
+      className={`rounded-2xl border bg-[var(--card-bg)] shadow-lg transition-shadow ${
         selected ? "border-[var(--accent)] ring-2 ring-[color-mix(in_oklab,var(--accent)_35%,transparent)]" : "border-[var(--card-border)]"
       }`}
-      style={{ background: "var(--surface-1, var(--card-bg))" }}
     >
       {!isTrigger && (
         <Handle
@@ -329,8 +348,9 @@ export default function FlowStudio(props: StudioProps) {
       sequences: props.sequences,
       numbers: props.numbers,
       posts: props.posts,
+      assistants: props.assistants,
     }),
-    [props.templates, props.forms, props.sequences, props.numbers, props.posts]
+    [props.templates, props.forms, props.sequences, props.numbers, props.posts, props.assistants]
   );
   return (
     <ChoicesContext.Provider value={choices}>
@@ -812,6 +832,15 @@ function valuesAvailable(triggerType: string, graph: WorkflowGraph): Array<{ nam
       out.push({ name: "response.status", label: "API answer code" });
       out.push({ name: "response.body", label: "API answer" });
     }
+    if (node.kind === "wa_ask") {
+      out.push({ name: String(node.data.save_as ?? "").trim() || "answer", label: "Their answer" });
+    }
+    if (node.kind === "ai_reply") {
+      out.push({ name: String(node.data.save_as ?? "").trim() || "ai.reply", label: "What the AI wrote" });
+    }
+    if (node.kind === "format_value" && String(node.data.save_as ?? "").trim()) {
+      out.push({ name: String(node.data.save_as).trim(), label: "Formatted value" });
+    }
   }
   out.push({ name: "flow.name", label: "This flow's name" });
   const seen = new Set<string>();
@@ -950,6 +979,21 @@ function FieldInput({
       );
     case "branches":
       return <BranchesInput value={value} onChange={onChange} />;
+    case "buttons":
+      return <AskButtonsInput value={value} onChange={onChange} />;
+    case "assistant":
+      return (
+        <select value={text} onChange={(event) => onChange(event.target.value)} className={input}>
+          <option value="" className="bg-[var(--surface-3)]">
+            {choices.assistants.length ? "Your first switched-on assistant" : "No AI assistant yet — set one up under AI Assistant"}
+          </option>
+          {choices.assistants.map((assistant) => (
+            <option key={assistant.id} value={assistant.id} className="bg-[var(--surface-3)]">
+              {assistant.name}
+            </option>
+          ))}
+        </select>
+      );
     case "days":
       return <DaysInput value={value} onChange={onChange} />;
     case "toggle":
@@ -1031,6 +1075,46 @@ function BranchesInput({ value, onChange }: { value: unknown; onChange: (next: u
         )}
         <span className={`text-[12px] font-semibold ${Math.round(total) === 100 ? "text-accent-ink" : "text-[#F87171]"}`}>Total {total}%</span>
       </div>
+    </div>
+  );
+}
+
+/** Up to three reply buttons, each with its own path out of the question. */
+function AskButtonsInput({ value, onChange }: { value: unknown; onChange: (next: unknown) => void }) {
+  const buttons = (Array.isArray(value) ? value : []).map((entry) => entry as { id: string; title: string });
+  return (
+    <div className="space-y-2">
+      {buttons.map((button, index) => (
+        <div key={button.id} className="flex items-center gap-2">
+          <input
+            value={button.title}
+            maxLength={20}
+            placeholder={`Button ${index + 1}`}
+            onChange={(event) =>
+              onChange(buttons.map((entry, at) => (at === index ? { ...entry, title: event.target.value } : entry)))
+            }
+            className={input}
+            aria-label={`Button ${index + 1}`}
+          />
+          <button
+            type="button"
+            onClick={() => onChange(buttons.filter((_, at) => at !== index))}
+            aria-label="Remove button"
+            className="p-1.5 text-white/35 hover:text-[#F87171]"
+          >
+            <Trash2 className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      ))}
+      {buttons.length < 3 && (
+        <button
+          type="button"
+          onClick={() => onChange([...buttons, { id: newNodeId("btn"), title: "" }])}
+          className="btn-secondary text-[12px] !py-1"
+        >
+          <Plus className="w-3.5 h-3.5" /> Add button
+        </button>
+      )}
     </div>
   );
 }
@@ -1209,11 +1293,35 @@ function StepSettings({
       {def.fields
         .filter((field) => !(def.kind === "update_contact" && field.name === "custom_key" && v.field !== "custom"))
         .filter((field) => !(def.kind === "condition" && field.name === "right" && ["is_set", "is_empty"].includes(String(v.operator))))
+        .filter((field) => !(def.kind === "format_value" && field.name === "replace_with" && v.operation !== "replace"))
+        .filter(
+          (field) =>
+            !(
+              def.kind === "format_value" &&
+              field.name === "argument" &&
+              ["first_word", "capitalize", "upper", "lower", "trim", "digits", "round"].includes(String(v.operation ?? "first_word"))
+            )
+        )
         .map((field) => (
           <Label key={field.name} field={field}>
             <FieldInput field={field} value={v[field.name]} onChange={(next) => onChange({ [field.name]: next })} values={values} />
           </Label>
         ))}
+
+      {def.kind === "wa_ask" && (
+        <p className="text-[11.5px] text-white/45 leading-relaxed">
+          While the flow waits, their next message goes to this flow — the chatbot stays quiet for it. Each button has
+          its own path; anything else they type takes &ldquo;Typed something else&rdquo;.
+        </p>
+      )}
+      {def.kind === "ai_reply" && (
+        <p className="text-[11.5px] text-white/45 leading-relaxed">
+          Uses one AI credit per reply on the platform&apos;s AI, or your own key if the assistant has one. Follow it with
+          &ldquo;Send message&rdquo; and put {"{{"}
+          {String(v.save_as || "ai.reply")}
+          {"}}"} in it.
+        </p>
+      )}
 
       {def.outlets?.some((outlet) => outlet.id === "failed") && (
         <p className="text-[11.5px] text-white/45 leading-relaxed">

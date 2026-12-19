@@ -24,7 +24,7 @@ export default async function FlowPage({ params }: { params: Promise<{ id: strin
     .maybeSingle();
   if (!flow) notFound();
 
-  const [templates, forms, sequences, numbers, runs, instagram] = await Promise.all([
+  const [templates, forms, sequences, numbers, runs, instagram, assistants] = await Promise.all([
     supabase
       .from("message_templates")
       .select("id, name, language, status, body_text, header_text, components_json")
@@ -47,6 +47,7 @@ export default async function FlowPage({ params }: { params: Promise<{ id: strin
       .order("is_default", { ascending: false })
       .limit(1)
       .maybeSingle(),
+    supabase.from("ai_assistants").select("id, name").eq("org_id", orgId).eq("is_active", true).order("created_at"),
   ]);
 
   // Recent posts, so a comment flow is pointed at a post by sight rather
@@ -124,6 +125,7 @@ export default async function FlowPage({ params }: { params: Promise<{ id: strin
       sequences={(sequences.data ?? []).map((sequence) => ({ id: sequence.id, name: sequence.name }))}
       numbers={numbers.map((connection) => ({ id: connection.id, label: optionLabel(connection) }))}
       posts={posts}
+      assistants={(assistants.data ?? []).map((assistant) => ({ id: assistant.id, name: assistant.name }))}
       runs={runViews}
     />
   );

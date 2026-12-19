@@ -731,6 +731,7 @@ async function handleInboundMessages(
       message: message as { id?: string; type?: string; referral?: unknown; order?: unknown },
       content,
       text: inboundText,
+      buttonId: inbound.buttonId,
     });
     if (flowsStarted > 0) {
       await Promise.allSettled(sideEffects);

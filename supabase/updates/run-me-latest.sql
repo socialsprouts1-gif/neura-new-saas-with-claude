@@ -127,6 +127,8 @@
 --                                         ad click, a comment, a form, a
 --                                         payment or a web address, with
 --                                         a log of every step they took
+--  44. Flow questions                  — keeps "is a flow waiting for this
+--                                         customer's answer?" quick
 --
 -- Every one of them is included whether or not you have run it before.
 -- They are harmless to re-run, so it does not matter which you got to.
@@ -3475,5 +3477,28 @@ drop policy if exists "members reset their flow counters" on public.workflow_cou
 create policy "members reset their flow counters" on public.workflow_counters
   for delete to authenticated
   using (public.is_org_member(org_id) or public.is_platform_admin());
+
+notify pgrst, 'reload schema';
+
+
+-- =====================================================================
+-- 46-flow-questions.sql
+-- =====================================================================
+
+-- =====================================================================
+-- Flows that ask a question
+-- =====================================================================
+--
+-- A flow can now ask a customer something and wait for the answer. When
+-- their next WhatsApp message arrives, the webhook has to find out — fast,
+-- before the chatbot answers — whether a flow is waiting on this person.
+-- This index makes that one lookup quick however many runs pile up.
+--
+-- Safe to run more than once. Flows work without it; it only makes the
+-- check cheaper.
+
+create index if not exists workflow_runs_waiting_contact_idx
+  on public.workflow_runs (contact_id, created_at desc)
+  where status = 'waiting';
 
 notify pgrst, 'reload schema';

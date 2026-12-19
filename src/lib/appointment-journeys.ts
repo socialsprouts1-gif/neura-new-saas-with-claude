@@ -3,6 +3,7 @@ import "server-only";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { enrol } from "@/lib/drip-engine";
 import { isAppointmentEvent, type AppointmentEvent } from "@/lib/drip";
+import { appointmentFlows } from "@/lib/workflows/hooks";
 
 // Sequences that start because an appointment did something.
 //
@@ -55,6 +56,10 @@ export async function startAppointmentJourneys(input: {
     if (!input.orgId || !input.meetingId || !isAppointmentEvent(input.event)) return NOTHING;
 
     const supabase = createAdminClient();
+
+    // Flows listening for this kind of appointment event. Started here
+    // because this is the one place every booking change passes through.
+    await appointmentFlows(supabase, { orgId: input.orgId, meetingId: input.meetingId, event: input.event });
 
     // Which sequences are waiting for this. Checked first because most
     // workspaces have none, and there is no reason to read the booking or

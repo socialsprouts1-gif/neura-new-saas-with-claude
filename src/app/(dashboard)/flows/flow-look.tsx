@@ -2,6 +2,7 @@ import {
   AtSign,
   BadgeIndianRupee,
   BellRing,
+  CalendarCheck,
   Braces,
   CalendarClock,
   CircleAlert,
@@ -15,18 +16,24 @@ import {
   Globe,
   Hash,
   Headset,
+  ImagePlay,
   ListOrdered,
+  Mail,
   Megaphone,
   MessageCircle,
+  MessageCircleQuestion,
   MessageCircleReply,
   MessageSquare,
+  PackageCheck,
   Reply,
   Send,
   ShoppingCart,
+  Sparkles,
   Split,
   Tag,
   UserPen,
   UserPlus,
+  WandSparkles,
   Webhook,
   type LucideIcon,
 } from "lucide-react";
@@ -47,6 +54,8 @@ export const TRIGGER_ICONS: Record<TriggerType, LucideIcon> = {
   ig_story_mention: AtSign,
   inbound_webhook: Webhook,
   api_event: Code2,
+  order_status_changed: PackageCheck,
+  appointment: CalendarCheck,
 };
 
 export const STEP_ICONS: Record<StepKind, LucideIcon> = {
@@ -71,18 +80,25 @@ export const STEP_ICONS: Record<StepKind, LucideIcon> = {
   webhook: Webhook,
   http_request: Globe,
   chat_alert: BellRing,
+  wa_ask: MessageCircleQuestion,
+  wa_media: ImagePlay,
+  ai_reply: Sparkles,
+  format_value: WandSparkles,
+  email_alert: Mail,
 };
 
 export const TRIGGER_COLOURS: Record<TriggerGroup, string> = {
   WhatsApp: "#25D366",
   Instagram: "#E1306C",
   "Payments & orders": "#F59E0B",
+  Bookings: "#06B6D4",
   Apps: "#3B82F6",
 };
 
 export const STEP_COLOURS: Record<StepGroup, string> = {
   WhatsApp: "#25D366",
   Instagram: "#E1306C",
+  AI: "#A855F7",
   Contact: "#14B8A6",
   Logic: "#8B5CF6",
   Apps: "#3B82F6",

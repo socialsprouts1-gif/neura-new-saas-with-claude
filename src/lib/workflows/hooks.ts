@@ -3,6 +3,7 @@ import type { RunnerClient } from "@/lib/whatsapp-send";
 import { readFlowReply } from "@/lib/flow-reply";
 import { flatten } from "./engine";
 import { fireWorkflows } from "./fire";
+import { answerWaitingQuestion } from "./resume";
 
 // Where the rest of the app tells flows that something happened.
 //
@@ -32,8 +33,22 @@ export async function inboundWhatsAppFlows(
     message: { id?: string; type?: string; referral?: unknown; order?: unknown };
     content: Record<string, unknown>;
     text: string;
+    /** The button they tapped, when the message is a tap. */
+    buttonId?: string | null;
   }
 ): Promise<number> {
+  // An answer to a question a flow asked comes first: it belongs to that
+  // flow, and nothing else should answer it.
+  if (!input.isNewContact) {
+    const answered = await answerWaitingQuestion(admin, {
+      orgId: input.orgId,
+      contactId: input.contactId,
+      text: input.text,
+      buttonId: input.buttonId ?? null,
+    });
+    if (answered) return 1;
+  }
+
   const base = {
     orgId: input.orgId,
     contact: { id: input.contactId, phone: input.waId, name: input.contactName },
@@ -270,4 +285,79 @@ export async function instagramStoryFlows(
     admin
   );
   return result.started;
+}
+
+
+/** An order moved to a new status. */
+export async function orderStatusFlows(
+  admin: Admin,
+  input: { orgId: string; orderId: string; status: string }
+): Promise<number> {
+  try {
+    const { data: order } = await admin
+      .from("store_orders")
+      .select("id, contact_id, conversation_id, total_cents, currency, reference")
+      .eq("id", input.orderId)
+      .maybeSingle();
+    if (!order) return 0;
+    const result = await fireWorkflows(
+      {
+        orgId: input.orgId,
+        event: { type: "order_status_changed", status: input.status },
+        dedupeKey: `order-status:${order.id}:${input.status}`,
+        contact: { id: order.contact_id },
+        conversationId: order.conversation_id,
+        payload: {
+          status: input.status,
+          reference: order.reference,
+          total: Number(order.total_cents ?? 0) / 100,
+          currency: order.currency,
+        },
+      },
+      admin
+    );
+    return result.started;
+  } catch (error) {
+    console.error("Flows could not be started for an order status", error);
+    return 0;
+  }
+}
+
+/** An appointment was booked, finished, missed or cancelled. */
+export async function appointmentFlows(
+  admin: Admin,
+  input: { orgId: string; meetingId: string; event: string }
+): Promise<number> {
+  try {
+    const { data: meeting } = await admin
+      .from("meetings")
+      .select("id, contact_id, title, starts_at")
+      .eq("id", input.meetingId)
+      .eq("org_id", input.orgId)
+      .maybeSingle();
+    if (!meeting?.contact_id) return 0;
+    const when = meeting.starts_at
+      ? new Date(meeting.starts_at).toLocaleString("en-IN", {
+          timeZone: "Asia/Kolkata",
+          day: "numeric",
+          month: "short",
+          hour: "numeric",
+          minute: "2-digit",
+        })
+      : "";
+    const result = await fireWorkflows(
+      {
+        orgId: input.orgId,
+        event: { type: "appointment", status: input.event },
+        dedupeKey: `appointment:${meeting.id}:${input.event}`,
+        contact: { id: meeting.contact_id },
+        payload: { title: meeting.title ?? "", when, event: input.event, starts_at: meeting.starts_at ?? "" },
+      },
+      admin
+    );
+    return result.started;
+  } catch (error) {
+    console.error("Flows could not be started for an appointment", error);
+    return 0;
+  }
 }
