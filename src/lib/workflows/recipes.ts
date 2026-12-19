@@ -22,7 +22,7 @@ export const RECIPES: Recipe[] = [
   {
     id: "ad-welcome",
     name: "Welcome people from your ads",
-    description: "Someone taps your click-to-WhatsApp ad: send a welcome template, tag them, alert the team.",
+    description: "Someone taps your click-to-WhatsApp ad: send them a welcome template and tag them as an ad lead.",
     trigger: "wa_ad_click",
     steps: [
       { kind: "wa_template", data: { variables: "{{contact.name}}" } },

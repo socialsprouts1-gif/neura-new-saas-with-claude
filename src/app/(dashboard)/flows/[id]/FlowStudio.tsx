@@ -55,7 +55,7 @@ import {
   type WorkflowGraph,
 } from "@/lib/workflows/engine";
 import type { StepLog, WorkflowRunStatus } from "@/lib/workflows/rows";
-import { renewHookAddress, saveFlow, setFlowActive, stopRun } from "../actions";
+import { deleteFlow, duplicateFlow, renewHookAddress, saveFlow, setFlowActive, stopRun } from "../actions";
 import { Glyph, STEP_COLOURS, STEP_ICONS, TRIGGER_COLOURS, TRIGGER_ICONS } from "../flow-look";
 
 // --- what the page hands in ---------------------------------------------------------
@@ -568,6 +568,39 @@ function Studio({ flow, runs }: StudioProps) {
           <button type="button" onClick={() => save()} disabled={saving} className="btn-primary text-[13px] !py-2">
             {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
             {dirty ? "Save" : "Saved"}
+          </button>
+          <button
+            type="button"
+            disabled={saving}
+            onClick={() =>
+              startSaving(async () => {
+                const result = await duplicateFlow(flow.id);
+                if (result.ok && result.id) router.push(`/flows/${result.id}`);
+                else if (!result.ok) setNote({ tone: "bad", text: result.error });
+              })
+            }
+            title="Make a copy of this flow"
+            aria-label="Duplicate flow"
+            className="grid place-items-center w-9 h-9 rounded-full text-white/50 hover:text-[var(--color-white)] hover:bg-[color-mix(in_oklab,var(--color-white)_7%,transparent)]"
+          >
+            <Copy className="w-4 h-4" />
+          </button>
+          <button
+            type="button"
+            disabled={saving}
+            onClick={() => {
+              if (!window.confirm(`Delete “${name}”? Its run history goes with it. This can't be undone.`)) return;
+              startSaving(async () => {
+                const result = await deleteFlow(flow.id);
+                if (result.ok) router.push("/flows");
+                else setNote({ tone: "bad", text: result.error });
+              });
+            }}
+            title="Delete this flow"
+            aria-label="Delete flow"
+            className="grid place-items-center w-9 h-9 rounded-full text-white/50 hover:text-[#F87171] hover:bg-[#F87171]/10"
+          >
+            <Trash2 className="w-4 h-4" />
           </button>
         </div>
       </div>

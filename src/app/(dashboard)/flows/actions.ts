@@ -1,10 +1,9 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { requireFeature } from "@/lib/org";
-import { isTriggerType, type TriggerType } from "@/lib/workflows/catalog";
+import { isTriggerType, triggerDef, type TriggerType } from "@/lib/workflows/catalog";
 import { checkWorkflow, emptyGraph, readGraph, type WorkflowGraph } from "@/lib/workflows/engine";
 import { recipe, recipeGraph } from "@/lib/workflows/recipes";
 import { newHookToken } from "@/lib/workflows/fire";
@@ -24,12 +23,20 @@ function setupMessage(error: { code?: string; message?: string } | null): string
   return error.message ?? "Something went wrong.";
 }
 
-export async function createFlow(form: FormData): Promise<void> {
+/**
+ * Makes a new flow — from a ready-made one or from a trigger — and
+ * returns its id. The page then opens it, showing a loading screen at
+ * once rather than holding the button until the builder has rendered.
+ */
+export async function createFlow(input: {
+  recipe?: string;
+  trigger?: string;
+}): Promise<{ ok: true; id: string } | { ok: false; error: string }> {
   const { orgId } = await requireFeature("automations");
   const supabase = await createClient();
 
-  const fromRecipe = recipe(String(form.get("recipe") ?? ""));
-  const triggerRaw = String(form.get("trigger") ?? "");
+  const fromRecipe = recipe(String(input.recipe ?? ""));
+  const triggerRaw = String(input.trigger ?? "");
   const trigger: TriggerType = fromRecipe?.trigger ?? (isTriggerType(triggerRaw) ? triggerRaw : "inbound_webhook");
   const graph = fromRecipe ? recipeGraph(fromRecipe) : emptyGraph(trigger);
 
@@ -37,7 +44,7 @@ export async function createFlow(form: FormData): Promise<void> {
     .from("workflows")
     .insert({
       org_id: orgId,
-      name: fromRecipe?.name ?? "Untitled flow",
+      name: fromRecipe?.name ?? `New ${triggerDefLabel(trigger)} flow`,
       description: fromRecipe?.description ?? "",
       trigger_type: trigger,
       trigger_config: {},
@@ -48,11 +55,13 @@ export async function createFlow(form: FormData): Promise<void> {
     .select("id")
     .single();
 
-  if (error || !data) {
-    redirect(`/flows?problem=${encodeURIComponent(setupMessage(error) ?? "The flow could not be created.")}`);
-  }
+  if (error || !data) return { ok: false, error: setupMessage(error) ?? "The flow could not be created." };
   revalidatePath("/flows");
-  redirect(`/flows/${data.id}`);
+  return { ok: true, id: data.id };
+}
+
+function triggerDefLabel(trigger: TriggerType): string {
+  return (triggerDef(trigger)?.label ?? "").toLowerCase() || "untitled";
 }
 
 export async function saveFlow(input: {

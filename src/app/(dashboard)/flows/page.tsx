@@ -1,12 +1,11 @@
 import Link from "next/link";
-import { Activity, ArrowRight, Plus, Workflow, Zap } from "lucide-react";
+import { Activity, Plus, Workflow, Zap } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import { requireFeature } from "@/lib/org";
 import { PageHeader, SetupNeeded, StatCard } from "@/components/ui/primitives";
 import { formatDateTime } from "@/types/admin";
-import { TRIGGERS, TRIGGER_GROUPS, triggerDef, type TriggerType } from "@/lib/workflows/catalog";
-import { RECIPES } from "@/lib/workflows/recipes";
-import { createFlow } from "./actions";
+import { triggerDef, type TriggerType } from "@/lib/workflows/catalog";
+import NewFlowPicker from "./NewFlowPicker";
 import { Glyph, TRIGGER_COLOURS, TRIGGER_ICONS } from "./flow-look";
 
 // Flows: automations that start from an event rather than a message.
@@ -154,66 +153,7 @@ export default async function FlowsPage({
             </div>
           )}
 
-          <section id="new" className="scroll-mt-6">
-            <h2 className="text-[17px] font-bold mb-1">Start a new flow</h2>
-            <p className="text-[13px] text-white/50 mb-4">
-              Pick a ready-made flow and change the details, or start from what should set it off.
-            </p>
-
-            <p className="text-[11.5px] font-bold uppercase tracking-widest text-white/40 mb-2">Ready-made</p>
-            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4 mb-6">
-              {RECIPES.map((entry) => {
-                const trigger = triggerDef(entry.trigger)!;
-                const Icon = TRIGGER_ICONS[entry.trigger];
-                return (
-                  <form key={entry.id} action={createFlow}>
-                    <input type="hidden" name="recipe" value={entry.id} />
-                    <button
-                      type="submit"
-                      className="glass-card w-full h-full text-left p-4 flex flex-col gap-2.5 hover:border-[color-mix(in_oklab,var(--accent)_45%,transparent)] transition-colors"
-                    >
-                      <Glyph icon={Icon} colour={TRIGGER_COLOURS[trigger.group]} />
-                      <span className="text-[14px] font-bold leading-snug">{entry.name}</span>
-                      <span className="text-[12.5px] text-white/50 leading-relaxed">{entry.description}</span>
-                      <span className="mt-auto inline-flex items-center gap-1 text-[12.5px] font-semibold text-accent-ink">
-                        Use this <ArrowRight className="w-3.5 h-3.5" />
-                      </span>
-                    </button>
-                  </form>
-                );
-              })}
-            </div>
-
-            {TRIGGER_GROUPS.map((group) => (
-              <div key={group} className="mb-5">
-                <p className="text-[11.5px] font-bold uppercase tracking-widest text-white/40 mb-2">
-                  From scratch · {group}
-                </p>
-                <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-                  {TRIGGERS.filter((trigger) => trigger.group === group).map((trigger) => {
-                    const Icon = TRIGGER_ICONS[trigger.type];
-                    return (
-                      <form key={trigger.type} action={createFlow}>
-                        <input type="hidden" name="trigger" value={trigger.type} />
-                        <button
-                          type="submit"
-                          className="glass-card w-full h-full text-left p-4 flex items-start gap-3 hover:border-[color-mix(in_oklab,var(--accent)_45%,transparent)] transition-colors"
-                        >
-                          <Glyph icon={Icon} colour={TRIGGER_COLOURS[group]} />
-                          <span className="min-w-0">
-                            <span className="block text-[14px] font-bold leading-snug">{trigger.label}</span>
-                            <span className="block text-[12.5px] text-white/50 leading-relaxed mt-0.5">
-                              {trigger.description}
-                            </span>
-                          </span>
-                        </button>
-                      </form>
-                    );
-                  })}
-                </div>
-              </div>
-            ))}
-          </section>
+          <NewFlowPicker />
         </>
       )}
     </div>
