@@ -61,6 +61,29 @@ export function nextNode(
 // Pure, so it lives in its own module and can be tested directly.
 export { triggerListensOn } from "./trigger-scope.ts";
 
+/**
+ * True for a bot that starts on any message at all.
+ *
+ * Such a bot must not beat one whose keywords the customer actually typed:
+ * with both switched on for a number, which answered "hi" used to depend
+ * on the order the database happened to return them in.
+ */
+export function isCatchAllFlow(flow: {
+  nodes: unknown;
+  edges: unknown;
+  entry_node_id?: string | null;
+}): boolean {
+  const start = entryNode(graphOf(flow), flow.entry_node_id);
+  return start?.kind === "on_message" && asStringArray(start.data.keywords).length === 0;
+}
+
+/** Bots with keywords first, catch-alls last; otherwise order is kept. */
+export function keywordBotsFirst<
+  T extends { nodes: unknown; edges: unknown; entry_node_id?: string | null },
+>(flows: readonly T[]): T[] {
+  return [...flows.filter((f) => !isCatchAllFlow(f)), ...flows.filter(isCatchAllFlow)];
+}
+
 export function triggerMatches(node: FlowNode, text: string): boolean {
   const keywords = asStringArray(node.data.keywords);
   // No keywords means "any inbound message", which is a deliberate choice in

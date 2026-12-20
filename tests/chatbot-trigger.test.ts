@@ -54,3 +54,25 @@ test("fuzzyMatches at full strictness is whole-word", () => {
   assert.equal(fuzzyMatches("this is it", "hi", 100), false);
   assert.equal(fuzzyMatches("hi there", "hi", 100), true);
 });
+
+test("a bot whose keywords match goes ahead of a bot that takes every message", async () => {
+  const { keywordBotsFirst, isCatchAllFlow } = await import("../src/lib/flow-engine.ts");
+  const bot = (name: string, keywords: string[]) => ({
+    name,
+    nodes: [trigger(keywords)],
+    edges: [],
+    entry_node_id: "t",
+  });
+  const anything = bot("anything", []);
+  const coaching = bot("coaching", ["hi", "admission"]);
+  const salon = bot("salon", ["salon"]);
+
+  assert.equal(isCatchAllFlow(anything), true);
+  assert.equal(isCatchAllFlow(coaching), false);
+  assert.deepEqual(
+    keywordBotsFirst([anything, coaching, salon]).map((b) => b.name),
+    ["coaching", "salon", "anything"]
+  );
+  // Nothing else is reordered.
+  assert.deepEqual(keywordBotsFirst([salon, coaching]).map((b) => b.name), ["salon", "coaching"]);
+});

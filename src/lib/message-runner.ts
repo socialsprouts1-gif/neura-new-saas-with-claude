@@ -25,7 +25,7 @@ import {
   type ReplyPlan,
   type RunnerResources,
 } from "@/lib/reply-matcher";
-import { graphOf, findNode } from "@/lib/flow-engine";
+import { graphOf, findNode, keywordBotsFirst } from "@/lib/flow-engine";
 import { flowEntryFor, resumeFrom, runFlow, type FlowContext } from "@/lib/flow-runner";
 import { sendTextMessage } from "@/lib/meta-whatsapp";
 import { tryBooking } from "@/lib/appointment-bot";
@@ -483,8 +483,9 @@ async function tryGraphFlow(args: {
     }
   }
 
-  // 2. Not in a flow — does any active graph flow's trigger match?
-  for (const flow of resources.flows) {
+  // 2. Not in a flow — does any active graph flow's trigger match? A bot
+  // whose keywords were typed goes ahead of one that takes every message.
+  for (const flow of keywordBotsFirst(resources.flows)) {
     const graph = graphOf(flow);
     if (graph.nodes.length === 0) continue;
     // A flow with no trigger node is an old-style single reply; leave those
