@@ -34,7 +34,8 @@ export interface NumberProblem {
   cutOff: boolean;
 }
 
-export const RECONNECT_STEP = "Connect it again: Integrations → Connect through Meta, and pick this number.";
+export const RECONNECT_STEP =
+  "Reconnect it: Integrations → Connect or reconnect a number, and pick this number in Meta's window.";
 
 const LOST_ACCESS: NumberProblem = {
   kind: "lost_access",

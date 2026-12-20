@@ -15,7 +15,7 @@ test("a number the login can no longer see is a cut-off that says how to reconne
   const problem = problemFromMetaError(100, 33, "fallback");
   assert.equal(problem.kind, "lost_access");
   assert.equal(problem.cutOff, true);
-  assert.match(problem.message, /Connect through Meta/);
+  assert.match(problem.message, /Connect or reconnect a number/);
   assert.ok(isCutOffMessage(problem.message));
 });
 
