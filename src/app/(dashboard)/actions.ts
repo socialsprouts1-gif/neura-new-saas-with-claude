@@ -13,6 +13,7 @@ import { encryptToken, decryptToken } from "@/lib/crypto";
 import { checkAccessToken } from "@/lib/access-token";
 import { diagnoseTemplateAccess } from "@/lib/template-diagnosis";
 import { ensureIncomingMessages } from "@/lib/inbound-subscription";
+import { setAsideNumberId } from "@/lib/number-problems";
 import { headers } from "next/headers";
 import {
   EMBEDDED_SIGNUP_SETUP_MESSAGE,
@@ -175,10 +176,38 @@ export async function disconnectWaba(formData: FormData): Promise<ActionResult> 
 
   const id = String(formData.get("id") ?? "");
   const supabase = await createClient();
-  const { error } = await supabase.from("waba_connections").delete().eq("id", id).eq("org_id", orgId);
+
+  const { data: row } = await supabase
+    .from("waba_connections")
+    .select("phone_number_id")
+    .eq("id", id)
+    .eq("org_id", orgId)
+    .maybeSingle();
+  if (!row) return { ok: false, error: "That number is no longer in this workspace." };
+
+  // Switched off, not deleted. Deleting unlinked every conversation on the
+  // number, and a customer who also had an older unlinked conversation made
+  // that impossible — so Disconnect failed with an error about names. The
+  // row stays as a record: its conversations keep their history, its login
+  // is wiped, and its number id is set aside so the same number can be
+  // connected again, here or in another workspace.
+  const { error } = await supabase
+    .from("waba_connections")
+    .update({
+      status: "disabled",
+      access_token_encrypted: "",
+      phone_number_id: setAsideNumberId(row.phone_number_id),
+      is_default: false,
+      last_error: null,
+      last_error_at: null,
+    })
+    .eq("id", id)
+    .eq("org_id", orgId);
   if (error) return { ok: false, error: plainWriteError(error) };
 
   revalidatePath("/settings");
+  revalidatePath("/integrations");
+  revalidatePath("/numbers");
   return { ok: true, message: "Number disconnected." };
 }
 

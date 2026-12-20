@@ -208,10 +208,10 @@ export default function WhatsAppCard({
                   </summary>
                   <div className="mt-3 pt-3 border-t border-white/8 flex flex-wrap items-center gap-3">
                     <p className="text-xs text-white/45 leading-relaxed flex-1 min-w-[16rem]">
-                      This deletes the connection, including its verify token. Reconnecting
-                      generates a new one, so you would have to re-register the webhook with
-                      Meta. To change the access token, use{" "}
-                      <span className="text-white/70">Update access token</span> above instead.
+                      Stops this number sending and receiving here and removes its saved Meta
+                      login. Its conversations stay in your inbox. To bring a number back, you
+                      don&apos;t need to disconnect it first — use{" "}
+                      <span className="text-white/70">Connect or reconnect a number</span> below.
                     </p>
                     <ActionForm action={disconnectWaba} submitLabel="Disconnect" compact>
                       <input type="hidden" name="id" value={c.id} />

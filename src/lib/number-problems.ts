@@ -319,3 +319,23 @@ export function alertKey(connectionId: string, kind: ProblemKind, now: Date): st
   const month = `${now.getUTCFullYear()}-${String(now.getUTCMonth() + 1).padStart(2, "0")}`;
   return `number-alert:${connectionId}:${kind}:${month}`;
 }
+
+// --- disconnecting ----------------------------------------------------------
+
+const SET_ASIDE = "disconnected:";
+
+/**
+ * The number id a disconnected row keeps, so the real one is free again.
+ *
+ * Number ids are unique across the platform, so a disconnected row holding
+ * on to its id would stop that number ever being connected again. Stamped
+ * with the time so disconnecting the same number twice cannot collide.
+ */
+export function setAsideNumberId(phoneNumberId: string, now: Date = new Date()): string {
+  if (isSetAside(phoneNumberId)) return phoneNumberId;
+  return `${SET_ASIDE}${now.getTime()}:${phoneNumberId}`;
+}
+
+export function isSetAside(phoneNumberId: string | null | undefined): boolean {
+  return Boolean(phoneNumberId?.startsWith(SET_ASIDE));
+}

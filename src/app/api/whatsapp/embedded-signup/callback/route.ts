@@ -138,14 +138,19 @@ export async function GET(request: NextRequest) {
         // the dead one, so the number "worked" and nothing answered on it.
         // Carry the old row over instead, keeping everything attached.
         if (!existing && number.display_phone_number) {
+          // Includes a number that was disconnected here: reconnecting it
+          // brings back its bots and conversations. A live row wins over a
+          // disconnected one when both match.
           const { data: sameWorkspace } = await supabase
             .from("waba_connections")
-            .select("id, display_phone_number")
+            .select("id, display_phone_number, status")
             .eq("org_id", parsed.orgId)
             .neq("phone_number_id", number.id);
-          const previous = (sameWorkspace ?? []).find(
+          const matches = (sameWorkspace ?? []).filter(
             (row) => digitsOf(row.display_phone_number) === digitsOf(number.display_phone_number)
           );
+          const previous =
+            matches.find((row) => row.status !== "disabled") ?? matches[0];
           if (previous) {
             const { error: moveError } = await supabase
               .from("waba_connections")

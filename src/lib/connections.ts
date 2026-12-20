@@ -150,10 +150,12 @@ export async function listConnections(
   supabase: Client,
   orgId: string
 ): Promise<ConnectionSummary[]> {
+  // Disconnected numbers are kept only as a record for their conversations.
   const { data, error } = await supabase
     .from("waba_connections")
     .select(COLUMNS)
     .eq("org_id", orgId)
+    .neq("status", "disabled")
     .order("is_default", { ascending: false })
     .order("created_at", { ascending: true });
 
@@ -167,6 +169,7 @@ export async function listConnections(
     .from("waba_connections")
     .select(BASE)
     .eq("org_id", orgId)
+    .neq("status", "disabled")
     .order("created_at", { ascending: true });
 
   return ((basic ?? []) as unknown as BaseRow[]).map((row) => toSummary(fillMissing(row)));

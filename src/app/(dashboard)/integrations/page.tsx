@@ -220,6 +220,7 @@ async function loadWabaConnections(
     .from("waba_connections")
     .select(`${BASE}, last_error, last_error_at`)
     .eq("org_id", orgId)
+    .neq("status", "disabled")
     .order("created_at");
 
   if (!full.error) return { data: full.data, error: null, degraded: false };
@@ -228,6 +229,7 @@ async function loadWabaConnections(
     .from("waba_connections")
     .select(BASE)
     .eq("org_id", orgId)
+    .neq("status", "disabled")
     .order("created_at");
 
   if (base.error) return { data: null, error: base.error, degraded: false };

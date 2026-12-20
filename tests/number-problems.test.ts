@@ -126,3 +126,18 @@ test("phone digits ignore spaces, plus signs and dashes", () => {
   assert.equal(digitsOf("+91 74477 39348"), "917447739348");
   assert.equal(digitsOf(null), "");
 });
+
+test("a disconnected number sets its id aside so the same number can be connected again", async () => {
+  const { setAsideNumberId, isSetAside } = await import("../src/lib/number-problems.ts");
+  const at = new Date("2026-12-21T04:00:00Z");
+  const aside = setAsideNumberId("898094333393091", at);
+  assert.notEqual(aside, "898094333393091");
+  assert.ok(aside.endsWith(":898094333393091"));
+  assert.ok(isSetAside(aside));
+  assert.equal(isSetAside("898094333393091"), false);
+  assert.equal(isSetAside(null), false);
+  // Disconnecting twice leaves it as it is.
+  assert.equal(setAsideNumberId(aside, new Date()), aside);
+  // Twice at different times never collides.
+  assert.notEqual(setAsideNumberId("1", at), setAsideNumberId("1", new Date(at.getTime() + 1)));
+});
