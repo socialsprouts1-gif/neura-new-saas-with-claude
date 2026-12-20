@@ -53,7 +53,18 @@ export async function refreshNumber(
   const supabase = await createClient();
 
   const connection = await resolveConnection(supabase, orgId, { connectionId: id });
-  if ("error" in connection) return { ok: false, error: connection.error };
+  if ("error" in connection) {
+    // Kept on the number's card, not only in a note beside the button that
+    // is gone on the next page load — otherwise a check that never reached
+    // Meta leaves no trace at all.
+    await supabase
+      .from("waba_connections")
+      .update({ last_error: connection.error, last_error_at: new Date().toISOString() })
+      .eq("id", id)
+      .eq("org_id", orgId);
+    refreshScreens();
+    return { ok: false, error: connection.error };
+  }
 
   try {
     const number = await getPhoneNumber(connection.phoneNumberId, connection.accessToken);

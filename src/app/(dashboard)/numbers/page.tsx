@@ -32,14 +32,23 @@ export default async function NumbersPage() {
   // How busy each number is, so the list says something beyond "connected".
   const { data: conversations } = await supabase
     .from("conversations")
-    .select("connection_id")
+    .select("connection_id, last_inbound_at")
     .eq("org_id", orgId)
     .limit(5000);
 
   const threadsByConnection = new Map<string, number>();
+  // When a customer last wrote in on each number. The one fact that shows,
+  // without asking Meta anything, whether customers' messages still arrive:
+  // a number that sends fine but stopped receiving weeks ago looks healthy
+  // in every other line on this card.
+  const lastInboundByConnection = new Map<string, string>();
   for (const row of conversations ?? []) {
     if (!row.connection_id) continue;
     threadsByConnection.set(row.connection_id, (threadsByConnection.get(row.connection_id) ?? 0) + 1);
+    const seen = lastInboundByConnection.get(row.connection_id);
+    if (row.last_inbound_at && (!seen || row.last_inbound_at > seen)) {
+      lastInboundByConnection.set(row.connection_id, row.last_inbound_at);
+    }
   }
 
   const active = connections.filter((connection) => connection.status === "active");
@@ -143,6 +152,10 @@ export default async function NumbersPage() {
                   <div className="text-[12px] text-white/35 mt-1">
                     {threadsByConnection.get(connection.id) ?? 0} conversation
                     {(threadsByConnection.get(connection.id) ?? 0) === 1 ? "" : "s"}
+                    {" · "}
+                    {lastInboundByConnection.get(connection.id)
+                      ? `last customer message ${formatDateTime(lastInboundByConnection.get(connection.id)!)}`
+                      : "no customer messages received yet"}
                     {connection.lastErrorAt && (
                       <> · last problem {formatDateTime(connection.lastErrorAt)}</>
                     )}
