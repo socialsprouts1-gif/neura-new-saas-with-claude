@@ -12,6 +12,7 @@ import { resolveConnection } from "@/lib/connections";
 import { encryptToken, decryptToken } from "@/lib/crypto";
 import { checkAccessToken } from "@/lib/access-token";
 import { diagnoseTemplateAccess } from "@/lib/template-diagnosis";
+import { ensureIncomingMessages } from "@/lib/inbound-subscription";
 import { headers } from "next/headers";
 import {
   EMBEDDED_SIGNUP_SETUP_MESSAGE,
@@ -128,6 +129,12 @@ export async function connectWaba(formData: FormData): Promise<ActionResult> {
     .update({ last_error: null, last_error_at: null })
     .eq("org_id", orgId)
     .eq("phone_number_id", phoneNumberId);
+
+  // Connecting by pasting a token skips the step Meta's own dialog does:
+  // asking the account to pass customers' messages on to this app. Without
+  // it the number sends fine and no reply ever arrives. Best effort — a
+  // refusal here must not undo a connection that can already send.
+  await ensureIncomingMessages(wabaId, accessToken, metaAppId).catch(() => null);
 
   revalidatePath("/settings");
   revalidatePath("/integrations");

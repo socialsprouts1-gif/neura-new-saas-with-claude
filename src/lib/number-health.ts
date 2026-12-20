@@ -42,6 +42,10 @@ export interface NumberFacts {
   connectionAppId?: string | null;
   /** The Meta app this deployment is configured as. */
   deploymentAppId?: string | null;
+  /** Whether customers' messages reach this app. Omitted when not asked. */
+  inbound?: InboundState;
+  /** True when this check found them off and switched them back on. */
+  inboundFixed?: boolean;
 }
 
 export type CheckTone = "ok" | "warn" | "bad" | "unknown";
@@ -64,6 +68,7 @@ export function healthChecks(facts: NumberFacts): Check[] {
   const checks: Check[] = [];
 
   checks.push(numberBelongsCheck(facts));
+  if (facts.inbound) checks.push(inboundCheck(facts.inbound, facts.inboundFixed));
   checks.push(accountIdentityCheck(facts));
   checks.push(verificationCheck(facts.businessVerification));
   checks.push(reviewCheck(facts.accountReview));
@@ -333,6 +338,73 @@ function appIdentityCheck(facts: NumberFacts): Check {
     label: "Which Meta app",
     tone: "warn",
     detail: `The token was issued by Meta app ${connection}, but this deployment is configured as ${deployment}. App Review approves a permission for one app, not for a business — so approvals granted on ${deployment} do not apply to this token. Check which of the two actually holds whatsapp_business_management, and reconnect this number through the approved one if they differ.`,
+  };
+}
+
+/**
+ * Whether customers' messages on this account reach this app.
+ *
+ * "on" — our app is on the account's list. "off" — it is not, so Meta
+ * delivers every send but no reply ever arrives. "elsewhere" — our app is
+ * listed but asked for the events at another address. "unknown" — Meta
+ * could not be asked.
+ */
+export type InboundState = "on" | "off" | "elsewhere" | "unknown";
+
+export function inboundState(
+  subscribers: readonly { appId: string; overrideCallback?: string | null }[] | null,
+  appId: string | null | undefined,
+  ownHost?: string | null
+): InboundState {
+  if (!subscribers || !appId?.trim()) return "unknown";
+  const ours = subscribers.find((entry) => entry.appId === appId.trim());
+  if (!ours) return "off";
+  const override = ours.overrideCallback?.trim();
+  if (!override) return "on";
+  if (ownHost && hostOf(override) === hostOf(ownHost)) return "on";
+  return "elsewhere";
+}
+
+function hostOf(value: string): string {
+  try {
+    return new URL(value.includes("://") ? value : `https://${value}`).hostname
+      .replace(/^www\./, "")
+      .toLowerCase();
+  } catch {
+    return value.trim().toLowerCase();
+  }
+}
+
+export function inboundCheck(state: InboundState, fixed = false): Check {
+  if (state === "on") {
+    return {
+      label: "Incoming messages",
+      tone: "ok",
+      detail: fixed
+        ? "They had stopped reaching Neura Chat. Switched back on just now — send the number a message to see it arrive."
+        : "Customers' messages reach Neura Chat, so the inbox, chatbots and flows can answer them.",
+    };
+  }
+  if (state === "off") {
+    return {
+      label: "Incoming messages",
+      tone: "bad",
+      detail:
+        "Customers' messages are not reaching Neura Chat, so no chatbot or flow can answer them. Press Check with Meta to switch them back on; if that does not help, connect the number again.",
+    };
+  }
+  if (state === "elsewhere") {
+    return {
+      label: "Incoming messages",
+      tone: "bad",
+      detail:
+        "This account sends customers' messages to another address, so Neura Chat never sees them. Connect the number again to bring them back here.",
+    };
+  }
+  return {
+    label: "Incoming messages",
+    tone: "unknown",
+    detail: "Meta would not say where this account's messages go.",
   };
 }
 

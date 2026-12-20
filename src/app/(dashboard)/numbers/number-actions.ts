@@ -17,6 +17,7 @@ import {
 import { healthChecks, headline, type Check } from "@/lib/number-health";
 import { probeTemplateManagement } from "@/lib/template-diagnosis";
 import { getEmbeddedSignupEnv } from "@/lib/embedded-signup";
+import { ensureIncomingMessages } from "@/lib/inbound-subscription";
 import type { ActionResult } from "../actions";
 
 // Managing the set of WhatsApp numbers in a workspace.
@@ -45,7 +46,9 @@ function refreshScreens() {
  * Without this the app only knows the phone_number_id, so every screen
  * shows a 15-digit id nobody recognises instead of +91 92724 47307.
  */
-export async function refreshNumber(id: string): Promise<ActionResult> {
+export async function refreshNumber(
+  id: string
+): Promise<ActionResult & { inboundFixed?: boolean }> {
   const { orgId } = await requireOrg();
   const supabase = await createClient();
 
@@ -64,10 +67,26 @@ export async function refreshNumber(id: string): Promise<ActionResult> {
     // healthy number red — a false alarm here is worse than none, because
     // it sends someone to re-register a number that was never broken.
     const reported = number.status?.trim();
-    const problem =
+    const statusProblem =
       reported && reported.toUpperCase() !== "CONNECTED"
         ? describeNumberStatus(reported)
         : null;
+
+    // A number can send perfectly and still never pass a customer's reply
+    // on to us. Checked — and switched back on — every time, because that
+    // failure is otherwise invisible until someone asks why the bot is quiet.
+    const inbound = await ensureIncomingMessages(
+      connection.wabaId,
+      connection.accessToken,
+      connection.metaAppId
+    );
+    const inboundProblem =
+      inbound.state === "off"
+        ? "Customers' messages to this number are not reaching Neura Chat, and Meta would not switch them back on. Connect the number again."
+        : inbound.state === "elsewhere"
+          ? "Customers' messages to this number are going to another service, so Neura Chat never sees them. Connect the number again to bring them back here."
+          : null;
+    const problem = statusProblem ?? inboundProblem;
 
     await supabase
       .from("waba_connections")
@@ -84,13 +103,16 @@ export async function refreshNumber(id: string): Promise<ActionResult> {
 
     refreshScreens();
 
-    if (problem) return { ok: false, error: problem };
+    if (problem) return { ok: false, error: problem, inboundFixed: inbound.fixed };
 
     return {
       ok: true,
+      inboundFixed: inbound.fixed,
       message: `${number.display_phone_number ?? "This number"} is connected${
         number.verified_name ? ` as "${number.verified_name}"` : ""
-      } and can send.`,
+      } and can send.${
+        inbound.fixed ? " Customers' messages had stopped reaching Neura Chat — switched back on." : ""
+      }`,
     };
   } catch (error) {
     const reason =
@@ -118,20 +140,27 @@ export async function refreshAllNumbers(): Promise<ActionResult & { checked?: nu
 
   const connections = await listConnections(supabase, orgId);
   let failed = 0;
+  let fixed = 0;
 
   for (const connection of connections) {
     const result = await refreshNumber(connection.id);
     if (!result.ok) failed += 1;
+    if (result.inboundFixed) fixed += 1;
   }
 
   refreshScreens();
+  const checked =
+    failed > 0
+      ? `Checked ${connections.length}, ${failed} need${failed === 1 ? "s" : ""} attention.`
+      : `Checked ${connections.length} number${connections.length === 1 ? "" : "s"}.`;
+  const repaired =
+    fixed > 0
+      ? ` Turned incoming messages back on for ${fixed} number${fixed === 1 ? "" : "s"}.`
+      : "";
   return {
     ok: true,
     checked: connections.length,
-    message:
-      failed > 0
-        ? `Checked ${connections.length}, ${failed} could not be reached.`
-        : `Checked ${connections.length} number${connections.length === 1 ? "" : "s"}.`,
+    message: checked + repaired,
   };
 }
 
@@ -383,6 +412,8 @@ export async function checkNumberHealth(
   // can be created here.
   const manage = await probeTemplateManagement(wabaId, accessToken).catch(() => null);
 
+  const inbound = await ensureIncomingMessages(wabaId, accessToken, connection.metaAppId);
+
   const checks = healthChecks({
     wabaId,
     phoneNumberId,
@@ -399,6 +430,8 @@ export async function checkNumberHealth(
     manageProblem: manage && manage.can === false ? manage.why : null,
     connectionAppId: connection.metaAppId,
     deploymentAppId: getEmbeddedSignupEnv()?.appId ?? null,
+    inbound: inbound.state,
+    inboundFixed: inbound.fixed,
   });
 
   return { ok: true, checks, wabaId, headline: headline(checks) };

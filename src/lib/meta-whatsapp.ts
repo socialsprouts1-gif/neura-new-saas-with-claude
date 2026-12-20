@@ -556,6 +556,47 @@ export async function getWabaDetails(
   return (await graph(`${wabaId}?fields=${fields}`, accessToken)) as WabaDetails;
 }
 
+/** One Meta app that receives this account's incoming messages. */
+export interface WebhookSubscriber {
+  appId: string;
+  appName?: string;
+  /** Set when that app asked for this account's events at a different address. */
+  overrideCallback?: string | null;
+}
+
+/**
+ * Which Meta apps this WhatsApp account passes its incoming messages to.
+ *
+ * Meta sends a customer's message only to the apps on this list. A number
+ * can send perfectly, show green everywhere, and still never deliver a
+ * single reply to us because the account dropped off it — removing the
+ * app's access in Business settings, reconnecting the account somewhere
+ * else, or a manual connection that never joined it in the first place.
+ */
+export async function listWebhookSubscribers(
+  wabaId: string,
+  accessToken: string
+): Promise<WebhookSubscriber[]> {
+  const data = (await graph(`${wabaId}/subscribed_apps`, accessToken)) as {
+    data?: {
+      whatsapp_business_api_data?: { id?: string; name?: string };
+      override_callback_uri?: string;
+    }[];
+  };
+  return (data.data ?? [])
+    .map((entry) => ({
+      appId: String(entry.whatsapp_business_api_data?.id ?? ""),
+      appName: entry.whatsapp_business_api_data?.name,
+      overrideCallback: entry.override_callback_uri ?? null,
+    }))
+    .filter((entry) => entry.appId);
+}
+
+/** Adds the token's own app to that list. Safe to repeat. */
+export async function subscribeToWebhooks(wabaId: string, accessToken: string): Promise<void> {
+  await graph(`${wabaId}/subscribed_apps`, accessToken, { method: "POST" });
+}
+
 export interface WabaPhoneNumber {
   id: string;
   display_phone_number?: string;
