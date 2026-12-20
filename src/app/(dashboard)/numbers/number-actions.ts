@@ -12,13 +12,13 @@ import {
   listWabaPhoneNumbers,
   registerPhoneNumber,
   describeMetaError,
-  metaErrorDetail,
   MetaApiError,
 } from "@/lib/meta-whatsapp";
 import { healthChecks, headline, type Check } from "@/lib/number-health";
 import { probeTemplateManagement } from "@/lib/template-diagnosis";
 import { getEmbeddedSignupEnv } from "@/lib/embedded-signup";
 import { ensureIncomingMessages } from "@/lib/inbound-subscription";
+import { inspectNumber, recordInspection } from "@/lib/number-watch";
 import type { ActionResult } from "../actions";
 
 // Managing the set of WhatsApp numbers in a workspace.
@@ -67,88 +67,28 @@ export async function refreshNumber(
     return { ok: false, error: connection.error };
   }
 
-  try {
-    const number = await getPhoneNumber(connection.phoneNumberId, connection.accessToken);
+  // The same check the daily job runs, so the button and the morning
+  // email can never disagree about whether a number works. It also
+  // switches customers' messages back on when they have stopped.
+  const inspection = await inspectNumber(connection);
+  await recordInspection(supabase, id, inspection);
+  refreshScreens();
 
-    // Reaching Meta proves the credentials work. It does not prove the
-    // number can send: a number sitting on the account unregistered
-    // answers every other field normally, which is exactly how a dead
-    // number goes unnoticed until a customer says nothing arrived.
-    // Absence is not a failure. Meta omits `status` for some tokens and
-    // number types, and treating a missing field as "cannot send" paints a
-    // healthy number red — a false alarm here is worse than none, because
-    // it sends someone to re-register a number that was never broken.
-    const reported = number.status?.trim();
-    const statusProblem =
-      reported && reported.toUpperCase() !== "CONNECTED"
-        ? describeNumberStatus(reported)
-        : null;
-
-    // A number can send perfectly and still never pass a customer's reply
-    // on to us. Checked — and switched back on — every time, because that
-    // failure is otherwise invisible until someone asks why the bot is quiet.
-    const inbound = await ensureIncomingMessages(
-      connection.wabaId,
-      connection.accessToken,
-      connection.metaAppId
-    );
-    const inboundProblem =
-      inbound.state === "off"
-        ? "Customers' messages to this number are not reaching Neura Chat, and Meta would not switch them back on. Connect the number again."
-        : inbound.state === "elsewhere"
-          ? "Customers' messages to this number are going to another service, so Neura Chat never sees them. Connect the number again to bring them back here."
-          : null;
-    const problem = statusProblem ?? inboundProblem;
-
-    await supabase
-      .from("waba_connections")
-      .update({
-        display_phone_number: number.display_phone_number ?? null,
-        verified_name: number.verified_name ?? null,
-        quality_rating: number.quality_rating ?? null,
-        last_checked_at: new Date().toISOString(),
-        last_error: problem,
-        last_error_at: problem ? new Date().toISOString() : null,
-      })
-      .eq("id", id)
-      .eq("org_id", orgId);
-
-    refreshScreens();
-
-    if (problem) return { ok: false, error: problem, inboundFixed: inbound.fixed };
-
-    return {
-      ok: true,
-      inboundFixed: inbound.fixed,
-      message: `${number.display_phone_number ?? "This number"} is connected${
-        number.verified_name ? ` as "${number.verified_name}"` : ""
-      } and can send.${
-        inbound.fixed ? " Customers' messages had stopped reaching Neura Chat — switched back on." : ""
-      }`,
-    };
-  } catch (error) {
-    const detail = error instanceof MetaApiError ? metaErrorDetail(error.body) : null;
-    // Meta no longer lets this connection see the number at all — access
-    // to the account was removed or the number moved. Nothing on Neura
-    // Chat's side can bring it back; connecting it again through Meta can.
-    const lostAccess = detail?.code === 100 && detail.subcode === 33;
-    const reason = lostAccess
-      ? "Neura Chat has lost access to this number on Meta's side, so it cannot send or receive messages. Connect it again: Integrations → Connect through Meta, and pick this number."
-      : error instanceof MetaApiError
-        ? describeMetaError(error.status, error.body)
-        : error instanceof Error
-          ? error.message
-          : "Meta did not answer.";
-
-    await supabase
-      .from("waba_connections")
-      .update({ last_error: reason, last_error_at: new Date().toISOString() })
-      .eq("id", id)
-      .eq("org_id", orgId);
-
-    refreshScreens();
-    return { ok: false, error: reason };
+  const fixed = inspection.inbound?.fixed ?? false;
+  if (inspection.problem) {
+    return { ok: false, error: inspection.problem.message, inboundFixed: fixed };
   }
+
+  const number = inspection.number;
+  return {
+    ok: true,
+    inboundFixed: fixed,
+    message: `${number?.display_phone_number ?? "This number"} is connected${
+      number?.verified_name ? ` as "${number.verified_name}"` : ""
+    } and can send.${
+      fixed ? " Customers' messages had stopped reaching Neura Chat — switched back on." : ""
+    }`,
+  };
 }
 
 /** Refreshes every number, for the button at the top of the Numbers screen. */
@@ -298,32 +238,6 @@ export async function setAutomationNumber(
   return { ok: true, message: connectionId ? "Number set." : "Now runs on any number." };
 }
 
-
-/** Meta's status for a number, in words that name the next step. */
-function describeNumberStatus(status: string | undefined): string {
-  switch ((status ?? "").toUpperCase()) {
-    case "UNKNOWN":
-      return "Meta reports this number's status as unknown. Check it in Meta Business Suite → WhatsApp accounts.";
-    case "PENDING":
-      return "Meta hasn't finished switching this number on, so it cannot send or receive. Press Register number and choose a 6-digit PIN to finish.";
-    case "DISCONNECTED":
-    case "UNVERIFIED":
-    case "DELETED":
-      return "This number is not registered for the Cloud API, so WhatsApp treats it as not on WhatsApp and nothing reaches it. Register it below.";
-    case "MIGRATED":
-      return "This number has been migrated to another WhatsApp Business Account and can no longer send from this one.";
-    case "FLAGGED":
-      return "Meta has flagged this number for low quality. It can still send, but its messaging limit will not increase while flagged.";
-    case "RESTRICTED":
-      return "This number has hit its messaging limit for the last 24 hours. Sending resumes when the window rolls over.";
-    case "RATE_LIMITED":
-      return "Meta is rate limiting this number. Sending resumes shortly.";
-    case "BANNED":
-      return "Meta has banned this number. Appeal from Meta Business Suite → Account Quality.";
-    default:
-      return `Meta reports this number as ${status}, not connected, so it cannot send.`;
-  }
-}
 
 /**
  * Turns the number on for the Cloud API.

@@ -12,6 +12,7 @@ import { dispatchScheduledMessages } from "@/lib/scheduled-dispatch";
 import { dispatchDueDrips } from "@/lib/drip-engine";
 import { sweepInstagramFollowups } from "@/lib/instagram-followups";
 import { refreshInstagramTokens } from "@/lib/instagram-refresh";
+import { checkAllNumbers } from "@/lib/number-watch";
 
 // One URL that drives every scheduled job.
 //
@@ -51,6 +52,11 @@ const JOBS: Array<{ name: string; run: (origin: string) => Promise<unknown> }> =
   // asking — but only while it is still valid. Nothing was asking, so
   // every account worked for two months and then quietly stopped.
   { name: "instagram-token-refresh", run: () => refreshInstagramTokens() },
+  // A WhatsApp number can stop working on Meta's side with nothing here
+  // noticing until a customer complains. Every number, every morning:
+  // switches customers' messages back on where they stopped, and emails
+  // the owner about anything only they can fix.
+  { name: "whatsapp-number-check", run: () => checkAllNumbers() },
 ];
 
 export async function GET(request: NextRequest) {

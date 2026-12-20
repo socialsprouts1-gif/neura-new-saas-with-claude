@@ -9,6 +9,7 @@ import WalletChip from "./_components/WalletChip";
 import BillingBanner from "./_components/BillingBanner";
 import PaywallGate from "./_components/PaywallGate";
 import SuspendedBanner from "./_components/SuspendedBanner";
+import NumberAlertBanner from "./_components/NumberAlertBanner";
 import ReminderWatcher from "./_components/ReminderWatcher";
 import ScheduleTicker from "./_components/ScheduleTicker";
 import SectionTabsBar from "./_components/SectionTabsBar";
@@ -75,6 +76,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
         <BillingBanner orgId={orgId} isPlatformAdmin={isPlatformAdmin} />
         <PaywallGate orgId={orgId} isPlatformAdmin={isPlatformAdmin} />
         {suspended && <SuspendedBanner reason={suspended.reason} />}
+        <NumberAlertBanner orgId={orgId} />
         {/* Scrolls for ordinary pages; the inbox fills exactly this height
             and manages its own internal scrolling instead.
 

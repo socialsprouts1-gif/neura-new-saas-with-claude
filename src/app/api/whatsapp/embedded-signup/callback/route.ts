@@ -4,6 +4,7 @@ import type { Database } from "@/types/database";
 import { encryptToken } from "@/lib/crypto";
 import { randomBytes } from "node:crypto";
 import { MetaApiError, describeMetaError } from "@/lib/meta-whatsapp";
+import { digitsOf } from "@/lib/number-problems";
 import {
   exchangeCodeForToken,
   generateRegistrationPin,
@@ -99,7 +100,13 @@ export async function GET(request: NextRequest) {
         // Registering again here is at best redundant and at worst takes
         // the number off the app, which is the one thing the operator
         // chose this mode to avoid.
-        if (parsed.mode !== "coexistence") {
+        //
+        // A number already live is left alone too. Registering sets a
+        // two-step PIN when there is none, and this one is random — so a
+        // reconnect used to leave a working number locked behind a PIN
+        // nobody knows, which only surfaces the day it needs registering.
+        const live = (number.status ?? "").toUpperCase() === "CONNECTED";
+        if (parsed.mode !== "coexistence" && !live) {
           const problem = await registerPhoneNumber(number.id, token, generateRegistrationPin());
           if (problem) notes.push(problem);
         }
@@ -108,9 +115,60 @@ export async function GET(request: NextRequest) {
         // reconnect does not invalidate a webhook already registered.
         const { data: existing } = await supabase
           .from("waba_connections")
-          .select("webhook_verify_token")
+          .select("id, org_id, webhook_verify_token")
           .eq("phone_number_id", number.id)
           .maybeSingle();
+
+        const shown = number.display_phone_number ?? number.id;
+
+        // One number belongs to one workspace. Saving it here used to move
+        // it silently out of whichever workspace had it — its inbox, bots
+        // and login along with it — because the row is keyed by number.
+        if (existing && existing.org_id !== parsed.orgId) {
+          notes.push(
+            `${shown} is already connected in another Neura Chat workspace, so it was left there. Disconnect it in that workspace first to move it here.`
+          );
+          continue;
+        }
+
+        // The same phone, under a new id. Meta issues a new id when a
+        // number moves to another WhatsApp account or is added again —
+        // the usual way a disconnected number comes back. Saving it as a
+        // new row left every bot, campaign and conversation pointing at
+        // the dead one, so the number "worked" and nothing answered on it.
+        // Carry the old row over instead, keeping everything attached.
+        if (!existing && number.display_phone_number) {
+          const { data: sameWorkspace } = await supabase
+            .from("waba_connections")
+            .select("id, display_phone_number")
+            .eq("org_id", parsed.orgId)
+            .neq("phone_number_id", number.id);
+          const previous = (sameWorkspace ?? []).find(
+            (row) => digitsOf(row.display_phone_number) === digitsOf(number.display_phone_number)
+          );
+          if (previous) {
+            const { error: moveError } = await supabase
+              .from("waba_connections")
+              .update({
+                waba_id: wabaId,
+                phone_number_id: number.id,
+                meta_app_id: env.appId,
+                access_token_encrypted: encrypted,
+                status: "active",
+                last_error: null,
+                last_error_at: null,
+                display_phone_number: number.display_phone_number,
+                ...(number.verified_name ? { verified_name: number.verified_name } : {}),
+              })
+              .eq("id", previous.id);
+            if (moveError) {
+              console.error("Embedded Signup could not carry a number over", moveError);
+              return back(request, { wa_error: `Could not save the connection: ${moveError.message}` });
+            }
+            connected.push(shown);
+            continue;
+          }
+        }
 
         const row: WabaConnectionInsert = {
           org_id: parsed.orgId,

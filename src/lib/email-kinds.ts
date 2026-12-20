@@ -23,6 +23,9 @@ const TRANSACTIONAL = new Set([
   "payment_received",
   "subscription_expired",
   "first_chatbot",
+  // A WhatsApp number stopped working. Service mail about their own
+  // account — an unsubscribe must not hide that customers are cut off.
+  "number_alert",
   "test",
 ]);
 

@@ -24,6 +24,8 @@ import { inboundWhatsAppFlows, paymentFlows } from "@/lib/workflows/hooks";
 import { resumeParkedFlows } from "@/lib/flow-resume";
 import { handleFunnelInbound, handleFunnelOptIntent, isFunnelConnection } from "@/lib/funnel/engine";
 import { applyInboundToDrips } from "@/lib/drip-engine";
+import { digitsOf, readAccountNotice } from "@/lib/number-problems";
+import { alertOwner } from "@/lib/number-watch";
 
 // --- Meta webhook payload shapes (loose — only the fields we read) -------
 
@@ -120,10 +122,8 @@ export async function POST(request: NextRequest) {
   // One app can subscribe several object types to the same callback URL —
   // the Meta dashboard's Webhooks page makes it easy to switch the object
   // picker to User and turn on a dozen profile fields by mistake. Those
-  // deliveries are signature-valid but have nothing to do with WhatsApp.
-  // processWebhookPayload already ignores them, since it skips any change
-  // whose field is not "messages"; stopping here just avoids opening a
-  // service-role client and walking the payload to reach that conclusion.
+  // deliveries are signature-valid but have nothing to do with WhatsApp,
+  // so they are answered here without opening a service-role client.
   if (payload.object && payload.object !== "whatsapp_business_account") {
     return new NextResponse("EVENT_RECEIVED", { status: 200 });
   }
@@ -196,7 +196,10 @@ async function processWebhookPayload(payload: MetaWebhookPayload) {
         await handleTemplateStatus(supabase, entry.id, change.value as TemplateStatusEvent);
         continue;
       }
-      if (change.field !== "messages") continue;
+      if (change.field !== "messages") {
+        await handleAccountNotice(supabase, entry.id, change.field, change.value);
+        continue;
+      }
       await processChangeValue(supabase, change.value);
     }
   }
@@ -250,6 +253,72 @@ async function handleTemplateStatus(
 
   const { error } = await query;
   if (error) console.error("Could not apply a template decision from Meta", error);
+}
+
+const QUIET_FIELDS = new Set([
+  "smb_message_echoes",
+  "message_echoes",
+  "history",
+  "smb_app_state_sync",
+  "calls",
+]);
+
+/**
+ * Meta's notices about an account rather than a message: access removed,
+ * account deleted or disabled, a policy strike, a quality flag.
+ *
+ * Always logged — they are the only first-hand record of why a number
+ * stopped working, and they used to be dropped unread, which left a
+ * disconnect to be guessed at weeks later. The ones that cut customers
+ * off are written onto the number's card and emailed to the owner the
+ * moment Meta sends them, instead of waiting for the morning check.
+ */
+async function handleAccountNotice(
+  supabase: ReturnType<typeof createAdminClient>,
+  wabaId: string,
+  field: string,
+  value: unknown
+): Promise<void> {
+  // Copies of the business's own chats and history syncs arrive on these
+  // fields in volume and say nothing about the account. Not stored.
+  if (QUIET_FIELDS.has(field)) return;
+
+  const notice = readAccountNotice(field, value);
+
+  const { data: rows } = await supabase
+    .from("waba_connections")
+    .select("id, org_id, display_phone_number")
+    .eq("waba_id", wabaId);
+
+  // A notice that names a number touches only that number; one about the
+  // whole account touches every number on it.
+  const named = notice.phoneDigits
+    ? (rows ?? []).filter((row) => digitsOf(row.display_phone_number) === notice.phoneDigits)
+    : [];
+  const targets = named.length > 0 ? named : (rows ?? []);
+
+  await logDelivery({
+    orgId: targets[0]?.org_id ?? null,
+    eventType: field,
+    signatureValid: true,
+    payload: { wabaId, field, value },
+    error: notice.problem?.message ?? null,
+  });
+
+  if (!notice.problem || targets.length === 0) return;
+
+  const now = new Date().toISOString();
+  for (const row of targets) {
+    await supabase
+      .from("waba_connections")
+      .update({ last_error: notice.problem.message, last_error_at: now })
+      .eq("id", row.id);
+    await alertOwner(
+      supabase,
+      { id: row.id, orgId: row.org_id, display: row.display_phone_number },
+      notice.problem
+    );
+  }
 }
 
 async function processChangeValue(

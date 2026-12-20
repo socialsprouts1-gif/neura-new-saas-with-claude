@@ -197,13 +197,15 @@ export interface SignupPhoneNumber {
   verified_name?: string;
   code_verification_status?: string;
   quality_rating?: string;
+  /** CONNECTED once the number is live on the Cloud API. */
+  status?: string;
 }
 
 export async function phoneNumbersForWaba(
   wabaId: string,
   token: string
 ): Promise<SignupPhoneNumber[]> {
-  const fields = "id,display_phone_number,verified_name,code_verification_status,quality_rating";
+  const fields = "id,display_phone_number,verified_name,code_verification_status,quality_rating,status";
   const data = await graph<{ data?: SignupPhoneNumber[] }>(
     `${META_GRAPH_BASE_URL}/${wabaId}/phone_numbers?fields=${fields}`,
     { headers: { Authorization: `Bearer ${token}` } }

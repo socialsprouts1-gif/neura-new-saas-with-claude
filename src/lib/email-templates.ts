@@ -301,6 +301,31 @@ export function firstChatbotEmail(brand: EmailBrand, input: { botName: string })
 }
 
 /**
+ * A WhatsApp number stopped working.
+ *
+ * Sent by the daily check and by Meta's own account notices. Says which
+ * number, what happened in plain words, and the one step that fixes it —
+ * the owner reading this on a phone should not need to open anything else
+ * to know what to do.
+ */
+export function numberAlertEmail(
+  brand: EmailBrand,
+  input: { number: string; workspace: string; problem: string }
+): EmailBody {
+  const action = { label: "Open WhatsApp numbers", href: `${brand.appUrl}/numbers` };
+  const lines = [
+    `Your WhatsApp number ${escape(input.number)} in ${escape(input.workspace)} needs attention.`,
+    escape(input.problem),
+    "Until it is fixed, customers who message this number get no reply from your chatbots, flows or inbox.",
+  ];
+  return {
+    subject: `Action needed: WhatsApp number ${input.number} stopped working`,
+    html: layout(brand, "Customers can't reach you on this number.", lines.map(p).join(""), action),
+    text: plain(lines, action),
+  };
+}
+
+/**
  * A customer booked themselves in.
  *
  * Everything the business needs in the subject line, because this is
