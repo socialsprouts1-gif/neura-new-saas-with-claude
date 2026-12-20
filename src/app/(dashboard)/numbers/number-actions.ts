@@ -12,6 +12,7 @@ import {
   listWabaPhoneNumbers,
   registerPhoneNumber,
   describeMetaError,
+  metaErrorDetail,
   MetaApiError,
 } from "@/lib/meta-whatsapp";
 import { healthChecks, headline, type Check } from "@/lib/number-health";
@@ -126,8 +127,14 @@ export async function refreshNumber(
       }`,
     };
   } catch (error) {
-    const reason =
-      error instanceof MetaApiError
+    const detail = error instanceof MetaApiError ? metaErrorDetail(error.body) : null;
+    // Meta no longer lets this connection see the number at all — access
+    // to the account was removed or the number moved. Nothing on Neura
+    // Chat's side can bring it back; connecting it again through Meta can.
+    const lostAccess = detail?.code === 100 && detail.subcode === 33;
+    const reason = lostAccess
+      ? "Neura Chat has lost access to this number on Meta's side, so it cannot send or receive messages. Connect it again: Integrations → Connect through Meta, and pick this number."
+      : error instanceof MetaApiError
         ? describeMetaError(error.status, error.body)
         : error instanceof Error
           ? error.message
@@ -298,7 +305,7 @@ function describeNumberStatus(status: string | undefined): string {
     case "UNKNOWN":
       return "Meta reports this number's status as unknown. Check it in Meta Business Suite → WhatsApp accounts.";
     case "PENDING":
-      return "Meta is still setting this number up. It cannot send or receive until that finishes.";
+      return "Meta hasn't finished switching this number on, so it cannot send or receive. Press Register number and choose a 6-digit PIN to finish.";
     case "DISCONNECTED":
     case "UNVERIFIED":
     case "DELETED":

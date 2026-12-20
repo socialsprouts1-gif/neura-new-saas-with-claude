@@ -144,10 +144,13 @@ export function formatDate(iso: string | null): string {
 // to line a bot run up against the message that triggered it.
 export function formatDateTime(iso: string | null): string {
   if (!iso) return "—";
+  // Pinned to India time. These render on the server, which runs on UTC,
+  // so without it every time on screen read five and a half hours early.
   return new Date(iso).toLocaleString("en-IN", {
     day: "numeric",
     month: "short",
     hour: "2-digit",
     minute: "2-digit",
+    timeZone: "Asia/Kolkata",
   });
 }
