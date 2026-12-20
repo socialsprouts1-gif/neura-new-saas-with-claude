@@ -172,12 +172,13 @@ function BotCard({ bot, numbers }: { bot: BotRow; numbers: NumberOption[] }) {
 
   return (
     <div
-      // min-w-0 so the grid cell may shrink, overflow-hidden as the
-      // backstop. A grid column is sized by its content by default, so
-      // one wide control inside stretches the column rather than being
-      // constrained by it — which is how a dropdown ends up hanging
-      // over the edge of the card that contains it.
-      className={`rounded-[1.5rem] p-4 border transition-colors min-w-0 overflow-hidden ${
+      // min-w-0 so the grid cell may shrink. A grid column is sized by
+      // its content by default, so one wide control inside stretches the
+      // column rather than being constrained by it. Not overflow-hidden:
+      // that clipped the ⋮ menu to its first line, which hid Export,
+      // Copy bot ID and Delete — the number picker is width-capped on its
+      // own, so nothing needs clipping here.
+      className={`rounded-[1.5rem] p-4 border transition-colors min-w-0 ${
         bot.is_active
           ? "border-[color-mix(in_oklab,var(--accent)_55%,transparent)] bg-[var(--accent-soft)]"
           : "border-[var(--card-border)] bg-[var(--card-bg)]"
@@ -345,7 +346,7 @@ function RowMenu({ bot }: { bot: BotRow }) {
         <MoreVertical className="w-4 h-4" />
       </summary>
 
-      <div className="absolute right-0 top-full mt-1 z-20 w-52 rounded-xl border border-white/12 bg-[var(--surface-1)] shadow-2xl p-1">
+      <div className="absolute right-0 top-full mt-1 z-40 w-52 rounded-xl border border-white/12 bg-[var(--surface-1)] shadow-2xl p-1">
         <Link
           href={`/chatbot/${bot.id}`}
           className="w-full flex items-center gap-2 px-2.5 py-2 rounded-lg text-xs text-white/70 hover:text-white hover:bg-white/6 transition-colors"

@@ -89,7 +89,11 @@ export function triggerMatches(node: FlowNode, text: string): boolean {
 export function fuzzyMatches(text: string, keyword: string, sensitivity: number): boolean {
   if (!keyword) return false;
   const tolerance = Math.floor(((100 - sensitivity) / 100) * Math.max(keyword.length, 1) * 0.5);
-  if (tolerance <= 0) return text.includes(keyword);
+  // No room for a typo: the word itself, whole. This was a bare substring
+  // check, so with typo-friendly matching on, the keyword "hi" fired on
+  // "this", "which", "nothing" and "think" — a greeting bot answering
+  // almost every message the business received.
+  if (tolerance <= 0) return containsKeyword(text, keyword);
 
   return text
     .split(" ")

@@ -39,6 +39,7 @@ import {
   Clock,
   Copy,
   Database,
+  Download,
   GitBranch,
   Globe,
   Headset,
@@ -1072,6 +1073,29 @@ function Builder({
     setStatus({ ok: result.ok, text: result.error ?? result.message ?? "Saved." });
   }, [flowId, name, active, nodes, edges]);
 
+  /**
+   * The bot as a file, in the shape Import Chatbot reads back — what is on
+   * the canvas now, unsaved edits included, so a copy can be taken before
+   * a risky change as well as after.
+   */
+  const onExport = useCallback(() => {
+    const payload = JSON.stringify(
+      {
+        name,
+        nodes: nodes.map((n) => ({ id: n.id, kind: n.data.kind, position: n.position, data: n.data.values })),
+        edges: edges.map((e) => ({ id: e.id, source: e.source, target: e.target, sourceHandle: e.sourceHandle ?? null })),
+      },
+      null,
+      2
+    );
+    const url = URL.createObjectURL(new Blob([payload], { type: "application/json" }));
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `${name.replace(/[^\w-]+/g, "-").toLowerCase() || "bot"}.json`;
+    link.click();
+    URL.revokeObjectURL(url);
+  }, [name, nodes, edges]);
+
   const visibleSteps = useMemo(() => {
     const term = query.trim().toLowerCase();
     return NODE_DEFS.filter(
@@ -1285,9 +1309,19 @@ function Builder({
 
           <button
             type="button"
+            onClick={onExport}
+            title="Download this bot as a JSON file you can import again"
+            className="btn-secondary text-sm ml-auto"
+          >
+            <Download className="w-4 h-4" />
+            Export
+          </button>
+
+          <button
+            type="button"
             onClick={onSave}
             disabled={saving}
-            className="btn-primary text-sm ml-auto disabled:opacity-50"
+            className="btn-primary text-sm disabled:opacity-50"
           >
             <Save className="w-4 h-4" />
             {saving ? "Saving…" : "Save"}
