@@ -33,6 +33,23 @@ export type LoadFault =
   | "unknown";
 
 /**
+ * Whether a write failed only because a column it names has not been
+ * added to the database yet — a new setting saved before its SQL was run.
+ *
+ * 42703 is Postgres's undefined_column; PGRST204 is PostgREST saying the
+ * column is not in its schema cache, which is what an insert or update
+ * through the API actually gets.
+ */
+export function isMissingColumn(
+  error: { code?: string | null; message?: string | null } | null | undefined
+): boolean {
+  if (!error) return false;
+  if (error.code === "42703" || error.code === "PGRST204") return true;
+  const text = (error.message ?? "").toLowerCase();
+  return (text.includes("could not find the") && text.includes("column")) || text.includes("undefined column");
+}
+
+/**
  * Which kind of failure this is.
  *
  * Matched on Postgres's own SQLSTATE codes first, because those are

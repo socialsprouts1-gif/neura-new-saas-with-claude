@@ -2,7 +2,7 @@
 
 import { createHash, randomBytes } from "node:crypto";
 import { normaliseFieldName } from "@/lib/assistant-actions";
-import { plainWriteError } from "@/lib/data-error";
+import { isMissingColumn, plainWriteError } from "@/lib/data-error";
 import { revalidatePath } from "next/cache";
 import { availableStarters } from "@/lib/faq-starters";
 import { checkScheduled, plainMessageReach } from "@/lib/scheduled-message";
@@ -73,9 +73,15 @@ export async function createAiAssistant(
   const provider = isProviderId(providerId) ? providerId : "anthropic";
 
   const supabase = await createClient();
-  const { data, error } = await supabase
-    .from("ai_assistants")
-    .insert({
+  // What the role switches on that is newer than some databases. Sent
+  // separately so an agent can still be created before the update is run.
+  const roleExtras = {
+    ...(preset?.humanStyle !== undefined ? { human_style: preset.humanStyle } : {}),
+    ...(preset?.reactions !== undefined ? { react_with_emoji: preset.reactions } : {}),
+    // A role that shows stock shows it from the start.
+    ...(preset?.id === "showroom" ? { can_send_photos: true } : {}),
+  };
+  const row = {
       org_id: orgId,
       name,
       role: preset?.role ?? "Support agent",
@@ -83,15 +89,26 @@ export async function createAiAssistant(
       model: defaultModelFor(provider),
       system_prompt: preset?.prompt ?? "",
       prompt_preset: preset?.id ?? "custom",
+      // The settings that come with the role. Only the ones a role sets,
+      // so creating any other kind of agent writes exactly what it did.
+      ...(preset?.language ? { primary_language: preset.language } : {}),
+      ...(preset?.tone ? { tone: preset.tone } : {}),
       // New assistants start switched off. An assistant that begins
       // answering customers the moment it is named, before anyone has read
       // its prompt, is a support incident waiting to happen.
       is_active: false,
-    })
+  };
+
+  let { data, error } = await supabase
+    .from("ai_assistants")
+    .insert({ ...row, ...roleExtras })
     .select("id")
     .single();
+  if (error && isMissingColumn(error) && Object.keys(roleExtras).length > 0) {
+    ({ data, error } = await supabase.from("ai_assistants").insert(row).select("id").single());
+  }
 
-  if (error) return { ok: false, error: plainWriteError(error) };
+  if (error || !data) return { ok: false, error: plainWriteError(error) };
   revalidatePath("/ai-assistant");
   return { ok: true, message: "Assistant created.", id: data.id };
 }
@@ -318,9 +335,8 @@ export async function saveAssistantRules(formData: FormData): Promise<ActionResu
   }
 
   const supabase = await createClient();
-  const { error } = await supabase
-    .from("ai_assistants")
-    .update({
+  const photos = { can_send_photos: String(formData.get("can_send_photos") ?? "") === "true" };
+  const rules = {
       memory_turns: Math.round(memoryTurns),
       use_knowledge_base: String(formData.get("use_knowledge_base") ?? "") === "true",
       // Which forms this assistant may open. Absent from the payload means
@@ -343,13 +359,30 @@ export async function saveAssistantRules(formData: FormData): Promise<ActionResu
       followup_message: String(formData.get("followup_message") ?? "").trim(),
       max_followups: Math.round(maxFollowups),
       updated_at: new Date().toISOString(),
-    })
+  };
+
+  let { error } = await supabase
+    .from("ai_assistants")
+    .update({ ...rules, ...photos })
     .eq("id", id)
     .eq("org_id", orgId);
 
+  // The photos switch is newer than the database may be; everything else
+  // still saves.
+  let photosWaiting = false;
+  if (error && isMissingColumn(error)) {
+    photosWaiting = true;
+    ({ error } = await supabase.from("ai_assistants").update(rules).eq("id", id).eq("org_id", orgId));
+  }
+
   if (error) return { ok: false, error: plainWriteError(error) };
   revalidatePath(`/ai-assistant/${id}`);
-  return { ok: true, message: "Agent rules saved." };
+  return {
+    ok: true,
+    message: photosWaiting
+      ? "Agent rules saved. Sending item photos starts working once the latest database update is run."
+      : "Agent rules saved.",
+  };
 }
 
 /**
@@ -375,25 +408,44 @@ export async function saveAssistantPersona(formData: FormData): Promise<ActionRe
   if (!isTone(tone)) return { ok: false, error: "Pick a tone from the list." };
 
   const supabase = await createClient();
-  const { error } = await supabase
+  const base = {
+    name,
+    role: String(formData.get("role") ?? "").trim() || "Support agent",
+    system_prompt: String(formData.get("system_prompt") ?? "").trim(),
+    prompt_preset: String(formData.get("prompt_preset") ?? "custom"),
+    primary_language: language,
+    multilingual_reply: String(formData.get("multilingual_reply") ?? "") === "true",
+    tone,
+    updated_at: new Date().toISOString(),
+  };
+  const style = {
+    human_style: String(formData.get("human_style") ?? "") === "true",
+    react_with_emoji: String(formData.get("react_with_emoji") ?? "") === "true",
+  };
+
+  let { error } = await supabase
     .from("ai_assistants")
-    .update({
-      name,
-      role: String(formData.get("role") ?? "").trim() || "Support agent",
-      system_prompt: String(formData.get("system_prompt") ?? "").trim(),
-      prompt_preset: String(formData.get("prompt_preset") ?? "custom"),
-      primary_language: language,
-      multilingual_reply: String(formData.get("multilingual_reply") ?? "") === "true",
-      tone,
-      updated_at: new Date().toISOString(),
-    })
+    .update({ ...base, ...style })
     .eq("id", id)
     .eq("org_id", orgId);
+
+  // The WhatsApp style switches are newer than the database may be. The
+  // rest of the persona still saves; the switches wait for the update.
+  let styleWaiting = false;
+  if (error && isMissingColumn(error)) {
+    styleWaiting = true;
+    ({ error } = await supabase.from("ai_assistants").update(base).eq("id", id).eq("org_id", orgId));
+  }
 
   if (error) return { ok: false, error: plainWriteError(error) };
 
   revalidatePath(`/ai-assistant/${id}`);
-  return { ok: true, message: "Persona saved." };
+  return {
+    ok: true,
+    message: styleWaiting
+      ? "Persona saved. The WhatsApp style switches start working once the latest database update is run."
+      : "Persona saved.",
+  };
 }
 
 /**
@@ -1295,6 +1347,12 @@ export async function saveProduct(formData: FormData): Promise<ActionResult> {
   const priceRupees = Number(formData.get("price") ?? 0);
   const stockRaw = formData.get("stock");
   const imageUrl = String(formData.get("image_url") ?? "").trim() || null;
+  // The photos after the main one, from the photos field. Absent from an
+  // older form, which then leaves the saved ones alone.
+  const photoUrls = readPhotoUrls(formData.get("photo_urls"));
+  const description = formData.has("description")
+    ? String(formData.get("description") ?? "").trim() || null
+    : undefined;
   // Meta's id for the same item, called "Content ID" in Commerce Manager.
   // A product without one can be listed and priced here but never sent: a
   // WhatsApp product message addresses an item by this, not by name.
@@ -1313,18 +1371,24 @@ export async function saveProduct(formData: FormData): Promise<ActionResult> {
     stock: stockRaw !== null && String(stockRaw).trim() !== "" ? Number(stockRaw) : null,
     image_url: imageUrl,
     retailer_id: retailerId,
+    ...(description !== undefined ? { description } : {}),
   };
+  // The extra photos, kept apart: the column is newer than some
+  // databases, and a product must still save without it.
+  const extra = photoUrls ? { photo_urls: photoUrls } : {};
+  let photosWaiting = false;
 
   if (id) {
     // .select(), because Postgres does not error on an UPDATE whose rows
     // RLS filtered out — it reports zero rows changed and PostgREST
     // returns that as success.
-    const { data, error } = await supabase
-      .from("products")
-      .update(fields)
-      .eq("id", id)
-      .eq("org_id", orgId)
-      .select("id");
+    const update = (values: typeof fields) =>
+      supabase.from("products").update(values).eq("id", id).eq("org_id", orgId).select("id");
+    let { data, error } = await update({ ...fields, ...extra });
+    if (error && isMissingColumn(error) && photoUrls) {
+      photosWaiting = photoUrls.length > 0;
+      ({ data, error } = await update(fields));
+    }
 
     if (error) {
       if (error.code === "23505") return { ok: false, error: "That SKU already exists." };
@@ -1335,10 +1399,14 @@ export async function saveProduct(formData: FormData): Promise<ActionResult> {
     }
 
     revalidatePath("/commerce");
-    return { ok: true, message: "Saved." };
+    return { ok: true, message: photosWaiting ? PHOTOS_WAITING : "Saved." };
   }
 
-  const { error } = await supabase.from("products").insert({ org_id: orgId, ...fields });
+  let { error } = await supabase.from("products").insert({ org_id: orgId, ...fields, ...extra });
+  if (error && isMissingColumn(error) && photoUrls) {
+    photosWaiting = photoUrls.length > 0;
+    ({ error } = await supabase.from("products").insert({ org_id: orgId, ...fields }));
+  }
 
   if (error) {
     if (error.code === "23505") return { ok: false, error: "That SKU already exists." };
@@ -1346,7 +1414,25 @@ export async function saveProduct(formData: FormData): Promise<ActionResult> {
   }
 
   revalidatePath("/commerce");
-  return { ok: true, message: "Product added." };
+  return { ok: true, message: photosWaiting ? PHOTOS_WAITING : "Product added." };
+}
+
+const PHOTOS_WAITING =
+  "Saved with its main photo. The other photos save once the latest database update is run.";
+
+/** The photos field's list, kept to web links. Null when the form had no such field. */
+function readPhotoUrls(raw: FormDataEntryValue | null): string[] | null {
+  if (typeof raw !== "string" || !raw) return null;
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return null;
+    return parsed
+      .filter((url): url is string => typeof url === "string" && /^https?:\/\//i.test(url.trim()))
+      .map((url) => url.trim())
+      .slice(0, 20);
+  } catch {
+    return null;
+  }
 }
 
 export async function deleteProduct(formData: FormData): Promise<ActionResult> {

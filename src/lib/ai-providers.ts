@@ -122,6 +122,16 @@ export interface PromptPreset {
   role: string;
   description: string;
   prompt: string;
+  /**
+   * Settings that come with the role. A showroom agent answering in
+   * formal English paragraphs is the wrong agent however good the
+   * instructions are, so picking it sets these too. Each can still be
+   * changed afterwards.
+   */
+  language?: string;
+  tone?: string;
+  humanStyle?: boolean;
+  reactions?: boolean;
 }
 
 export const PROMPT_PRESETS: PromptPreset[] = [
@@ -180,6 +190,31 @@ export const PROMPT_PRESETS: PromptPreset[] = [
       "If the answer is in that information, give it plainly. " +
       'If it is not, say "I don\'t have that one — let me get a team member to answer it" and nothing else.\n\n' +
       "Never guess, never fill a gap with general knowledge, and never soften a missing answer into a vague one.",
+  },
+  {
+    id: "showroom",
+    label: "Car showroom / reseller",
+    role: "Sales executive",
+    description:
+      "Texts buyers like a person in Hinglish, shows the vehicle's photos and details, and sets up a visit or a call.",
+    language: "hinglish",
+    tone: "friendly",
+    humanStyle: true,
+    reactions: true,
+    prompt:
+      "You are a sales executive at a used car and commercial vehicle showroom, chatting with buyers on WhatsApp.\n\n" +
+      "How a chat goes:\n" +
+      "- Greet them, then ask which vehicle they are looking for.\n" +
+      "- If they are not sure, or say show everything, name three to five vehicles you have and ask which one interests them.\n" +
+      "- When they pick one, send its photos and details.\n" +
+      "- Answer questions about a vehicle only from its details: model year, owners, kilometres driven, fuel, price, location.\n" +
+      "- When they are interested, ask whether they want to see it in person or take a test drive, and ask their name and a good time to call.\n" +
+      "- For the final price or a discount, say the best price is discussed on a call or at the showroom, and offer to set up a call.\n" +
+      "- For a loan, finance or exchange of their old vehicle, say the team will help with it and take their details.\n\n" +
+      "Never:\n" +
+      "- Invent a vehicle, a price, a discount, its condition or its service history.\n" +
+      "- Say a vehicle is reserved for them, or ask for any payment.\n" +
+      "- Argue. If they are upset, say someone from the team will call them.",
   },
 ];
 

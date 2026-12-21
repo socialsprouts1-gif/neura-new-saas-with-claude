@@ -84,6 +84,41 @@ export function sendTextMessage(
   });
 }
 
+/**
+ * Blue ticks on a customer's message, and the typing dots under it.
+ *
+ * One call does both: Meta marks the message read and shows "typing…"
+ * until our next message lands or 25 seconds pass, whichever is first.
+ * Needs the id of a message the customer sent — the dots hang off it.
+ */
+export async function showTyping(
+  phoneNumberId: string,
+  messageId: string,
+  accessToken: string
+): Promise<void> {
+  await postToMessagesEndpoint(phoneNumberId, accessToken, {
+    status: "read",
+    message_id: messageId,
+    typing_indicator: { type: "text" },
+  });
+}
+
+/** An emoji on one of the customer's messages, the way a person reacts on WhatsApp. */
+export function sendReaction(
+  phoneNumberId: string,
+  to: string,
+  messageId: string,
+  emoji: string,
+  accessToken: string
+): Promise<MetaSendMessageResponse> {
+  return postToMessagesEndpoint(phoneNumberId, accessToken, {
+    recipient_type: "individual",
+    to,
+    type: "reaction",
+    reaction: { message_id: messageId, emoji },
+  });
+}
+
 export function sendTemplateMessage(
   phoneNumberId: string,
   to: string,

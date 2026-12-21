@@ -200,7 +200,9 @@ export async function handleDirectMessage(
       history,
       knowledge: resources.knowledge,
     });
-    if (reply.status !== "replied") return;
+    // An empty text is a reply that was only a WhatsApp reaction or a set
+    // of photos — neither of which this channel sends.
+    if (reply.status !== "replied" || !reply.text) return;
     body = reply.text;
   } else if (plan.kind === "none") {
     return;

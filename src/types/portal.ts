@@ -57,6 +57,15 @@ export type AiAssistant = {
   /** The note names the business wants. Empty lets the assistant pick. */
   note_fields: string[];
 
+  // Agent rules — how it sounds on WhatsApp. Optional because a row read
+  // before the columns exist has none of them, and that means "off".
+  /** Short lines, up to three messages in a row, typing dots and pauses. */
+  human_style?: boolean;
+  /** React to the customer's messages with an emoji now and then. */
+  react_with_emoji?: boolean;
+  /** Send an item's photos and details from Products when it is asked about. */
+  can_send_photos?: boolean;
+
   // Agent rules — follow-up
   followup_enabled: boolean;
   followup_delay_minutes: number;
@@ -603,6 +612,8 @@ export type Product = {
   price_cents: number;
   currency: string;
   image_url: string | null;
+  /** Photos after the main one, in order. Optional: absent until the column exists. */
+  photo_urls?: string[];
   stock: number | null;
   is_active: boolean;
   /** The shop's own id, "shopify:12345", for a re-import. */

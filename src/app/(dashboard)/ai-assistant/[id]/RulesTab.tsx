@@ -35,6 +35,7 @@ export default function RulesTab({
   const [maxFollowups, setMaxFollowups] = useState(assistant.max_followups);
 
   const [canBook, setCanBook] = useState(assistant.can_book);
+  const [canPhotos, setCanPhotos] = useState(Boolean(assistant.can_send_photos));
   const [canSave, setCanSave] = useState(assistant.can_save_notes);
   const [noteFields, setNoteFields] = useState((assistant.note_fields ?? []).join("\n"));
 
@@ -109,6 +110,37 @@ export default function RulesTab({
             Google Sheets connection under Integrations. An assistant
             told it can do something it cannot promises it to a
             customer. */}
+        {/* Off by default: an agent told it can show pictures offers to,
+            and a workspace with nothing in Products would answer that
+            offer with silence. */}
+        <SectionCard
+          title="Showing items"
+          description="When a customer picks something or asks to see it, the assistant sends its photos with the details under them — like a salesperson sending the car you asked about."
+        >
+          <div className="divide-y divide-white/8 border-t border-white/8">
+            <Toggle
+              name="can_send_photos"
+              checked={canPhotos}
+              onChange={setCanPhotos}
+              label="Let the assistant send item photos"
+              description="It is told what you have in Products and may only show those. Sold-out and switched-off items are left out."
+            />
+          </div>
+
+          {canPhotos && (
+            <div className="mt-3 rounded-xl border border-white/10 bg-white/3 p-3.5">
+              <p className="text-[12.5px] text-white/55 leading-relaxed">
+                Add your items under <strong className="text-white/80">Commerce → Products</strong>{" "}
+                with their photos and details. The first time a customer asks, up to four photos
+                go with the details; when they ask for more photos, the rest follow.
+              </p>
+              <p className="text-[12.5px] text-white/40 leading-relaxed mt-2">
+                Items with no photos are not offered at all.
+              </p>
+            </div>
+          )}
+        </SectionCard>
+
         <SectionCard
           title="Meetings and appointments"
           description="The assistant offers the times you actually have free and books one when the customer picks it."

@@ -25,6 +25,8 @@ export default function PersonaTab({ assistant }: { assistant: AiAssistant }) {
   const [language, setLanguage] = useState(assistant.primary_language || "en");
   const [multilingual, setMultilingual] = useState(assistant.multilingual_reply);
   const [tone, setTone] = useState(assistant.tone || "professional");
+  const [humanStyle, setHumanStyle] = useState(Boolean(assistant.human_style));
+  const [reactions, setReactions] = useState(Boolean(assistant.react_with_emoji));
 
   const [mode, setMode] = useState<"predefined" | "custom">(
     assistant.prompt_preset === "custom" ? "custom" : "predefined"
@@ -45,6 +47,11 @@ export default function PersonaTab({ assistant }: { assistant: AiAssistant }) {
     setPreset(id);
     setPrompt(chosen.prompt);
     setRole(chosen.role);
+    // The settings that come with the role, where it has any.
+    if (chosen.language) setLanguage(chosen.language);
+    if (chosen.tone) setTone(chosen.tone);
+    if (chosen.humanStyle !== undefined) setHumanStyle(chosen.humanStyle);
+    if (chosen.reactions !== undefined) setReactions(chosen.reactions);
   };
 
   const select =
@@ -151,6 +158,31 @@ export default function PersonaTab({ assistant }: { assistant: AiAssistant }) {
         </SectionCard>
 
         <SectionCard
+          title="WhatsApp style"
+          description="Whether customers feel they are chatting with a person or reading a bot's answers."
+        >
+          <div className="grid md:grid-cols-[1fr_260px] gap-5 items-start">
+            <div className="divide-y divide-white/8 border-t border-white/8">
+              <Toggle
+                name="human_style"
+                checked={humanStyle}
+                onChange={setHumanStyle}
+                label="Reply like a person"
+                description="Short lines, sometimes two or three messages in a row, the typing dots before each one and a natural pause. If the customer sends several messages quickly, it answers them together."
+              />
+              <Toggle
+                name="react_with_emoji"
+                checked={reactions}
+                onChange={setReactions}
+                label="React with emojis"
+                description="Now and then puts a 👍, 🙏 or ❤️ on the customer's message — on a “haan”, a “thank you” or a choice — instead of answering every “ok” with words."
+              />
+            </div>
+            <ChatPreview humanStyle={humanStyle} reactions={reactions} />
+          </div>
+        </SectionCard>
+
+        <SectionCard
           title="AI instructions"
           description="Start from a role, write your own, or describe the job and have it written for you. These override the pickers above where they disagree."
         >
@@ -236,5 +268,54 @@ export default function PersonaTab({ assistant }: { assistant: AiAssistant }) {
         />
       )}
     </SaveForm>
+  );
+}
+
+/**
+ * What the two switches change, shown rather than described: the same
+ * moment of a conversation, answered either way.
+ */
+function ChatPreview({ humanStyle, reactions }: { humanStyle: boolean; reactions: boolean }) {
+  const theirs = "self-end max-w-[85%] rounded-2xl rounded-br-md bg-accent/25 border border-accent/30 px-3 py-1.5 text-[12.5px] text-white/90";
+  const ours = "self-start max-w-[85%] rounded-2xl rounded-bl-md bg-white/8 border border-white/10 px-3 py-1.5 text-[12.5px] text-white/85";
+
+  return (
+    <div className="rounded-2xl border border-white/10 bg-[#0b1410] p-3" aria-label="Example conversation">
+      <span className="block text-[10.5px] font-semibold uppercase tracking-wider text-white/35 mb-2">
+        Preview
+      </span>
+      <div className="flex flex-col gap-1.5">
+        <div className={theirs}>Hi</div>
+        {humanStyle ? (
+          <>
+            <div className={ours}>Hi! 😊</div>
+            <div className={ours}>Kaise help karu? Koi gadi dekhni hai?</div>
+          </>
+        ) : (
+          <div className={ours}>
+            Hello! Welcome. How can I help you today? Please let me know which vehicle you are
+            interested in and I will share the details.
+          </div>
+        )}
+        <div className="relative self-end">
+          <div className={theirs}>Haa</div>
+          {reactions && (
+            <span className="absolute -bottom-2 left-1 text-[11px] leading-none rounded-full bg-[#1a2620] border border-white/10 px-1 py-0.5">
+              👍
+            </span>
+          )}
+        </div>
+        <div className={`${ours} ${reactions ? "mt-2" : ""}`}>
+          {humanStyle ? "Kaunsi gadi? Ciaz, City ya Tigor EV?" : "Sure. We have the Maruti Suzuki Ciaz, Honda City and Tata Tigor EV available. Which one would you like to know more about?"}
+        </div>
+        {humanStyle && (
+          <div className="self-start flex gap-1 rounded-2xl bg-white/6 px-3 py-2" aria-hidden>
+            <span className="w-1.5 h-1.5 rounded-full bg-white/40 animate-pulse" />
+            <span className="w-1.5 h-1.5 rounded-full bg-white/40 animate-pulse [animation-delay:150ms]" />
+            <span className="w-1.5 h-1.5 rounded-full bg-white/40 animate-pulse [animation-delay:300ms]" />
+          </div>
+        )}
+      </div>
+    </div>
   );
 }

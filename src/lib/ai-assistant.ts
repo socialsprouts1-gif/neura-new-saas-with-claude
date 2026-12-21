@@ -12,6 +12,17 @@ import { isWithinWorkingHours } from "@/lib/working-hours";
 import { formInstructions, readFormOffer } from "@/lib/assistant-forms";
 import type { AiAssistant, AssistantKnowledge } from "@/types/portal";
 import { styleInstructions } from "@/lib/agent-setup";
+import {
+  humanStyleInstructions,
+  mergeTurns,
+  photoInstructions,
+  reactionInstructions,
+  readPhotoRequest,
+  readReaction,
+  splitBubbles,
+  type PhotoItem,
+  type ReactionEmoji,
+} from "@/lib/human-chat";
 
 // The AI Assistant reply path. Everything else in the runner answers from
 // rules the customer wrote; this is the fallback that answers anything
@@ -56,6 +67,12 @@ export interface AssistantContext {
   slots?: BookableSlot[];
   /** The kinds of appointment this workspace offers. */
   appointmentTypes?: BookableType[];
+  /**
+   * Things for sale with photos. Only passed when the assistant may send
+   * photos — told about a stock list, it would offer pictures it cannot
+   * send.
+   */
+  photoItems?: PhotoItem[];
   /** Injectable for tests; defaults to now. */
   now?: Date;
 }
@@ -64,7 +81,18 @@ export type AssistantReply =
   /** Send this. `formId` is set when the assistant also asked for a form. */
   | {
       status: "replied";
+      /** Everything it said, as one string — for the log and for one-message sends. */
       text: string;
+      /**
+       * The same words as the separate messages they go out as. One entry
+       * unless the assistant texts like a person; none when the whole
+       * reply is a reaction or a set of photos.
+       */
+      parts: string[];
+      /** An emoji to put on the customer's message. */
+      reaction?: ReactionEmoji;
+      /** An item whose photos to send after the words. */
+      photos?: { itemId: string; more: boolean };
       formId?: string;
       /**
        * A slot the assistant was genuinely offered and the customer
@@ -98,6 +126,7 @@ function buildSystemPrompt({
   forms,
   slots,
   appointmentTypes,
+  photoItems,
 }: AssistantContext): string {
   const parts = [
     `You are ${assistant.name}, the ${assistant.role} for ${orgName}.`,
@@ -133,16 +162,34 @@ function buildSystemPrompt({
     );
   }
 
-  parts.push(
-    "",
-    "How to write:",
-    ...(style ? [] : ["- Answer in the language the customer wrote in."]),
-    "- Keep replies short — two or three sentences is usually right. This is a chat, not an email.",
-    "- Plain text only. WhatsApp does not render markdown, so no headings, bullets, tables or code fences.",
-    "- Never invent prices, stock, order status, delivery dates or policies. If you were not told it, say you will check with the team.",
-    "- Do not claim to have performed an action you cannot perform, such as placing an order or issuing a refund.",
-    "- If the customer needs a human, say a team member will follow up rather than guessing."
-  );
+  if (assistant.human_style) {
+    // Instead of the general advice below, not as well as it: two sets of
+    // length rules get averaged, and the average is still a paragraph.
+    parts.push(humanStyleInstructions());
+    if (!style) parts.push("- Answer in the language the customer wrote in.");
+    parts.push(
+      "- Do not claim to have done something you cannot do, such as placing an order or issuing a refund.",
+      "- If the customer needs a human, say someone from the team will call or message them."
+    );
+  } else {
+    parts.push(
+      "",
+      "How to write:",
+      ...(style ? [] : ["- Answer in the language the customer wrote in."]),
+      "- Keep replies short — two or three sentences is usually right. This is a chat, not an email.",
+      "- Plain text only. WhatsApp does not render markdown, so no headings, bullets, tables or code fences.",
+      "- Never invent prices, stock, order status, delivery dates or policies. If you were not told it, say you will check with the team.",
+      "- Do not claim to have performed an action you cannot perform, such as placing an order or issuing a refund.",
+      "- If the customer needs a human, say a team member will follow up rather than guessing."
+    );
+  }
+
+  if (assistant.react_with_emoji) parts.push(reactionInstructions());
+
+  if (assistant.can_send_photos) {
+    const stock = photoInstructions(photoItems ?? []);
+    if (stock) parts.push(stock);
+  }
 
   const formSection = formInstructions(forms ?? []);
   if (formSection) parts.push(formSection);
@@ -199,13 +246,18 @@ export async function generateAssistantReply(
   if (!isWithinWorkingHours(assistant, context.now ?? new Date())) {
     const message = assistant.off_hours_message.trim();
     return message
-      ? { status: "replied", text: message.slice(0, WHATSAPP_TEXT_LIMIT) }
+      ? {
+          status: "replied",
+          text: message.slice(0, WHATSAPP_TEXT_LIMIT),
+          parts: [message.slice(0, WHATSAPP_TEXT_LIMIT)],
+        }
       : { status: "skipped", reason: "Outside the assistant's working hours." };
   }
 
   // memory_turns 0 means "answer this message with no history at all".
   const depth = Math.max(1, assistant.memory_turns || 1);
-  const turns = context.history.slice(-depth).filter((turn) => turn.text.trim());
+  // A reply sent as three messages is three rows; read back, it is one turn.
+  const turns = mergeTurns(context.history.slice(-depth).filter((turn) => turn.text.trim()));
   if (turns.length === 0 || turns[turns.length - 1].role !== "user") {
     return { status: "skipped", reason: "No inbound message to reply to." };
   }
@@ -231,9 +283,24 @@ export async function generateAssistantReply(
     ? readSaveOffer(booking.text, assistant.note_fields ?? [])
     : { text: booking.text, fields: {} as Record<string, string> };
 
+  // The reaction and the photos, each only when switched on. The markers
+  // come out regardless — readReaction and readPhotoRequest strip every
+  // one they see.
+  const reacted = readReaction(saved.text);
+  const reaction = assistant.react_with_emoji ? reacted.emoji : null;
+
+  const items = assistant.can_send_photos ? (context.photoItems ?? []) : [];
+  const pictured = readPhotoRequest(
+    reacted.text,
+    items.map((item) => item.name)
+  );
+  const photoItem = pictured.request
+    ? items.find((item) => item.name === pictured.request!.name)
+    : undefined;
+
   const forms = context.forms ?? [];
   const offer = readFormOffer(
-    saved.text,
+    pictured.text,
     forms.map((form) => form.name)
   );
   const wanted = offer.formName
@@ -249,11 +316,23 @@ export async function generateAssistantReply(
       : booking.startsAt
         ? "You are booked in. See you then."
         : "");
-  if (!text) return { status: "failed", error: "The assistant returned an empty reply." };
+  // Nothing to say is fine when something else answers: a 🙏 on "ok
+  // thanks", or the photos of the car they picked.
+  if (!text && !reaction && !photoItem) {
+    return { status: "failed", error: "The assistant returned an empty reply." };
+  }
+
+  const capped = text.slice(0, WHATSAPP_TEXT_LIMIT);
+  const parts = !capped ? [] : assistant.human_style ? splitBubbles(capped) : [capped];
 
   return {
     status: "replied",
-    text: text.slice(0, WHATSAPP_TEXT_LIMIT),
+    // Without the "||" between messages: places that send one message —
+    // Instagram, a flow step — and the log both read this.
+    text: parts.join("\n\n"),
+    parts,
+    ...(reaction ? { reaction } : {}),
+    ...(photoItem ? { photos: { itemId: photoItem.id, more: pictured.request!.more } } : {}),
     ...(wanted ? { formId: wanted.id } : {}),
     ...(booking.startsAt
       ? {

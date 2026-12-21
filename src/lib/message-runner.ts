@@ -27,7 +27,10 @@ import {
 } from "@/lib/reply-matcher";
 import { graphOf, findNode, keywordBotsFirst } from "@/lib/flow-engine";
 import { flowEntryFor, resumeFrom, runFlow, type FlowContext } from "@/lib/flow-runner";
-import { sendTextMessage } from "@/lib/meta-whatsapp";
+import { MetaApiError, sendReaction, sendTextMessage, showTyping } from "@/lib/meta-whatsapp";
+import { describeMetaError } from "@/lib/meta-errors";
+import { loadPhotoItems, sendItemPhotos } from "@/lib/assistant-photos";
+import { readingDelayMs, typingDelayMs, type PhotoItem } from "@/lib/human-chat";
 import { tryBooking } from "@/lib/appointment-bot";
 
 // The execution half of the message runner. `reply-matcher.ts` decides what
@@ -229,17 +232,41 @@ export async function runInboundMessage(event: InboundEvent): Promise<void> {
     let wantedNotes: Record<string, string> | null = null;
     let bookingOptions: Awaited<ReturnType<typeof loadBookingOptions>> = null;
     let assistantId: string | null = null;
+    // The assistant's reply as the separate messages it goes out as, and
+    // the things around the words: a reaction, an item's photos.
+    let assistantParts: string[] | null = null;
+    let reaction: string | null = null;
+    let photoRequest: { item: PhotoItem; more: boolean } | null = null;
+    // Texting like a person: typing dots, pauses, several short messages.
+    let humanStyle = false;
+    let typingSince = 0;
 
     if (plan.kind === "assistant") {
       const assistant = resources.assistants.find((candidate) => candidate.id === plan.id)!;
       assistantId = assistant.id;
 
+      // Blue ticks and the typing dots straight away, while the reply is
+      // being written — the wait for the model then reads as somebody
+      // typing rather than as nobody there.
+      humanStyle = Boolean(assistant.human_style);
+      const typingShown =
+        humanStyle && event.waMessageId
+          ? showTypingQuietly(connection, event.waMessageId)
+          : Promise.resolve();
+      typingSince = Date.now();
+
       // The diary, read only for an assistant allowed to use it. An
       // assistant that may not book is never told the times exist,
-      // because a model told about a capability offers it.
-      bookingOptions = assistant.can_book ? await loadBookingOptions(supabase, event.orgId) : null;
+      // because a model told about a capability offers it. The same goes
+      // for the stock list and photos.
+      const [booking, photoItems] = await Promise.all([
+        assistant.can_book ? loadBookingOptions(supabase, event.orgId) : Promise.resolve(null),
+        assistant.can_send_photos ? loadPhotoItems(supabase, event.orgId) : Promise.resolve([]),
+      ]);
+      bookingOptions = booking;
 
-      const generated = await generateAssistantReply({
+      const [generated] = await Promise.all([
+        generateAssistantReply({
         assistant,
         orgName: resources.orgName,
         contactName: event.contactName,
@@ -254,7 +281,13 @@ export async function runInboundMessage(event: InboundEvent): Promise<void> {
         forms: resources.forms.filter((form) => (assistant.form_ids ?? []).includes(form.id)),
         slots: bookingOptions?.slots ?? [],
         appointmentTypes: bookingOptions?.types ?? [],
-      });
+        photoItems,
+        }),
+        // A person reads the message before answering it. Runs alongside
+        // the model, so a slow model costs no extra wait.
+        humanStyle ? sleep(readingDelayMs(text)) : Promise.resolve(),
+        typingShown,
+      ]);
 
       if (generated.status !== "replied") {
         // "skipped" is a rule doing its job — off duty, nothing to answer.
@@ -269,7 +302,32 @@ export async function runInboundMessage(event: InboundEvent): Promise<void> {
         });
         return;
       }
+      // Somebody who sends "hi", then "price?", then "photos?" in a row is
+      // answered once, by the run for the last of them, which reads all
+      // three. Three separate answers racing each other is the clearest
+      // sign there is that nobody is typing.
+      if (
+        humanStyle &&
+        event.waMessageId &&
+        (await newerInboundArrived(supabase, event.conversationId, event.waMessageId))
+      ) {
+        await finish({
+          matched_kind: "assistant",
+          matched_id: assistant.id,
+          matched_label: assistant.name,
+          outcome: "skipped",
+          error: "The customer sent another message straight after this one; the reply to that one answers both.",
+        });
+        return;
+      }
+
       body = generated.text;
+      assistantParts = generated.parts;
+      reaction = generated.reaction ?? null;
+      if (generated.photos) {
+        const item = photoItems.find((candidate) => candidate.id === generated.photos!.itemId);
+        if (item) photoRequest = { item, more: generated.photos.more };
+      }
       // Sent after the sentence, below, so the customer reads why the form
       // is arriving before it arrives.
       offeredFormId = generated.formId ?? null;
@@ -279,31 +337,111 @@ export async function runInboundMessage(event: InboundEvent): Promise<void> {
       body = plan.body;
     }
 
-    const sent = await sendAndLogText({
-      supabase,
-      connection,
-      conversationId: event.conversationId,
-      toWaId: event.contactWaId,
-      body,
-      buttons:
-        "buttons" in plan
-          ? plan.buttons.map((label, index) => ({ id: `${plan.flowId}:${index}`, title: label }))
-          : undefined,
-      // We are answering a message that just arrived, so the 24-hour
-      // service window is open by definition.
-      skipWindowCheck: true,
-    });
+    // A reaction first: a person reacts to the message, then types.
+    // Best-effort — a reaction that does not land is not a failed reply.
+    let reactionError: string | null = null;
+    if (reaction && event.waMessageId) {
+      reactionError = await reactAndLog(supabase, connection, event, reaction);
+    }
 
-    if (!sent.ok) {
+    // The reaction was the whole answer and it did not land: the customer
+    // heard nothing back.
+    const outgoingCount = plan.kind === "assistant" ? (assistantParts ?? []).length : 1;
+    if (reaction && reactionError && outgoingCount === 0 && !photoRequest) {
       await finish({
         matched_kind: plan.kind,
         matched_id: plan.id,
         matched_label: plan.label,
-        reply_text: body,
+        reply_text: `Reacted ${reaction}`,
         outcome: "failed",
-        error: sent.error,
+        error: reactionError,
       });
       return;
+    }
+
+    // The words: one message, or the assistant's few short ones with the
+    // typing dots and a pause before each.
+    const outgoing = plan.kind === "assistant" ? (assistantParts ?? []) : [body];
+    for (const [index, part] of outgoing.entries()) {
+      if (humanStyle) {
+        if (index === 0) {
+          // The dots have been up since the message was read; wait out
+          // whatever is left of the time typing this would take. A
+          // reaction clears them on the customer's phone, so after one
+          // they go back up and there is a short beat before the words.
+          const remaining = typingDelayMs(part) - (Date.now() - typingSince);
+          if (reaction && !reactionError && event.waMessageId) {
+            await showTypingQuietly(connection, event.waMessageId);
+            await sleep(Math.max(700, remaining));
+          } else {
+            await sleep(Math.max(0, remaining));
+          }
+        } else if (event.waMessageId) {
+          await showTypingQuietly(connection, event.waMessageId);
+          await sleep(typingDelayMs(part));
+        }
+      }
+
+      const sent = await sendAndLogText({
+        supabase,
+        connection,
+        conversationId: event.conversationId,
+        toWaId: event.contactWaId,
+        body: part,
+        buttons:
+          "buttons" in plan
+            ? plan.buttons.map((label, buttonIndex) => ({
+                id: `${plan.flowId}:${buttonIndex}`,
+                title: label,
+              }))
+            : undefined,
+        // We are answering a message that just arrived, so the 24-hour
+        // service window is open by definition.
+        skipWindowCheck: true,
+        // The trial's "made with" line on the last message only.
+        skipBranding: index < outgoing.length - 1,
+      });
+
+      if (!sent.ok) {
+        await finish({
+          matched_kind: plan.kind,
+          matched_id: plan.id,
+          matched_label: plan.label,
+          reply_text: body,
+          outcome: "failed",
+          error: index === 0 ? sent.error : `Only part of the reply was sent: ${sent.error}`,
+        });
+        return;
+      }
+    }
+
+    // The item's photos, after the words that introduce them.
+    let photoError: string | null = null;
+    if (photoRequest) {
+      if (humanStyle && outgoing.length > 0) await sleep(800);
+      const shown = await sendItemPhotos({
+        supabase,
+        connection,
+        conversationId: event.conversationId,
+        toWaId: event.contactWaId,
+        item: photoRequest.item,
+        more: photoRequest.more,
+      });
+      photoError = shown.error;
+
+      // Photos were the whole answer and none of them went: the customer
+      // heard nothing back, which is a failed reply, not a note on one.
+      if (shown.sent === 0 && outgoing.length === 0 && (!reaction || reactionError)) {
+        await finish({
+          matched_kind: plan.kind,
+          matched_id: plan.id,
+          matched_label: plan.label,
+          reply_text: `[photos: ${photoRequest.item.name}]`,
+          outcome: "failed",
+          error: shown.error ?? "The photos did not send.",
+        });
+        return;
+      }
     }
 
     // The assistant asked for a form. Sent after its sentence so the
@@ -377,15 +515,29 @@ export async function runInboundMessage(event: InboundEvent): Promise<void> {
 
     await applySideEffects(supabase, event, plan, conversation);
 
+    // The reply went out, so none of these is a failure — but a form the
+    // customer was promised and never got, or photos that stopped halfway,
+    // need to be visible somewhere.
+    const notes = [
+      formError ? `the form did not: ${formError}` : null,
+      photoError ? `the photos did not all go: ${photoError}` : null,
+      reactionError ? `the reaction did not: ${reactionError}` : null,
+    ].filter(Boolean);
+
     await finish({
       matched_kind: plan.kind,
       matched_id: plan.id,
       matched_label: plan.label,
-      reply_text: body,
+      reply_text:
+        [
+          reaction && !reactionError ? `Reacted ${reaction}` : "",
+          body,
+          photoRequest ? `[photos: ${photoRequest.item.name}]` : "",
+        ]
+          .filter(Boolean)
+          .join("\n") || body,
       outcome: plan.kind === "handoff" ? "handoff" : "replied",
-      // The reply went out, so this is not a failure — but a form the
-      // customer was promised and never got needs to be visible somewhere.
-      ...(formError ? { error: `Reply sent, but the form did not: ${formError}` } : {}),
+      ...(notes.length > 0 ? { error: `Reply sent, but ${notes.join("; ")}` } : {}),
     });
   } catch (error) {
     console.error("Message runner crashed", error);
@@ -674,6 +826,9 @@ async function loadHistory(
     .from("messages")
     .select("direction, type, content")
     .eq("conversation_id", conversationId)
+    // A reaction is not something anybody said. Read back, it teaches the
+    // model to write "[reaction]" as if it were a message.
+    .neq("type", "reaction")
     .order("created_at", { ascending: false })
     .limit(HISTORY_LIMIT);
 
@@ -692,6 +847,88 @@ async function loadHistory(
         text: text || `[${message.type}]`,
       };
     });
+}
+
+// --- texting like a person ------------------------------------------------
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+/** The typing dots. A nicety: Meta refusing them is logged, never fatal. */
+async function showTypingQuietly(
+  connection: { phoneNumberId: string; accessToken: string },
+  messageId: string
+): Promise<void> {
+  try {
+    await showTyping(connection.phoneNumberId, messageId, connection.accessToken);
+  } catch (error) {
+    console.warn(
+      "Meta did not show the typing indicator",
+      error instanceof MetaApiError ? error.body : error
+    );
+  }
+}
+
+/**
+ * Puts the emoji on the customer's message and records it in the inbox,
+ * where it shows as "Reacted 👍". Returns why it did not, or null.
+ */
+async function reactAndLog(
+  supabase: RunnerClient,
+  connection: { phoneNumberId: string; accessToken: string },
+  event: InboundEvent,
+  emoji: string
+): Promise<string | null> {
+  try {
+    const result = await sendReaction(
+      connection.phoneNumberId,
+      event.contactWaId,
+      event.waMessageId!,
+      emoji,
+      connection.accessToken
+    );
+    const { error } = await supabase.from("messages").insert({
+      conversation_id: event.conversationId,
+      direction: "outbound",
+      type: "reaction",
+      content: { emoji, message_id: event.waMessageId },
+      wa_message_id: result.messages?.[0]?.id ?? null,
+      status: "sent",
+    });
+    if (error) console.error("Reacted but failed to log it", error);
+    return null;
+  } catch (error) {
+    return error instanceof MetaApiError
+      ? describeMetaError(error.status, error.body)
+      : error instanceof Error
+        ? error.message
+        : "Unknown failure";
+  }
+}
+
+/** Whether the customer has written again since the message this run is answering. */
+async function newerInboundArrived(
+  supabase: RunnerClient,
+  conversationId: string,
+  waMessageId: string
+): Promise<boolean> {
+  const { data: mine } = await supabase
+    .from("messages")
+    .select("created_at")
+    .eq("conversation_id", conversationId)
+    .eq("wa_message_id", waMessageId)
+    .limit(1);
+  const since = mine?.[0]?.created_at;
+  if (!since) return false;
+
+  const { count } = await supabase
+    .from("messages")
+    .select("id", { count: "exact", head: true })
+    .eq("conversation_id", conversationId)
+    .eq("direction", "inbound")
+    .gt("created_at", since);
+  return (count ?? 0) > 0;
 }
 
 // --- side effects ---------------------------------------------------------

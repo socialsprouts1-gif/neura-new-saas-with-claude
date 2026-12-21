@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowRight, Loader2, Plus, Trash2 } from "lucide-react";
 import { createAiAssistant, deleteAiAssistant } from "../portal-actions";
+import { PROMPT_PRESETS } from "@/lib/ai-providers";
 import { providerById } from "@/lib/ai-providers";
 import BrandLogo from "@/components/ui/BrandLogo";
 import Modal from "@/components/ui/Modal";
@@ -214,6 +215,7 @@ function AssistantCard({
 function CreateDialog({ onClose }: { onClose: () => void }) {
   const router = useRouter();
   const [name, setName] = useState("");
+  const [kind, setKind] = useState("support");
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
 
@@ -222,6 +224,7 @@ function CreateDialog({ onClose }: { onClose: () => void }) {
     setError(null);
     const data = new FormData();
     data.set("name", name);
+    data.set("prompt_preset", kind);
     startTransition(async () => {
       const result = await createAiAssistant(data);
       if (!result.ok || !result.id) {
@@ -243,7 +246,7 @@ function CreateDialog({ onClose }: { onClose: () => void }) {
       open
       onClose={onClose}
       title="Create AI assistant"
-      description="Give it a name. The provider, the key, the instructions and its knowledge are all on the next screen, where there is room to explain what each one does."
+      description="Give it a name and pick what it will do. The instructions, the AI model and its knowledge are all on the next screen, where you can change anything."
       size="sm"
       dismissable={!pending}
       footer={
@@ -281,6 +284,25 @@ function CreateDialog({ onClose }: { onClose: () => void }) {
           placeholder="Support Sam"
           className="w-full bg-white/5 border border-white/12 rounded-xl px-4 py-2.5 text-sm text-white placeholder-white/30 focus:outline-none focus:border-accent/50 transition-all disabled:opacity-60"
         />
+      </label>
+
+      <label className="block mt-4">
+        <span className="block text-xs font-medium text-white/70 mb-1.5">What will it do?</span>
+        <select
+          value={kind}
+          onChange={(event) => setKind(event.target.value)}
+          disabled={pending}
+          className="w-full bg-white/5 border border-white/12 rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-accent/50 transition-all disabled:opacity-60"
+        >
+          {PROMPT_PRESETS.map((preset) => (
+            <option key={preset.id} value={preset.id}>
+              {preset.label}
+            </option>
+          ))}
+        </select>
+        <span className="block text-[12px] text-white/40 mt-1.5 leading-relaxed">
+          {PROMPT_PRESETS.find((preset) => preset.id === kind)?.description}
+        </span>
       </label>
 
       {error && (

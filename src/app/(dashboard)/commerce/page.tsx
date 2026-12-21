@@ -204,6 +204,7 @@ export default async function CommercePage() {
       </div>
 
       <CommerceBrowser
+        orgId={orgId}
         canManage={canManage}
         products={products}
         orders={ownOrders}

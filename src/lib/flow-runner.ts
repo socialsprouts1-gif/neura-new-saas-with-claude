@@ -792,6 +792,10 @@ async function executeNode(
         );
       }
 
+      // Only a reaction or photos, which a flow step does not send. Nothing
+      // to say is not an error worth stopping the flow over.
+      if (!generated.text) return { variables };
+
       const result = await sendTextMessage(
         connection.phoneNumberId,
         contactWaId,

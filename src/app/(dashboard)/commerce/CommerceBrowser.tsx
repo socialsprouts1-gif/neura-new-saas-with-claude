@@ -43,6 +43,7 @@ import {
   MAX_PRODUCTS_PER_MESSAGE,
 } from "@/lib/product-send";
 import OrderList, { type OrderRow } from "./OrderList";
+import ProductPhotosField from "./ProductPhotosField";
 import type { CatalogueState } from "./page";
 
 const TABS = ["Orders", "Products", "Catalogue", "Payments"] as const;
@@ -57,6 +58,7 @@ export interface SendTarget {
 }
 
 export default function CommerceBrowser({
+  orgId,
   canManage,
   products,
   orders,
@@ -72,6 +74,7 @@ export default function CommerceBrowser({
   shopNames,
   conversations,
 }: {
+  orgId: string;
   canManage: boolean;
   products: Product[];
   orders: OrderRow[];
@@ -155,6 +158,7 @@ export default function CommerceBrowser({
 
       {tab === "Products" && (
         <ProductsTab
+          orgId={orgId}
           products={products}
           productsError={productsError}
           inventoryValue={inventoryValue}
@@ -189,6 +193,7 @@ export default function CommerceBrowser({
 // -------------------------------------------------------------- products
 
 function ProductsTab({
+  orgId,
   products,
   productsError,
   inventoryValue,
@@ -198,6 +203,7 @@ function ProductsTab({
   catalogueLinked,
   conversations,
 }: {
+  orgId: string;
   products: Product[];
   productsError: string | null;
   inventoryValue: number;
@@ -296,11 +302,17 @@ function ProductsTab({
                       defaultValue={product.stock === null ? "" : String(product.stock)}
                       hint="Blank if untracked"
                     />
-                    <Field
-                      label="Image URL"
-                      name="image_url"
-                      type="url"
-                      defaultValue={product.image_url ?? ""}
+                    <ProductPhotosField
+                      orgId={orgId}
+                      mainUrl={product.image_url}
+                      extraUrls={product.photo_urls}
+                    />
+                    <TextareaField
+                      label="Details"
+                      name="description"
+                      rows={6}
+                      defaultValue={product.description ?? ""}
+                      hint="Sent under the photos when the AI agent shows this item. One fact per line reads best on a phone."
                     />
                     <Field
                       label="Meta content ID"
@@ -345,6 +357,12 @@ function ProductsTab({
 
                   {product.sku && (
                     <div className="text-[12px] text-white/35 mb-1">{product.sku}</div>
+                  )}
+
+                  {(product.photo_urls?.length ?? 0) > 0 && (
+                    <div className="text-[12px] text-white/40 mb-1">
+                      {(product.photo_urls?.length ?? 0) + (product.image_url ? 1 : 0)} photos
+                    </div>
                   )}
 
                   <div className="text-lg font-bold mb-2">
@@ -434,7 +452,14 @@ function ProductsTab({
               <Field label="SKU" name="sku" placeholder="KRT-001" hint="Optional, must be unique" />
               <Field label="Price (₹)" name="price" type="number" required placeholder="1299" />
               <Field label="Stock" name="stock" type="number" placeholder="25" hint="Blank if untracked" />
-              <Field label="Image URL" name="image_url" type="url" placeholder="https://…/kurta.jpg" />
+              <ProductPhotosField orgId={orgId} />
+              <TextareaField
+                label="Details"
+                name="description"
+                rows={5}
+                placeholder={"🚗 2023 Model | Single Owner\n📍 Driven: 1,05,000 KM\n✅ All 4 New Tyres"}
+                hint="Sent under the photos when the AI agent shows this item."
+              />
               <Field
                 label="Meta content ID"
                 name="retailer_id"

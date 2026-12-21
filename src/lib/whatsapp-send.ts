@@ -115,6 +115,11 @@ interface SendArgs {
   skipWindowCheck?: boolean;
   /** Used for the window check when it is not skipped. */
   lastInboundAt?: string | null;
+  /**
+   * Leave the "made with" line off this one. For a reply sent as several
+   * messages: the line goes on the last, not on every one of them.
+   */
+  skipBranding?: boolean;
 }
 
 /**
@@ -134,6 +139,7 @@ export async function sendAndLogText({
   buttonExtras,
   skipWindowCheck = false,
   lastInboundAt,
+  skipBranding = false,
 }: SendArgs): Promise<SendOutcome> {
   if (!skipWindowCheck && !isWithinServiceWindow(lastInboundAt)) {
     return {
@@ -154,7 +160,7 @@ export async function sendAndLogText({
   //
   // The branded text is what goes out AND what is logged, so the inbox
   // shows the operator exactly what their customer read.
-  const body = (await orgShowsBranding(supabase, connection.orgId))
+  const body = !skipBranding && (await orgShowsBranding(supabase, connection.orgId))
     ? brandBody(rawBody, bodyLimitFor(useList || useButtons))
     : rawBody;
 
