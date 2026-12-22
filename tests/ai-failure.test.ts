@@ -3,6 +3,7 @@ import { test } from "node:test";
 import {
   aiFaultFor,
   assistantProblem,
+  pastedKeyVerdict,
   describeAiFailure,
   plainAiError,
 } from "../src/lib/ai-failure.ts";
@@ -134,4 +135,23 @@ test("an assistant card says why it is not replying, only for faults that need f
   assert.equal(assistantProblem("OpenAI is rate-limited (429). Try again shortly."), null);
   assert.equal(assistantProblem("fetch failed"), null);
   assert.equal(assistantProblem(null), null);
+});
+
+test("a pasted key that the provider refuses is not saved", () => {
+  const refused = pastedKeyVerdict(
+    "OpenAI rejected the API key (401): Incorrect API key provided: [hidden].",
+    "OpenAI"
+  );
+  assert.equal(refused.save, false);
+  assert.match(refused.message ?? "", /OpenAI refused this key, so it was not saved/);
+
+  // The right key on an empty account is still the right key.
+  const broke = pastedKeyVerdict("You exceeded your current quota", "OpenAI");
+  assert.equal(broke.save, true);
+  assert.match(broke.message ?? "", /no credit/);
+
+  // A test call that worked, or one that failed for a passing reason,
+  // saves without comment.
+  assert.deepEqual(pastedKeyVerdict(null, "OpenAI"), { save: true, message: null });
+  assert.deepEqual(pastedKeyVerdict("fetch failed", "OpenAI"), { save: true, message: null });
 });

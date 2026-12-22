@@ -13,6 +13,8 @@ import {
   claimedMessage,
 } from "@/lib/number-claims";
 import { conflicts } from "@/lib/number-conflicts";
+import { callProvider } from "@/lib/ai-call";
+import { pastedKeyVerdict } from "@/lib/ai-failure";
 import { variableCount } from "@/lib/template-variables";
 import { fillVariables } from "@/lib/template-spec";
 import { createClient } from "@/lib/supabase/server";
@@ -302,6 +304,29 @@ export async function saveAssistantSettings(formData: FormData): Promise<ActionR
     }
   }
 
+  // A newly pasted key is tried once before it is kept: a refused key
+  // otherwise saves without complaint and fails on the next customer.
+  let keyNote: string | null = null;
+  if (update.api_key_encrypted) {
+    const test = await callProvider(
+      {
+        provider: providerId,
+        model,
+        api_key_encrypted: update.api_key_encrypted,
+        api_base_url: update.api_base_url ?? null,
+        temperature,
+        max_tokens: 64,
+        org_id: orgId,
+      },
+      "Reply with the single word OK.",
+      [{ role: "user", text: "Hi" }],
+      { timeoutMs: 15_000 }
+    );
+    const verdict = pastedKeyVerdict(test.ok ? null : test.error, provider.name);
+    if (!verdict.save) return { ok: false, error: verdict.message ?? "That key cannot be used." };
+    keyNote = verdict.message;
+  }
+
   const supabase = await createClient();
   const { error } = await supabase
     .from("ai_assistants")
@@ -312,7 +337,7 @@ export async function saveAssistantSettings(formData: FormData): Promise<ActionR
   if (error) return { ok: false, error: plainWriteError(error) };
   revalidatePath(`/ai-assistant/${id}`);
   revalidatePath("/ai-assistant");
-  return { ok: true, message: "Assistant saved." };
+  return { ok: true, message: keyNote ?? "Assistant saved." };
 }
 
 /** The Agent Rules tab: memory, working hours and follow-up. */

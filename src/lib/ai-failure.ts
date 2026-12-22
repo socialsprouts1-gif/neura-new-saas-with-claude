@@ -176,3 +176,40 @@ export function assistantProblem(error: string | null | undefined): string | nul
       return null;
   }
 }
+
+/**
+ * What to do with a newly pasted key, from a one-line test call made
+ * with it before saving. `error` is null when the test call answered.
+ *
+ * Only a refused key is kept out. Saving one used to look like success
+ * and fail on the next customer's message, which is how an assistant sat
+ * "Live" for hours answering nobody. A key that works on an empty account,
+ * or with a model the account lacks, is still the right key, so it is
+ * saved with the one thing left to fix. Anything passing — a timeout, a
+ * busy provider — says nothing about the key, so it is saved quietly.
+ */
+export function pastedKeyVerdict(
+  error: string | null,
+  providerName: string
+): { save: boolean; message: string | null } {
+  if (!error) return { save: true, message: null };
+  switch (aiFaultFor(error)) {
+    case "key_rejected":
+      return {
+        save: false,
+        message: `${providerName} refused this key, so it was not saved. Copy the whole key again from your ${providerName} account and paste it once more.`,
+      };
+    case "no_credit":
+      return {
+        save: true,
+        message: `Saved. The key works, but the ${providerName} account has no credit, so replies will fail until it is topped up.`,
+      };
+    case "model_missing":
+      return {
+        save: true,
+        message: "Saved. The key works, but this model is not available on it. Pick another model and save again.",
+      };
+    default:
+      return { save: true, message: null };
+  }
+}
