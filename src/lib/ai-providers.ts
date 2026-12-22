@@ -56,10 +56,9 @@ export const PROVIDERS: ProviderDef[] = [
     envVar: "OPENAI_API_KEY",
     needsBaseUrl: false,
     models: [
-      { value: "gpt-5", label: "GPT-5", hint: "Most capable" },
-      { value: "gpt-5-mini", label: "GPT-5 mini", hint: "Balanced" },
-      { value: "gpt-4.1", label: "GPT-4.1", hint: "Long context" },
-      { value: "gpt-4o-mini", label: "GPT-4o mini", hint: "Fastest and cheapest" },
+      { value: "gpt-6.2-sol", label: "GPT-6.2 Sol", hint: "Most capable" },
+      { value: "gpt-6.1-terra", label: "GPT-6.1 Terra", hint: "Balanced — recommended" },
+      { value: "gpt-6-luna", label: "GPT-6 Luna", hint: "Fastest and cheapest" },
     ],
   },
   {
@@ -105,6 +104,30 @@ export function isProviderId(value: string): value is ProviderId {
  * than the strongest: a support reply is short, and the top model triples
  * the bill for a difference the customer will not notice.
  */
+/**
+ * Models a provider has switched off, and the one it names as the
+ * replacement.
+ *
+ * OpenAI shut gpt-5 and gpt-5-mini off on 11 December 2026. Every
+ * assistant saved on them stopped replying that day, each with a 404
+ * nobody saw, and none of them could be fixed except by somebody opening
+ * each assistant and picking a new model. So a retired name is read as
+ * its replacement wherever a model is used or shown, and the next save
+ * stores the new name.
+ */
+const RETIRED_MODELS: Record<string, Record<string, string>> = {
+  openai: {
+    "gpt-5": "gpt-6.2-sol",
+    "gpt-5-mini": "gpt-6.1-terra",
+    "gpt-5-nano": "gpt-6-luna",
+  },
+};
+
+/** The model to actually use: a retired name becomes its replacement. */
+export function currentModel(provider: string, model: string): string {
+  return RETIRED_MODELS[provider]?.[model.trim()] ?? model;
+}
+
 export function defaultModelFor(id: ProviderId): string {
   const provider = providerById(id);
   if (!provider || provider.models.length === 0) return "";

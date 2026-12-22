@@ -26,7 +26,7 @@ const features = [
     mark: "chatbot" as const,
     title: "AI Chatbot Builder",
     desc: "Train AI chatbots on your business data — FAQs, products, policies. Deploy multilingual bots with human handoff in minutes.",
-    tags: ["GPT-4", "Claude", "Gemini"],
+    tags: ["GPT", "Claude", "Gemini"],
   },
   {
     icon: GitBranch,

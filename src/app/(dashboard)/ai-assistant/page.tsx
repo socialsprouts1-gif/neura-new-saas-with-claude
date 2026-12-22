@@ -10,6 +10,7 @@ import Link from "next/link";
 import { creditsLeft, describeAllowance, runningLow } from "@/lib/ai-credits";
 import { loadAiCredits } from "@/lib/ai-credits-server";
 import { assistantProblem } from "@/lib/ai-failure";
+import { currentModel } from "@/lib/ai-providers";
 
 /** The start of the last seven days. Outside the component: the clock is not a render input. */
 function weekAgo(): string {
@@ -47,7 +48,7 @@ export default async function AiAssistantPage() {
     // anyone in days was how a refused key went unnoticed.
     supabase
       .from("bot_runs")
-      .select("matched_id, outcome, error")
+      .select("matched_id, outcome, error, created_at")
       .eq("org_id", orgId)
       .eq("matched_kind", "assistant")
       .in("outcome", ["replied", "failed"])
@@ -57,10 +58,17 @@ export default async function AiAssistantPage() {
   ]);
 
   // Newest first, so the first row seen for an assistant is its latest.
-  const lastAttempt = new Map<string, { outcome: string; error: string | null }>();
+  const lastAttempt = new Map<
+    string,
+    { outcome: string; error: string | null; createdAt: string }
+  >();
   for (const run of recentRuns ?? []) {
     if (run.matched_id && !lastAttempt.has(run.matched_id)) {
-      lastAttempt.set(run.matched_id, { outcome: run.outcome, error: run.error });
+      lastAttempt.set(run.matched_id, {
+        outcome: run.outcome,
+        error: run.error,
+        createdAt: run.created_at,
+      });
     }
   }
 
@@ -72,12 +80,16 @@ export default async function AiAssistantPage() {
     name: assistant.name,
     role: assistant.role,
     provider: assistant.provider,
-    model: assistant.model,
+    model: currentModel(assistant.provider, assistant.model),
     is_active: assistant.is_active,
     connection_id: assistant.connection_id,
     problem: (() => {
       const last = assistant.is_active ? lastAttempt.get(assistant.id) : undefined;
-      return last?.outcome === "failed" ? assistantProblem(last.error) : null;
+      // A failure from before the last save says nothing about the key or
+      // model saved since — the note stayed red after a new key went in.
+      // It comes back only if a message after the save fails too.
+      const sinceSave = last && Date.parse(last.createdAt) > Date.parse(assistant.updated_at);
+      return sinceSave && last.outcome === "failed" ? assistantProblem(last.error) : null;
     })(),
   }));
 

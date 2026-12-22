@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { ExternalLink } from "lucide-react";
 import { saveAssistantSettings } from "@/app/(dashboard)/portal-actions";
-import { PROVIDERS, defaultModelFor, providerById } from "@/lib/ai-providers";
+import { PROVIDERS, currentModel, defaultModelFor, providerById } from "@/lib/ai-providers";
 import type { ProviderId } from "@/lib/ai-providers";
 import type { AiAssistant } from "@/types/portal";
 import { SaveForm, SectionCard, SliderRow, TextInput } from "./EditorControls";
@@ -20,7 +20,8 @@ export default function SettingsTab({ assistant }: { assistant: AiAssistant }) {
   const [providerId, setProviderId] = useState<ProviderId>(
     (providerById(assistant.provider)?.id ?? "anthropic") as ProviderId
   );
-  const [model, setModel] = useState(assistant.model);
+  // A retired model shows as the one now answering in its place.
+  const [model, setModel] = useState(currentModel(assistant.provider, assistant.model));
   const [temperature, setTemperature] = useState(assistant.temperature);
   const [maxTokens, setMaxTokens] = useState(assistant.max_tokens);
   const [showKey, setShowKey] = useState(false);
@@ -79,6 +80,15 @@ export default function SettingsTab({ assistant }: { assistant: AiAssistant }) {
                       {option.label} — {option.hint}
                     </option>
                   ))}
+                  {/* A model no longer on the list is still the one it runs on
+                      until somebody picks another. Without this option the box
+                      showed the first model instead, and the next save switched
+                      to it without anyone choosing that. */}
+                  {model && !provider.models.some((option) => option.value === model) && (
+                    <option value={model} className="bg-[var(--surface-3)]">
+                      {model} — current
+                    </option>
+                  )}
                 </select>
                 <span className="block text-[12px] text-white/35 mt-1">
                   Every reply on this assistant goes to this model.

@@ -3,7 +3,7 @@ import { redactSecrets } from "@/lib/redact";
 import Anthropic from "@anthropic-ai/sdk";
 import { decryptToken } from "@/lib/crypto";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { providerById, type ProviderId } from "@/lib/ai-providers";
+import { currentModel, providerById, type ProviderId } from "@/lib/ai-providers";
 import { ALLOWANCE_SPENT, isMetered, type KeySource } from "@/lib/ai-credits";
 import { refundAiCredit, spendAiCredit } from "@/lib/ai-credits-server";
 
@@ -190,7 +190,9 @@ export async function callProvider(
 
   const request: ProviderRequest = {
     apiKey,
-    model: config.model,
+    // A model the provider has retired goes to its named replacement
+    // rather than failing every reply until somebody re-saves it.
+    model: currentModel(config.provider, config.model),
     system,
     turns,
     temperature: config.temperature,
@@ -370,7 +372,9 @@ async function callOpenAiCompatible({
 }
 
 function isFixedTemperatureModel(model: string): boolean {
-  return /^(gpt-5|o[1-9])/i.test(model.trim());
+  // The GPT-5 family and everything after it reason first and reject a
+  // temperature; leaving it out is always accepted.
+  return /^(gpt-([5-9]|\d{2,})|o[1-9])/i.test(model.trim());
 }
 
 async function callGoogle({
