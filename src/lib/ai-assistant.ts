@@ -18,6 +18,7 @@ import {
   photoInstructions,
   reactionInstructions,
   readPhotoRequest,
+  quickReaction,
   readReaction,
   splitBubbles,
   type PhotoItem,
@@ -287,7 +288,12 @@ export async function generateAssistantReply(
   // come out regardless — readReaction and readPhotoRequest strip every
   // one they see.
   const reacted = readReaction(saved.text);
-  const reaction = assistant.react_with_emoji ? reacted.emoji : null;
+  // The model's own choice first; where it made none, the reaction a person
+  // always gives a bare "ok", "haan" or "thanks".
+  const latest = context.history[context.history.length - 1]?.text ?? "";
+  const reaction = assistant.react_with_emoji
+    ? (reacted.emoji ?? quickReaction(latest))
+    : null;
 
   const items = assistant.can_send_photos ? (context.photoItems ?? []) : [];
   const pictured = readPhotoRequest(

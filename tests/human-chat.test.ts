@@ -10,6 +10,7 @@ import {
   mergeTurns,
   photoBatch,
   photoInstructions,
+  quickReaction,
   reactionInstructions,
   readPhotoRequest,
   readReaction,
@@ -167,4 +168,18 @@ test("back-to-back messages from one side read as one turn", () => {
     { role: "assistant", text: "Hi!\nKoi gadi dekhni hai?" },
     { role: "user", text: "haa" },
   ]);
+});
+
+test("a bare ok, haan or thanks always gets the reaction a person would give", () => {
+  for (const message of ["Ok", "okk", "Haa", "haan ji", "Yes", "theek hai", "done 👍", "Tigor"]) {
+    const expected = message === "Tigor" ? null : "👍";
+    assert.equal(quickReaction(message), expected, message);
+  }
+  for (const message of ["Thanks", "ok thanks", "Thank you so much", "dhanyawad bhai", "ok bye"]) {
+    assert.equal(quickReaction(message), "🙏", message);
+  }
+  // Questions and greetings are answered in words, not reacted to.
+  for (const message of ["hi", "What do you have", "Give me info", "ok what is the price", "thanks, how much is it?", "hai", ""]) {
+    assert.equal(quickReaction(message), null, message);
+  }
 });

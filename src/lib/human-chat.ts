@@ -153,6 +153,47 @@ export function readReaction(text: string): { text: string; emoji: ReactionEmoji
   return { text: tidy(stripped), emoji };
 }
 
+// Short replies a person on WhatsApp nearly always reacts to rather than
+// answers in words. Whole messages only: "ok" is an acknowledgement, "ok
+// what is the price" is a question.
+const THANKS = new Set([
+  "thanks", "thank", "thankyou", "thanku", "thnx", "thx", "tysm", "ty",
+  "dhanyavad", "dhanyawad", "dhanyavaad", "shukriya", "bye", "goodnight",
+]);
+const AGREE = new Set([
+  "ok", "okay", "okk", "okkk", "okie", "oki", "k", "kk", "haan", "haa", "ha", "han", "hn",
+  "yes", "yeah", "yep", "yup", "ji", "hanji", "haanji", "sure", "done", "perfect", "great",
+  "nice", "cool", "achha", "accha", "acha", "achcha", "chalega", "chalo", "theek", "thik",
+  "hai", "h", "he", "bhai", "sir", "so", "much", "you", "u", "very", "good", "fine",
+]);
+// Words that only fill out an acknowledgement, never make one by themselves.
+const FILLER = new Set(["hai", "h", "he", "bhai", "sir", "ji", "so", "much", "you", "u", "very"]);
+
+/**
+ * The reaction a person would give a bare "ok", "haan" or "thanks".
+ *
+ * Left to the model alone, reactions came out rarely or not at all — it is
+ * told to react "where a person naturally would" and mostly decides not to.
+ * These are the messages where a person always would, so they never
+ * depend on that.
+ */
+export function quickReaction(message: string): ReactionEmoji | null {
+  const words = message
+    .toLowerCase()
+    .replace(/thank\s+you/g, "thankyou")
+    .replace(/good\s+night/g, "goodnight")
+    .replace(/[^\p{L}\p{N}\s]/gu, " ")
+    .split(/\s+/)
+    .filter(Boolean);
+  if (words.length === 0 || words.length > 5) return null;
+  if (words.every((word) => FILLER.has(word))) return null;
+
+  if (words.some((word) => THANKS.has(word))) {
+    return words.every((word) => THANKS.has(word) || AGREE.has(word)) ? "🙏" : null;
+  }
+  return words.every((word) => AGREE.has(word)) ? "👍" : null;
+}
+
 export interface PhotoRequest {
   name: string;
   more: boolean;
