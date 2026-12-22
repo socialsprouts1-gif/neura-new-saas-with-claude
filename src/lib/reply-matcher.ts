@@ -144,6 +144,16 @@ const KEYWORD_HIT_SCORE = 3;
 const FAQ_SCORE_THRESHOLD = 3;
 const QUESTION_OVERLAP_THRESHOLD = 0.6;
 
+// A long message with one keyword in it is not a question about that
+// keyword. A sales pitch listing "Bulk Messaging Campaigns" got the
+// wholesale-pricing answer, on a number with an AI assistant live that
+// would have read the whole thing. So where an assistant is there to
+// catch it, a long message needs two signals before an FAQ takes it.
+// Without an assistant the FAQ is the only answer there is, and the
+// single-keyword rule stands.
+const LONG_MESSAGE_WORDS = 15;
+const FAQ_SCORE_WITH_ASSISTANT = KEYWORD_HIT_SCORE * 2;
+
 export function scoreFaq(normalisedText: string, faq: FaqEntry): number {
   let score = 0;
 
@@ -351,7 +361,12 @@ export function planReply(inbound: InboundText, resources: RunnerResources): Rep
         bestFaq = faq;
       }
     }
-    if (bestFaq && bestScore >= FAQ_SCORE_THRESHOLD) {
+    const assistantCanAnswer = assistants.some((candidate) => candidate.is_active);
+    const needed =
+      assistantCanAnswer && significantWords(text).size > LONG_MESSAGE_WORDS
+        ? FAQ_SCORE_WITH_ASSISTANT
+        : FAQ_SCORE_THRESHOLD;
+    if (bestFaq && bestScore >= needed) {
       return { kind: "faq", id: bestFaq.id, label: bestFaq.question, body: bestFaq.answer };
     }
 

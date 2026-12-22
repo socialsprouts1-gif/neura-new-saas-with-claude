@@ -1,6 +1,11 @@
 import { strict as assert } from "node:assert";
 import { test } from "node:test";
-import { aiFaultFor, describeAiFailure, plainAiError } from "../src/lib/ai-failure.ts";
+import {
+  aiFaultFor,
+  assistantProblem,
+  describeAiFailure,
+  plainAiError,
+} from "../src/lib/ai-failure.ts";
 
 // The sentences this produces appear on the customer panel, beside a
 // real customer's name. A fault in the wrong bucket sends somebody to
@@ -114,4 +119,19 @@ test("every fault has an instruction, not just a description", () => {
   for (const fault of ["rate_limited", "unreachable", "unknown"] as const) {
     assert.ok(/try again/i.test(plainAiError(fault, "the score")), `${fault} does not say to retry`);
   }
+});
+
+test("an assistant card says why it is not replying, only for faults that need fixing", () => {
+  // Verbatim from the run log behind "the assistant is not working".
+  assert.equal(
+    assistantProblem(
+      "OpenAI rejected the API key (401): Incorrect API key provided: [hidden] You can find your API key at https://platform.openai.com/account/api-keys.. Check the key on the assistant's Model step."
+    ),
+    "Not replying: the AI key was refused. Paste a new key on the Model step and save."
+  );
+  assert.match(assistantProblem("You exceeded your current quota") ?? "", /out of credit/);
+  // Passing trouble is not a reason to paint the card red.
+  assert.equal(assistantProblem("OpenAI is rate-limited (429). Try again shortly."), null);
+  assert.equal(assistantProblem("fetch failed"), null);
+  assert.equal(assistantProblem(null), null);
 });

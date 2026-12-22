@@ -2,6 +2,7 @@ import Link from "next/link";
 import { AlertTriangle } from "lucide-react";
 import { Card } from "@/components/ui/primitives";
 import { conflicts, describeConflict, type Claimant } from "@/lib/number-conflicts";
+import PauseUnreachedButton from "./PauseUnreachedButton";
 
 // "Both of these are switched on and only one of them works."
 //
@@ -20,10 +21,13 @@ export default function NumberConflicts({
   numbers,
   /** "assistant" / "chatbot", for the sentence. */
   noun,
+  fixable = false,
 }: {
   rows: Claimant[];
   numbers: { id: string; label: string }[];
   noun: string;
+  /** Offer to pause the ones that never reply (assistants). */
+  fixable?: boolean;
 }) {
   const found = conflicts(rows);
   if (found.length === 0) return null;
@@ -62,8 +66,12 @@ export default function NumberConflicts({
               </li>
             ))}
           </ul>
+          {fixable && <PauseUnreachedButton />}
           <p className="text-[12px] text-white/35 leading-relaxed">
-            Switch the extra ones off, or put each on its own number. {article(noun)[0].toUpperCase()}
+            {fixable
+              ? `New ones can no longer be switched on where another ${noun} is live. `
+              : "Switch the extra ones off, or put each on its own number. "}
+            {article(noun)[0].toUpperCase()}
             {article(noun).slice(1)} {noun} and {article(other)} {other} sharing a number is fine —
             that pairing is how it is meant to work, and they never both reply to the same
             message.{" "}

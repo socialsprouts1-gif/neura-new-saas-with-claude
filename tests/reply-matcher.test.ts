@@ -650,3 +650,52 @@ test("a chatbot pinned to the number beats a catch-all on the same keyword", () 
   );
   assert.equal(plan.kind === "chatbot" && plan.id, "pinned");
 });
+
+// The message that got the wholesale-pricing answer instead of the
+// assistant: one keyword ("Bulk") buried in a long sales pitch.
+const PITCH =
+  "Hey! Just checked out your Instagram profile. Loved your content and the way you're building your business! " +
+  "I have an exciting growth opportunity for your business! At Neura Chat, we help businesses with: " +
+  "WhatsApp & Instagram Automation, Bulk Messaging Campaigns, Lead Generation & Lead Qualification, " +
+  "Automated Customer Follow-ups, Social Media Management & Growth, Business Website Development. " +
+  "Get a 3-Day FREE Automation Trial + a Complimentary Business Website!";
+
+const WHOLESALE = faq({
+  id: "f-bulk",
+  question: "Do you offer bulk or wholesale pricing?",
+  answer: "Yes. Tell us the item and the quantity.",
+  keywords: ["bulk", "wholesale", "quantity", "discount", "quote", "b2b"],
+});
+
+test("a long message with one FAQ keyword goes to the live assistant, not the FAQ", () => {
+  const plan = planReply(
+    { text: PITCH },
+    resources({ faqs: [WHOLESALE], assistants: [assistant({ id: "a1", name: "Sales" })] })
+  );
+  assert.equal(plan.kind, "assistant");
+});
+
+test("with no assistant, the same long message still gets the FAQ answer", () => {
+  const plan = planReply({ text: PITCH }, resources({ faqs: [WHOLESALE] }));
+  assert.equal(plan.kind, "faq");
+});
+
+test("a short question still gets the FAQ answer even with an assistant live", () => {
+  const plan = planReply(
+    { text: "do you do bulk orders?" },
+    resources({ faqs: [WHOLESALE], assistants: [assistant({ id: "a1", name: "Sales" })] })
+  );
+  assert.equal(plan.kind, "faq");
+});
+
+test("a long message that really is about the FAQ still gets it with an assistant live", () => {
+  const plan = planReply(
+    {
+      text:
+        "Hi, I run a boutique in Pune and want to know if you offer bulk or wholesale pricing " +
+        "for about 200 kurtis every month, and how the payment works for repeat orders",
+    },
+    resources({ faqs: [WHOLESALE], assistants: [assistant({ id: "a1", name: "Sales" })] })
+  );
+  assert.equal(plan.kind, "faq");
+});

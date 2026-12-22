@@ -183,8 +183,8 @@ export async function callProvider(
     return {
       ok: false,
       error: provider.envVar
-        ? `No ${provider.name} API key. Paste one on the assistant's AI Configuration tab, or set ${provider.envVar} in the environment.`
-        : "No API key for this endpoint. Paste one on the assistant's AI Configuration tab.",
+        ? `No ${provider.name} API key. Paste one on the assistant's Model step, or set ${provider.envVar} in the environment.`
+        : "No API key for this endpoint. Paste one on the assistant's Model step.",
     };
   }
 
@@ -221,7 +221,7 @@ export async function callProvider(
             return {
               ok: false,
               error:
-                "This uses a custom endpoint but no base URL is set. Add one on the AI Configuration tab, e.g. https://openrouter.ai/api/v1",
+                "This uses a custom endpoint but no base URL is set. Add one on the assistant's Model step, e.g. https://openrouter.ai/api/v1",
             };
           }
           return {
@@ -447,7 +447,7 @@ function describeProviderError(name: string, status: number, payload: unknown): 
   const detail =
     typeof message === "string" && message.trim() ? redactSecrets(message.trim()) : "no detail";
   if (status === 401 || status === 403) {
-    return `${name} rejected the API key (${status}): ${detail}. Check the key on the assistant's AI Configuration tab.`;
+    return `${name} rejected the API key (${status}): ${detail}. Check the key on the assistant's Model step.`;
   }
   if (status === 404) {
     return `${name} does not have a model named for this assistant (${status}): ${detail}.`;

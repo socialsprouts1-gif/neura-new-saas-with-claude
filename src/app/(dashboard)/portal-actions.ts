@@ -6,7 +6,13 @@ import { isMissingColumn, plainWriteError } from "@/lib/data-error";
 import { revalidatePath } from "next/cache";
 import { availableStarters } from "@/lib/faq-starters";
 import { checkScheduled, plainMessageReach } from "@/lib/scheduled-message";
-import { chatbotHoldingNumber, claimedMessage } from "@/lib/number-claims";
+import {
+  assistantClaimedMessage,
+  assistantHoldingNumber,
+  chatbotHoldingNumber,
+  claimedMessage,
+} from "@/lib/number-claims";
+import { conflicts } from "@/lib/number-conflicts";
 import { variableCount } from "@/lib/template-variables";
 import { fillVariables } from "@/lib/template-spec";
 import { createClient } from "@/lib/supabase/server";
@@ -514,6 +520,25 @@ export async function toggleAiAssistant(formData: FormData): Promise<ActionResul
   const isActive = String(formData.get("is_active") ?? "") === "true";
 
   const supabase = await createClient();
+
+  // Going live, not pausing: one live assistant per number. Checked on the
+  // switch as well as on the number picker, because the natural order is
+  // to pick the number while it is paused and switch it on afterwards.
+  if (!isActive) {
+    const { data: own } = await supabase
+      .from("ai_assistants")
+      .select("connection_id")
+      .eq("id", id)
+      .eq("org_id", orgId)
+      .maybeSingle();
+    if (!own) return { ok: false, error: "That assistant no longer exists in this workspace." };
+
+    const holder = await assistantHoldingNumber(supabase, orgId, own.connection_id, id);
+    if (holder) {
+      return { ok: false, error: assistantClaimedMessage(holder.name, !own.connection_id) };
+    }
+  }
+
   const { error } = await supabase
     .from("ai_assistants")
     .update({ is_active: !isActive, updated_at: new Date().toISOString() })
@@ -524,6 +549,51 @@ export async function toggleAiAssistant(formData: FormData): Promise<ActionResul
   revalidatePath("/ai-assistant");
   revalidatePath(`/ai-assistant/${id}`);
   return { ok: true, message: isActive ? "Assistant paused." : "Assistant is live." };
+}
+
+/**
+ * Pauses every live assistant that can never reply — the ones sharing a
+ * number with another live one that always wins. Nothing a customer sees
+ * changes: these were not answering anyone.
+ *
+ * Worked out here from the database, not from the ids a screen sends, so
+ * a stale page cannot pause the one that is actually answering.
+ */
+export async function pauseUnreachedAssistants(): Promise<ActionResult> {
+  const { orgId } = await requireOrg();
+  const supabase = await createClient();
+
+  const { data, error } = await supabase
+    .from("ai_assistants")
+    .select("id, name, connection_id, created_at, is_active")
+    .eq("org_id", orgId)
+    .eq("is_active", true);
+  if (error) return { ok: false, error: plainWriteError(error) };
+
+  const unreached = conflicts(
+    (data ?? []).map((row) => ({
+      id: row.id,
+      name: row.name,
+      connectionId: row.connection_id,
+      createdAt: row.created_at,
+      isActive: row.is_active,
+    }))
+  ).flatMap((conflict) => conflict.shadowed.map((row) => row.id));
+
+  if (unreached.length === 0) return { ok: true, message: "Every live assistant already has its own number." };
+
+  const { error: pauseError } = await supabase
+    .from("ai_assistants")
+    .update({ is_active: false, updated_at: new Date().toISOString() })
+    .in("id", unreached)
+    .eq("org_id", orgId);
+  if (pauseError) return { ok: false, error: plainWriteError(pauseError) };
+
+  revalidatePath("/ai-assistant");
+  return {
+    ok: true,
+    message: `Paused ${unreached.length} assistant${unreached.length === 1 ? "" : "s"} that never replied.`,
+  };
 }
 
 export async function deleteAiAssistant(formData: FormData): Promise<ActionResult> {

@@ -5,7 +5,12 @@ import { plainWriteError } from "@/lib/data-error";
 import { createClient } from "@/lib/supabase/server";
 import { requireOrg } from "@/lib/org";
 import { resolveConnection, listConnections } from "@/lib/connections";
-import { chatbotHoldingNumber, claimedMessage } from "@/lib/number-claims";
+import {
+  assistantClaimedMessage,
+  assistantHoldingNumber,
+  chatbotHoldingNumber,
+  claimedMessage,
+} from "@/lib/number-claims";
 import {
   getPhoneNumber,
   getWabaDetails,
@@ -217,6 +222,22 @@ export async function setAutomationNumber(
     if (kind === "chatbot") {
       const holder = await chatbotHoldingNumber(supabase, orgId, connectionId, id);
       if (holder) return { ok: false, error: claimedMessage(holder.name) };
+    }
+  }
+
+  // One live assistant per number — "any number" included, since two live
+  // assistants there means one of them never answers. A paused one can
+  // move anywhere; the check happens again when it is switched on.
+  if (kind === "assistant") {
+    const { data: own } = await supabase
+      .from("ai_assistants")
+      .select("is_active")
+      .eq("id", id)
+      .eq("org_id", orgId)
+      .maybeSingle();
+    if (own?.is_active) {
+      const holder = await assistantHoldingNumber(supabase, orgId, connectionId, id);
+      if (holder) return { ok: false, error: assistantClaimedMessage(holder.name, !connectionId) };
     }
   }
 

@@ -31,12 +31,15 @@ export default function NumberPicker({
   value,
   options,
   compact = false,
+  anyTakenBy = null,
 }: {
   kind: Pinnable;
   id: string;
   value: string | null;
   options: NumberOption[];
   compact?: boolean;
+  /** Who already holds "Any number", where that can be held (assistants). */
+  anyTakenBy?: string | null;
 }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
@@ -66,8 +69,12 @@ export default function NumberPicker({
           compact ? "px-2 py-1 text-[12px] max-w-[11rem]" : "px-2.5 py-1.5 text-xs max-w-[16rem]"
         }`}
       >
-        <option value="" className="bg-[var(--surface-3)]">
-          Any number
+        <option
+          value=""
+          disabled={Boolean(anyTakenBy) && value !== null}
+          className="bg-[var(--surface-3)]"
+        >
+          {anyTakenBy && value !== null ? `Any number — used by ${anyTakenBy}` : "Any number"}
         </option>
         {options.map((option) => {
           // Taken by somebody else, not by this one: a bot already on its

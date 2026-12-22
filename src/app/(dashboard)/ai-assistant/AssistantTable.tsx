@@ -27,6 +27,12 @@ export interface AssistantRow {
   provider: string;
   model: string;
   is_active: boolean;
+  /**
+   * Why it is not answering, when the last thing it tried failed for a
+   * reason somebody has to fix (a refused key, an empty account). Plain
+   * words, ready for the card.
+   */
+  problem?: string | null;
 }
 
 export default function AssistantTable({
@@ -56,7 +62,11 @@ export default function AssistantTable({
       {assistants.length > 0 ? (
         <div className="grid sm:grid-cols-2 xl:grid-cols-3 gap-4">
           {assistants.map((assistant) => (
-            <AssistantCard key={assistant.id} assistant={assistant} numbers={numbers} />
+            <AssistantCard
+              key={assistant.id}
+              assistant={assistant}
+              {...claimsFor(assistant, assistants, numbers)}
+            />
           ))}
         </div>
       ) : (
@@ -73,12 +83,36 @@ export default function AssistantTable({
   );
 }
 
+/**
+ * The number choices as this card should offer them. One live assistant
+ * per number: for a live card, a number another live assistant already
+ * answers on is shown as taken rather than offered. A paused card can be
+ * parked anywhere — the check comes again when it is switched on.
+ */
+function claimsFor(
+  assistant: AssistantRow,
+  all: AssistantRow[],
+  numbers: NumberOption[]
+): { numbers: NumberOption[]; anyTakenBy: string | null } {
+  if (!assistant.is_active) return { numbers, anyTakenBy: null };
+  const others = all.filter((row) => row.is_active && row.id !== assistant.id);
+  return {
+    numbers: numbers.map((option) => ({
+      ...option,
+      takenBy: others.find((row) => row.connection_id === option.id)?.name ?? null,
+    })),
+    anyTakenBy: others.find((row) => !row.connection_id)?.name ?? null,
+  };
+}
+
 function AssistantCard({
   assistant,
   numbers,
+  anyTakenBy,
 }: {
   assistant: AssistantRow;
   numbers: NumberOption[];
+  anyTakenBy: string | null;
 }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
@@ -157,9 +191,19 @@ function AssistantCard({
             id={assistant.id}
             value={assistant.connection_id}
             options={numbers}
+            anyTakenBy={anyTakenBy}
             compact
           />
         </div>
+      )}
+
+      {assistant.problem && (
+        <p
+          role="status"
+          className="mt-3 rounded-xl border border-[#F87171]/30 bg-[#F87171]/10 px-3 py-2 text-[12.5px] leading-snug text-[#F87171]"
+        >
+          {assistant.problem}
+        </p>
       )}
 
       <div className="flex items-center gap-2 mt-auto pt-4">

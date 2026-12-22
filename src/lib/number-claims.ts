@@ -82,3 +82,47 @@ export async function claimedNumbers(
 export function claimedMessage(holderName: string): string {
   return `${holderName} is already running on that number. Switch it off, or move it to another number, and this one can have it.`;
 }
+
+// One live assistant per number, too.
+//
+// Unlike chatbots, the "any number" group counts as a number of its own
+// here. An assistant has no trigger: two live ones on Any number are not
+// two things answering different messages, they are one that answers
+// everything and one that never answers anything while looking live —
+// which is exactly how a workspace ended up with four switched on and one
+// doing all the work.
+//
+// Only live ones hold a claim. A paused assistant can sit on any number,
+// because that is where a new one starts and where an old one is parked.
+
+/**
+ * The live assistant already answering on this number, if there is one.
+ * A null number means the "any number" group.
+ */
+export async function assistantHoldingNumber(
+  supabase: Client,
+  orgId: string,
+  connectionId: string | null,
+  exceptId?: string
+): Promise<NumberClaim | null> {
+  let query = supabase
+    .from("ai_assistants")
+    .select("id, name")
+    .eq("org_id", orgId)
+    .eq("is_active", true)
+    .limit(1);
+
+  query = connectionId ? query.eq("connection_id", connectionId) : query.is("connection_id", null);
+  if (exceptId) query = query.neq("id", exceptId);
+
+  const { data } = await query;
+  const holder = data?.[0];
+  return holder ? { id: holder.id, name: holder.name } : null;
+}
+
+/** What to tell somebody whose assistant cannot go live where they asked. */
+export function assistantClaimedMessage(holderName: string, anyNumber: boolean): string {
+  return anyNumber
+    ? `“${holderName}” is already live on Any number. Only one assistant can answer a number — pause it, or give one of them its own number.`
+    : `“${holderName}” is already live on that number. Only one assistant can answer a number — pause it, or move it to another number.`;
+}

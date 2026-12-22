@@ -153,3 +153,26 @@ export function describeAiFailure(
   const fault = aiFaultFor(message);
   return { fault, message: plainAiError(fault, what) };
 }
+
+/**
+ * The note on an assistant's card when its last attempt to reply failed
+ * for a reason that will not fix itself. Null for the passing kinds — a
+ * rate limit or a network blip says nothing about the next message, and
+ * a red note that is usually wrong teaches people to ignore red notes.
+ *
+ * Written for the owner, not a customer: it says where to go.
+ */
+export function assistantProblem(error: string | null | undefined): string | null {
+  switch (aiFaultFor(error)) {
+    case "key_rejected":
+      return "Not replying: the AI key was refused. Paste a new key on the Model step and save.";
+    case "no_key":
+      return "Not replying: there is no AI key yet. Add one on the Model step.";
+    case "no_credit":
+      return "Not replying: the AI account is out of credit. Top it up, then send a test message.";
+    case "model_missing":
+      return "Not replying: that AI model is not available on this key. Pick another on the Model step.";
+    default:
+      return null;
+  }
+}

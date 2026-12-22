@@ -36,6 +36,10 @@ export default function AssistantEditor({
   const router = useRouter();
   const [step, setStep] = useState<StepKey>("persona");
   const [pending, startTransition] = useTransition();
+  // Why "Set live" did not take — most often another assistant already
+  // live on the same number. Pressing it and seeing nothing change was
+  // the failure this replaces.
+  const [toggleProblem, setToggleProblem] = useState<string | null>(null);
 
   const items = checklist({
     name: assistant.name,
@@ -56,7 +60,8 @@ export default function AssistantEditor({
     data.set("id", assistant.id);
     data.set("is_active", String(assistant.is_active));
     startTransition(async () => {
-      await toggleAiAssistant(data);
+      const result = await toggleAiAssistant(data);
+      setToggleProblem(result.ok ? null : (result.error ?? "Could not change that."));
       router.refresh();
     });
   };
@@ -100,6 +105,11 @@ export default function AssistantEditor({
           {pending && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
           {assistant.is_active ? "Pause assistant" : "Set live"}
         </button>
+        {toggleProblem && (
+          <p role="alert" className="basis-full text-[13px] text-[#F87171] leading-relaxed">
+            {toggleProblem}
+          </p>
+        )}
       </div>
 
       {/* Five numbered steps in the order the decisions depend on each
