@@ -12,6 +12,7 @@ import { isWithinWorkingHours } from "@/lib/working-hours";
 import { formInstructions, readFormOffer } from "@/lib/assistant-forms";
 import type { AiAssistant, AssistantKnowledge } from "@/types/portal";
 import { styleInstructions } from "@/lib/agent-setup";
+import { mediaInstructions, readMediaLibrary, readMediaRequest } from "@/lib/assistant-media";
 import {
   humanStyleInstructions,
   mergeTurns,
@@ -94,6 +95,8 @@ export type AssistantReply =
       reaction?: ReactionEmoji;
       /** An item whose photos to send after the words. */
       photos?: { itemId: string; more: boolean };
+      /** One of the assistant's own photo-and-video sets to send. */
+      media?: { setId: string };
       formId?: string;
       /**
        * A slot the assistant was genuinely offered and the customer
@@ -191,6 +194,10 @@ function buildSystemPrompt({
     const stock = photoInstructions(photoItems ?? []);
     if (stock) parts.push(stock);
   }
+
+  // Its own photos and videos. No switch: an empty library is the off.
+  const media = mediaInstructions(readMediaLibrary(assistant.media_library));
+  if (media) parts.push(media);
 
   const formSection = formInstructions(forms ?? []);
   if (formSection) parts.push(formSection);
@@ -304,9 +311,16 @@ export async function generateAssistantReply(
     ? items.find((item) => item.name === pictured.request!.name)
     : undefined;
 
+  const library = readMediaLibrary(assistant.media_library);
+  const picked = readMediaRequest(
+    pictured.text,
+    library.map((set) => set.title)
+  );
+  const mediaSet = picked.title ? library.find((set) => set.title === picked.title) : undefined;
+
   const forms = context.forms ?? [];
   const offer = readFormOffer(
-    pictured.text,
+    picked.text,
     forms.map((form) => form.name)
   );
   const wanted = offer.formName
@@ -324,7 +338,7 @@ export async function generateAssistantReply(
         : "");
   // Nothing to say is fine when something else answers: a 🙏 on "ok
   // thanks", or the photos of the car they picked.
-  if (!text && !reaction && !photoItem) {
+  if (!text && !reaction && !photoItem && !mediaSet) {
     return { status: "failed", error: "The assistant returned an empty reply." };
   }
 
@@ -339,6 +353,7 @@ export async function generateAssistantReply(
     parts,
     ...(reaction ? { reaction } : {}),
     ...(photoItem ? { photos: { itemId: photoItem.id, more: pictured.request!.more } } : {}),
+    ...(mediaSet ? { media: { setId: mediaSet.id } } : {}),
     ...(wanted ? { formId: wanted.id } : {}),
     ...(booking.startsAt
       ? {

@@ -11,6 +11,7 @@ import KnowledgeTab from "./KnowledgeTab";
 import RulesTab from "./RulesTab";
 import PersonaTab from "./PersonaTab";
 import SafetyTab from "./SafetyTab";
+import MediaLibrary from "./MediaLibrary";
 import SetupChecklist from "./SetupChecklist";
 import { STEPS, checkSummary, checklist, stepsNeedingWork, type StepKey } from "@/lib/agent-setup";
 
@@ -193,11 +194,18 @@ export default function AssistantEditor({
           {step === "persona" && <PersonaTab assistant={assistant} />}
           {step === "model" && <SettingsTab assistant={assistant} />}
           {step === "knowledge" && (
-            <KnowledgeTab
-              assistantId={assistant.id}
-              entries={knowledge}
-              enabled={assistant.use_knowledge_base}
-            />
+            <div className="space-y-5">
+              <KnowledgeTab
+                assistantId={assistant.id}
+                entries={knowledge}
+                enabled={assistant.use_knowledge_base}
+              />
+              <MediaLibrary
+                assistantId={assistant.id}
+                orgId={assistant.org_id}
+                saved={assistant.media_library}
+              />
+            </div>
           )}
           {step === "safety" && <SafetyTab assistant={assistant} />}
           {step === "settings" && <RulesTab assistant={assistant} forms={forms} />}

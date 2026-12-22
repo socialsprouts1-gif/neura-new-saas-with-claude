@@ -15,6 +15,14 @@ import {
 import { conflicts } from "@/lib/number-conflicts";
 import { callProvider } from "@/lib/ai-call";
 import { pastedKeyVerdict } from "@/lib/ai-failure";
+import {
+  MAX_FILES,
+  MAX_SETS,
+  driveFileId,
+  fileProblem,
+  readMediaLibrary,
+  type MediaFile,
+} from "@/lib/assistant-media";
 import { variableCount } from "@/lib/template-variables";
 import { fillVariables } from "@/lib/template-spec";
 import { createClient } from "@/lib/supabase/server";
@@ -338,6 +346,121 @@ export async function saveAssistantSettings(formData: FormData): Promise<ActionR
   revalidatePath(`/ai-assistant/${id}`);
   revalidatePath("/ai-assistant");
   return { ok: true, message: keyNote ?? "Assistant saved." };
+}
+
+/**
+ * The assistant's own photos and videos. The whole library is saved at
+ * once, as the screen holds it, and read back through the same function
+ * the assistant uses — so what is stored is exactly what can be sent.
+ */
+export async function saveAssistantMedia(id: string, library: unknown): Promise<ActionResult> {
+  const { orgId } = await requireOrg();
+
+  const incoming = Array.isArray(library) ? library : [];
+  if (incoming.length > MAX_SETS) {
+    return { ok: false, error: `Up to ${MAX_SETS} sets per assistant.` };
+  }
+  for (const entry of incoming) {
+    const row = (entry ?? {}) as { title?: unknown; files?: unknown };
+    const files = Array.isArray(row.files) ? row.files : [];
+    const title = typeof row.title === "string" ? row.title.trim() : "";
+    if (files.length > 0 && !title) return { ok: false, error: "Every set needs a name." };
+    if (title && files.length === 0) return { ok: false, error: `“${title}” has no photos or videos yet.` };
+    if (files.length > MAX_FILES) return { ok: false, error: `“${title}” has more than ${MAX_FILES} files.` };
+  }
+  const sets = readMediaLibrary(incoming);
+
+  const supabase = await createClient();
+  const { error } = await supabase
+    .from("ai_assistants")
+    .update({ media_library: sets, updated_at: new Date().toISOString() })
+    .eq("id", id)
+    .eq("org_id", orgId);
+
+  if (error) {
+    if (isMissingColumn(error)) {
+      return {
+        ok: false,
+        error: "Photos and videos start working once the latest database update is run.",
+      };
+    }
+    return { ok: false, error: plainWriteError(error) };
+  }
+  revalidatePath(`/ai-assistant/${id}`);
+  return {
+    ok: true,
+    message:
+      sets.length === 0
+        ? "Saved. The assistant has no photos or videos to send."
+        : `Saved. The assistant can now send ${sets.length === 1 ? "this set" : `these ${sets.length} sets`}.`,
+  };
+}
+
+/**
+ * Copies a file from a Google Drive share link into this workspace's
+ * media, so WhatsApp gets a direct link it can fetch. A Drive page link is
+ * a web page, not the file, and WhatsApp cannot send it.
+ *
+ * Only Drive: the download address is built here from the file id, never
+ * taken from what was pasted, so this cannot be pointed at anything else.
+ */
+export async function importDriveMedia(
+  link: string
+): Promise<ActionResult & { file?: MediaFile }> {
+  const { orgId } = await requireOrg();
+  const id = driveFileId(link);
+  if (!id) {
+    return { ok: false, error: "That is not a Google Drive file link. Open the file in Drive, tap Share → Copy link, and paste that." };
+  }
+
+  let response: Response;
+  try {
+    response = await fetch(`https://drive.google.com/uc?export=download&id=${id}`, {
+      redirect: "follow",
+      signal: AbortSignal.timeout(30_000),
+    });
+  } catch {
+    return { ok: false, error: "Could not reach Google Drive. Try again in a minute." };
+  }
+
+  const contentType = (response.headers.get("content-type") ?? "").toLowerCase();
+  const NOT_SHARED =
+    "Google Drive did not hand over the file. In Drive, tap Share and set General access to “Anyone with the link”, then paste the link again.";
+  if (!response.ok || contentType.startsWith("text/html")) {
+    return { ok: false, error: NOT_SHARED };
+  }
+
+  const declared = Number(response.headers.get("content-length") ?? 0);
+  const name =
+    /filename\*?=(?:UTF-8'')?"?([^";]+)"?/i.exec(response.headers.get("content-disposition") ?? "")?.[1] ??
+    "Drive file";
+  if (declared) {
+    const early = fileProblem(name, contentType, declared);
+    if (early) return { ok: false, error: early };
+  }
+
+  const bytes = new Uint8Array(await response.arrayBuffer());
+  const problem = fileProblem(decodeURIComponent(name), contentType, bytes.byteLength);
+  if (problem) return { ok: false, error: problem };
+
+  const kind = contentType.startsWith("video/") ? "video" : "image";
+  const extension = contentType.includes("png")
+    ? "png"
+    : contentType.includes("3gpp")
+      ? "3gp"
+      : kind === "video"
+        ? "mp4"
+        : "jpg";
+  const path = `${orgId}/assistant-media/${crypto.randomUUID()}.${extension}`;
+
+  const supabase = await createClient();
+  const { error } = await supabase.storage
+    .from("media")
+    .upload(path, bytes, { contentType: contentType.split(";")[0], upsert: false });
+  if (error) return { ok: false, error: "Could not save that file. Try again, or upload it from your gallery." };
+
+  const url = supabase.storage.from("media").getPublicUrl(path).data.publicUrl;
+  return { ok: true, file: { url, kind } };
 }
 
 /** The Agent Rules tab: memory, working hours and follow-up. */

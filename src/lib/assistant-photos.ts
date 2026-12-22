@@ -4,6 +4,7 @@ import { describeMetaError } from "@/lib/meta-errors";
 import { itemCaption, itemPhotos, photoBatch, type PhotoItem } from "@/lib/human-chat";
 import type { OrgConnection, RunnerClient } from "@/lib/whatsapp-send";
 import type { Product } from "@/types/portal";
+import type { MediaSet } from "@/lib/assistant-media";
 
 // The AI agent showing a customer an item: its photos, with the details
 // under them, the way a salesperson on WhatsApp sends the car you asked
@@ -110,6 +111,68 @@ export async function sendItemPhotos({
             ? error.message
             : "Unknown send failure";
       return { sent, error: `Photo ${index + 1} of ${item.name} did not send: ${message}` };
+    }
+  }
+
+  await supabase
+    .from("conversations")
+    .update({ last_message_at: new Date().toISOString() })
+    .eq("id", conversationId);
+
+  return { sent, error: null };
+}
+
+/**
+ * Sends one of the assistant's own photo-and-video sets, in the order the
+ * business arranged it, the caption under the first file. Same rules as
+ * the item photos: one at a time, stop at the first refusal, never throw.
+ */
+export async function sendMediaSet({
+  supabase,
+  connection,
+  conversationId,
+  toWaId,
+  set,
+}: {
+  supabase: RunnerClient;
+  connection: OrgConnection;
+  conversationId: string;
+  toWaId: string;
+  set: MediaSet;
+}): Promise<{ sent: number; error: string | null }> {
+  let sent = 0;
+
+  for (const [index, file] of set.files.entries()) {
+    const caption = index === 0 && set.caption ? set.caption : "";
+    try {
+      const result = await sendMediaMessage(
+        connection.phoneNumberId,
+        toWaId,
+        file.kind,
+        file.url,
+        connection.accessToken,
+        caption ? { caption } : {}
+      );
+
+      const { error } = await supabase.from("messages").insert({
+        conversation_id: conversationId,
+        direction: "outbound",
+        type: file.kind,
+        content: { link: file.url, caption },
+        wa_message_id: result.messages[0]?.id ?? null,
+        status: "sent",
+      });
+      if (error) console.error("Sent a file but failed to log it", error);
+      sent += 1;
+    } catch (error) {
+      const message =
+        error instanceof MetaApiError
+          ? describeMetaError(error.status, error.body)
+          : error instanceof Error
+            ? error.message
+            : "Unknown send failure";
+      const what = file.kind === "video" ? "Video" : "Photo";
+      return { sent, error: `${what} ${index + 1} of ${set.title} did not send: ${message}` };
     }
   }
 

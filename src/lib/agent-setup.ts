@@ -28,7 +28,7 @@ export const STEPS = [
   {
     key: "knowledge",
     label: "Knowledge",
-    hint: "What it is allowed to know",
+    hint: "What it knows, and photos & videos it can send",
   },
   {
     key: "safety",

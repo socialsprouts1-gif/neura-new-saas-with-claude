@@ -3538,3 +3538,9 @@ alter table public.products
   add column if not exists photo_urls text[] not null default '{}';
 
 notify pgrst, 'reload schema';
+
+-- 48-assistant-media.sql
+alter table public.ai_assistants
+  add column if not exists media_library jsonb not null default '[]'::jsonb;
+
+notify pgrst, 'reload schema';

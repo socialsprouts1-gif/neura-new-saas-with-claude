@@ -65,6 +65,8 @@ export type AiAssistant = {
   react_with_emoji?: boolean;
   /** Send an item's photos and details from Products when it is asked about. */
   can_send_photos?: boolean;
+  /** Its own photos and videos, by name — see assistant-media. Absent until SQL part 48 runs. */
+  media_library?: unknown;
 
   // Agent rules — follow-up
   followup_enabled: boolean;

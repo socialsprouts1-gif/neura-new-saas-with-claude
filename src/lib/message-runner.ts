@@ -29,7 +29,8 @@ import { graphOf, findNode, keywordBotsFirst } from "@/lib/flow-engine";
 import { flowEntryFor, resumeFrom, runFlow, type FlowContext } from "@/lib/flow-runner";
 import { MetaApiError, sendReaction, sendTextMessage, showTyping } from "@/lib/meta-whatsapp";
 import { describeMetaError } from "@/lib/meta-errors";
-import { loadPhotoItems, sendItemPhotos } from "@/lib/assistant-photos";
+import { loadPhotoItems, sendItemPhotos, sendMediaSet } from "@/lib/assistant-photos";
+import { readMediaLibrary, type MediaSet } from "@/lib/assistant-media";
 import { readingDelayMs, typingDelayMs, type PhotoItem } from "@/lib/human-chat";
 import { tryBooking } from "@/lib/appointment-bot";
 
@@ -237,6 +238,7 @@ export async function runInboundMessage(event: InboundEvent): Promise<void> {
     let assistantParts: string[] | null = null;
     let reaction: string | null = null;
     let photoRequest: { item: PhotoItem; more: boolean } | null = null;
+    let mediaRequest: MediaSet | null = null;
     // Texting like a person: typing dots, pauses, several short messages.
     let humanStyle = false;
     let typingSince = 0;
@@ -328,6 +330,12 @@ export async function runInboundMessage(event: InboundEvent): Promise<void> {
         const item = photoItems.find((candidate) => candidate.id === generated.photos!.itemId);
         if (item) photoRequest = { item, more: generated.photos.more };
       }
+      if (generated.media) {
+        mediaRequest =
+          readMediaLibrary(assistant.media_library).find(
+            (set) => set.id === generated.media!.setId
+          ) ?? null;
+      }
       // Sent after the sentence, below, so the customer reads why the form
       // is arriving before it arrives.
       offeredFormId = generated.formId ?? null;
@@ -347,7 +355,7 @@ export async function runInboundMessage(event: InboundEvent): Promise<void> {
     // The reaction was the whole answer and it did not land: the customer
     // heard nothing back.
     const outgoingCount = plan.kind === "assistant" ? (assistantParts ?? []).length : 1;
-    if (reaction && reactionError && outgoingCount === 0 && !photoRequest) {
+    if (reaction && reactionError && outgoingCount === 0 && !photoRequest && !mediaRequest) {
       await finish({
         matched_kind: plan.kind,
         matched_id: plan.id,
@@ -444,6 +452,34 @@ export async function runInboundMessage(event: InboundEvent): Promise<void> {
       }
     }
 
+    // One of the assistant's own photo-and-video sets, after everything
+    // else it said.
+    let mediaError: string | null = null;
+    if (mediaRequest) {
+      if (humanStyle && (outgoing.length > 0 || photoRequest)) await sleep(800);
+      const shown = await sendMediaSet({
+        supabase,
+        connection,
+        conversationId: event.conversationId,
+        toWaId: event.contactWaId,
+        set: mediaRequest,
+      });
+      mediaError = shown.error;
+
+      // The files were the whole answer and none went.
+      if (shown.sent === 0 && outgoing.length === 0 && !photoRequest && (!reaction || reactionError)) {
+        await finish({
+          matched_kind: plan.kind,
+          matched_id: plan.id,
+          matched_label: plan.label,
+          reply_text: `[sent: ${mediaRequest.title}]`,
+          outcome: "failed",
+          error: shown.error ?? "The photos and videos did not send.",
+        });
+        return;
+      }
+    }
+
     // The assistant asked for a form. Sent after its sentence so the
     // customer reads what is coming before the card lands, and best-effort:
     // the reply has already been delivered, so a form that fails to send is
@@ -521,6 +557,7 @@ export async function runInboundMessage(event: InboundEvent): Promise<void> {
     const notes = [
       formError ? `the form did not: ${formError}` : null,
       photoError ? `the photos did not all go: ${photoError}` : null,
+      mediaError ? `the photos and videos did not all go: ${mediaError}` : null,
       reactionError ? `the reaction did not: ${reactionError}` : null,
     ].filter(Boolean);
 
@@ -533,6 +570,7 @@ export async function runInboundMessage(event: InboundEvent): Promise<void> {
           reaction && !reactionError ? `Reacted ${reaction}` : "",
           body,
           photoRequest ? `[photos: ${photoRequest.item.name}]` : "",
+          mediaRequest ? `[sent: ${mediaRequest.title}]` : "",
         ]
           .filter(Boolean)
           .join("\n") || body,
