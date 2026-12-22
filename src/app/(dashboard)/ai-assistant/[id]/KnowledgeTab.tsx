@@ -44,6 +44,10 @@ export default function KnowledgeTab({
   const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
   const [pending, startTransition] = useTransition();
   const fileInput = useRef<HTMLInputElement>(null);
+  // The link box opens in place. A browser pop-up looked like an error
+  // and could not be styled or explained.
+  const [linkOpen, setLinkOpen] = useState(false);
+  const [link, setLink] = useState("");
 
   const active = entries.filter((entry) => entry.is_active);
   const characters = active.reduce((total, entry) => total + entry.content.length, 0);
@@ -52,6 +56,14 @@ export default function KnowledgeTab({
     setNotice(null);
     for (const file of files) {
       const name = file.name.toLowerCase();
+      if (file.type.startsWith("image/") || file.type.startsWith("video/")) {
+        setNotice({
+          ok: false,
+          text: `${file.name} is a photo or video. Add it in “Photos & videos” further down this page — the assistant sends those in the chat.`,
+        });
+        showMedia();
+        return;
+      }
       if (!TEXT_EXTENSIONS.some((extension) => name.endsWith(extension))) {
         setNotice({
           ok: false,
@@ -73,8 +85,11 @@ export default function KnowledgeTab({
     }
   };
 
+  const showMedia = () =>
+    document.getElementById("photos-videos")?.scrollIntoView({ behavior: "smooth", block: "start" });
+
   const importUrl = () => {
-    const url = window.prompt("Paste the page URL. Its text is fetched once and stored here.");
+    const url = link.trim();
     if (!url) return;
     setNotice(null);
     startTransition(async () => {
@@ -83,6 +98,8 @@ export default function KnowledgeTab({
         setNotice({ ok: false, text: result.error ?? "Could not read that page." });
         return;
       }
+      setLink("");
+      setLinkOpen(false);
       setComposer({
         title: result.title ?? "Imported page",
         content: result.content,
@@ -164,15 +181,73 @@ export default function KnowledgeTab({
           <p className="text-[12px] text-white/35 mt-1.5">
             .txt, .md, .csv or .json — up to 1MB each
           </p>
-          <button
-            type="button"
-            onClick={importUrl}
-            disabled={pending}
-            className="btn-secondary text-xs py-2 px-3.5 mt-4 disabled:opacity-50"
-          >
-            {pending ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Link2 className="w-3.5 h-3.5" />}
-            Import from URL
-          </button>
+          {linkOpen ? (
+            <div className="mt-4 mx-auto max-w-lg text-left">
+              <div className="flex flex-col sm:flex-row gap-2">
+                <div className="relative flex-1 min-w-0">
+                  <Link2 className="w-3.5 h-3.5 text-white/35 absolute left-3 top-1/2 -translate-y-1/2" />
+                  <input
+                    autoFocus
+                    value={link}
+                    onChange={(event) => setLink(event.target.value)}
+                    onKeyDown={(event) => {
+                      if (event.key === "Enter") {
+                        event.preventDefault();
+                        importUrl();
+                      }
+                      if (event.key === "Escape") setLinkOpen(false);
+                    }}
+                    placeholder="Website, Google Doc or Google Sheet link"
+                    className="w-full bg-white/5 border border-white/12 rounded-xl pl-9 pr-4 py-2.5 text-sm text-white placeholder-white/30 focus:outline-none focus:border-accent/50 transition-all"
+                  />
+                </div>
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    onClick={importUrl}
+                    disabled={pending || !link.trim()}
+                    className="btn-primary text-sm py-2.5 px-4 flex-1 sm:flex-none disabled:opacity-50"
+                  >
+                    {pending && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                    Fetch text
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setLinkOpen(false);
+                      setLink("");
+                    }}
+                    className="btn-secondary text-sm py-2.5 px-4"
+                  >
+                    Cancel
+                  </button>
+                </div>
+              </div>
+              <p className="text-[12px] text-white/35 mt-2 leading-relaxed">
+                The text is copied in once, so you can check it before adding. Google files must be
+                shared as “Anyone with the link”.
+              </p>
+            </div>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setLinkOpen(true)}
+              className="btn-secondary text-xs py-2 px-3.5 mt-4"
+            >
+              <Link2 className="w-3.5 h-3.5" />
+              Import from URL
+            </button>
+          )}
+          <p className="text-[12.5px] text-white/45 mt-4">
+            Photos or videos?{" "}
+            <button
+              type="button"
+              onClick={showMedia}
+              className="font-semibold text-accent-ink hover:underline"
+            >
+              Add them in Photos &amp; videos ↓
+            </button>
+          </p>
         </div>
 
         {notice && (

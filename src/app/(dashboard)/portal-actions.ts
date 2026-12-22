@@ -15,6 +15,7 @@ import {
 import { conflicts } from "@/lib/number-conflicts";
 import { callProvider } from "@/lib/ai-call";
 import { pastedKeyVerdict } from "@/lib/ai-failure";
+import { fetchedKind, knowledgeSource } from "@/lib/knowledge-import";
 import {
   MAX_FILES,
   MAX_SETS,
@@ -188,20 +189,15 @@ export async function importKnowledgeFromUrl(
 ): Promise<ActionResult & { title?: string; content?: string }> {
   await requireOrg();
 
-  let target: URL;
-  try {
-    target = new URL(url.trim());
-  } catch {
-    return { ok: false, error: "That is not a valid URL." };
-  }
-  if (target.protocol !== "https:" && target.protocol !== "http:") {
-    return { ok: false, error: "The link must start with http:// or https://" };
+  const source = knowledgeSource(url);
+  if (!source) {
+    return { ok: false, error: "That is not a web link. It should start with https://" };
   }
 
   let response: Response;
   try {
-    response = await fetch(target, {
-      headers: { accept: "text/html,text/plain" },
+    response = await fetch(source.url, {
+      headers: { accept: "text/html,text/plain,text/csv,*/*;q=0.5" },
       signal: AbortSignal.timeout(15_000),
       redirect: "follow",
     });
@@ -209,11 +205,50 @@ export async function importKnowledgeFromUrl(
     return { ok: false, error: "Could not reach that page. Check the link and try again." };
   }
 
+  const NOT_SHARED =
+    "Google would not share that file. In Google, tap Share and set General access to “Anyone with the link”, then paste the link again.";
   if (!response.ok) {
-    return { ok: false, error: `That page returned ${response.status}. Check the link.` };
+    return {
+      ok: false,
+      error: source.kind === "page" ? `That page returned ${response.status}. Check the link.` : NOT_SHARED,
+    };
   }
 
-  const html = (await response.text()).slice(0, 500_000);
+  const kind = fetchedKind(response.headers.get("content-type") ?? "text/html");
+  if (kind === "media") {
+    return {
+      ok: false,
+      error: "That link is a photo or video. Add it in “Photos & videos” further down this page — the assistant sends those in the chat.",
+    };
+  }
+  if (kind === "pdf" || kind === "other") {
+    return {
+      ok: false,
+      error: "That file cannot be read as text. Open it, copy the words, and paste them into a new entry.",
+    };
+  }
+  // A Google export that comes back as a web page is the sign-in screen:
+  // the file is private.
+  if (source.kind !== "page" && kind === "html") {
+    return { ok: false, error: NOT_SHARED };
+  }
+
+  const raw = (await response.text()).slice(0, 500_000);
+  const fileName =
+    /filename\*?=(?:UTF-8'')?"?([^";]+)"?/i.exec(response.headers.get("content-disposition") ?? "")?.[1];
+
+  if (kind === "text") {
+    const text = raw.replace(/^\uFEFF/, "").replace(/\r\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim().slice(0, 40_000);
+    if (text.length < 10) return { ok: false, error: "That file is empty." };
+    const title = fileName
+      ? decodeURIComponent(fileName).replace(/\.[^.]+$/, "").slice(0, 120)
+      : source.kind === "google-doc"
+        ? source.label
+        : new URL(source.url).hostname;
+    return { ok: true, title, content: text };
+  }
+
+  const html = raw;
 
   // script and style first, or their contents land in the knowledge base as
   // a wall of minified JavaScript.
@@ -240,7 +275,7 @@ export async function importKnowledgeFromUrl(
   }
 
   const titleMatch = /<title[^>]*>([^<]+)<\/title>/i.exec(html);
-  const title = (titleMatch?.[1] ?? target.hostname).trim().slice(0, 120);
+  const title = (titleMatch?.[1] ?? new URL(source.url).hostname).trim().slice(0, 120);
 
   return { ok: true, title, content: text };
 }

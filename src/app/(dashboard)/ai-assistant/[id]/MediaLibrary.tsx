@@ -71,60 +71,62 @@ export default function MediaLibrary({
     });
 
   return (
-    <SectionCard
-      title="Photos & videos"
-      icon={<Film className="w-4 h-4" />}
-      description="Things the assistant can send in the chat when a customer asks: a showroom tour, a price list, a demo video. Upload from your gallery or paste a Google Drive link."
-    >
-      <div className="space-y-4">
-        {sets.length === 0 && (
-          <p className="text-[13px] text-white/50 leading-relaxed">
-            Nothing yet. Add a set, give it a name like “Showroom video” and a line saying when to
-            send it, then add the files.
-          </p>
-        )}
+    <div id="photos-videos" className="scroll-mt-24">
+      <SectionCard
+        title="Photos & videos"
+        icon={<Film className="w-4 h-4" />}
+        description="Things the assistant can send in the chat when a customer asks: a showroom tour, a price list, a demo video. Upload from your gallery or paste a Google Drive link."
+      >
+        <div className="space-y-4">
+          {sets.length === 0 && (
+            <p className="text-[13px] text-white/50 leading-relaxed">
+              Nothing yet. Add a set, give it a name like “Showroom video” and a line saying when to
+              send it, then add the files.
+            </p>
+          )}
 
-        {sets.map((set) => (
-          <SetEditor
-            key={set.key}
-            set={set}
-            orgId={orgId}
-            onChange={(change) => update(set.key, change)}
-            onRemove={() => setSets((current) => current.filter((row) => row.key !== set.key))}
-          />
-        ))}
+          {sets.map((set) => (
+            <SetEditor
+              key={set.key}
+              set={set}
+              orgId={orgId}
+              onChange={(change) => update(set.key, change)}
+              onRemove={() => setSets((current) => current.filter((row) => row.key !== set.key))}
+            />
+          ))}
 
-        <div className="flex flex-wrap items-center gap-3 pt-1">
-          {sets.length < MAX_SETS && (
+          <div className="flex flex-wrap items-center gap-3 pt-1">
+            {sets.length < MAX_SETS && (
+              <button
+                type="button"
+                onClick={addSet}
+                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-white/15 text-sm font-semibold text-white/75 hover:text-white hover:border-white/30 transition-colors"
+              >
+                <Plus className="w-4 h-4" />
+                Add a set
+              </button>
+            )}
             <button
               type="button"
-              onClick={addSet}
-              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-white/15 text-sm font-semibold text-white/75 hover:text-white hover:border-white/30 transition-colors"
+              onClick={save}
+              disabled={pending}
+              className="btn-primary text-sm ml-auto disabled:opacity-60"
             >
-              <Plus className="w-4 h-4" />
-              Add a set
+              {pending && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+              Save photos & videos
             </button>
+          </div>
+          {result && (
+            <p
+              role="status"
+              className={`text-[13px] leading-relaxed ${result.ok ? "text-accent-ink" : "text-[#F87171]"}`}
+            >
+              {result.text}
+            </p>
           )}
-          <button
-            type="button"
-            onClick={save}
-            disabled={pending}
-            className="btn-primary text-sm ml-auto disabled:opacity-60"
-          >
-            {pending && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-            Save photos & videos
-          </button>
         </div>
-        {result && (
-          <p
-            role="status"
-            className={`text-[13px] leading-relaxed ${result.ok ? "text-accent-ink" : "text-[#F87171]"}`}
-          >
-            {result.text}
-          </p>
-        )}
-      </div>
-    </SectionCard>
+      </SectionCard>
+    </div>
   );
 }
 
