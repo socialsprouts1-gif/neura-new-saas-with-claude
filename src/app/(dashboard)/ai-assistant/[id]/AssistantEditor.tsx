@@ -12,6 +12,7 @@ import RulesTab from "./RulesTab";
 import PersonaTab from "./PersonaTab";
 import SafetyTab from "./SafetyTab";
 import MediaLibrary from "./MediaLibrary";
+import type { DriveConfig } from "@/lib/google-drive";
 import SetupChecklist from "./SetupChecklist";
 import { STEPS, checkSummary, checklist, stepsNeedingWork, type StepKey } from "@/lib/agent-setup";
 
@@ -20,6 +21,7 @@ export default function AssistantEditor({
   knowledge,
   forms,
   hasKey,
+  drive,
 }: {
   assistant: AiAssistant;
   knowledge: AssistantKnowledge[];
@@ -33,6 +35,8 @@ export default function AssistantEditor({
   }>;
   /** Resolved on the server: an own key, or a platform key for this provider. */
   hasKey: boolean;
+  /** Null until the platform's Google Drive connection is set up. */
+  drive: DriveConfig | null;
 }) {
   const router = useRouter();
   const [step, setStep] = useState<StepKey>("persona");
@@ -199,11 +203,14 @@ export default function AssistantEditor({
                 assistantId={assistant.id}
                 entries={knowledge}
                 enabled={assistant.use_knowledge_base}
+                drive={drive}
+                orgId={assistant.org_id}
               />
               <MediaLibrary
                 assistantId={assistant.id}
                 orgId={assistant.org_id}
                 saved={assistant.media_library}
+                drive={drive}
               />
             </div>
           )}

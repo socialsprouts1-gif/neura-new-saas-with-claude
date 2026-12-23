@@ -4,6 +4,7 @@ import { requireFeature } from "@/lib/org";
 import { isAssistantConfigured } from "@/lib/ai-assistant";
 import type { AiAssistant, AssistantKnowledge } from "@/types/portal";
 import AssistantEditor from "./AssistantEditor";
+import { driveConfigFrom } from "@/lib/google-drive";
 import { listConnections } from "@/lib/connections";
 import { optionLabel } from "@/lib/number-identity";
 
@@ -68,6 +69,10 @@ export default async function AssistantEditorPage({
       // Resolved here because it needs the decryption key and the env, and
       // neither may cross to the client.
       hasKey={await isAssistantConfigured(assistant as AiAssistant)}
+      // The platform's Google Drive picker settings — public by design
+      // (they sit in every page that opens the picker), read at request
+      // time so setting them needs no rebuild.
+      drive={driveConfigFrom(process.env)}
     />
   );
 }

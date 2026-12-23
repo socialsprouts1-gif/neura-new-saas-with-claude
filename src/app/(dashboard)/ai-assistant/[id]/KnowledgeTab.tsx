@@ -5,6 +5,7 @@ import { describeAiFailure } from "@/lib/ai-failure";
 import {
   ChevronDown,
   FileText,
+  FolderOpen,
   Link2,
   Loader2,
   Plus,
@@ -15,11 +16,17 @@ import {
 import {
   deleteKnowledgeEntry,
   importKnowledgeFromUrl,
+  readDriveDocument,
+  readStoredDocument,
   saveKnowledgeEntry,
   toggleKnowledgeEntry,
 } from "@/app/(dashboard)/portal-actions";
 import type { AssistantKnowledge } from "@/types/portal";
 import { SaveForm, Select, TextArea, TextInput } from "./EditorControls";
+import { useRouter } from "next/navigation";
+import { createClient } from "@/lib/supabase/client";
+import { DOCUMENT_PICKER_TYPES, type DriveConfig } from "@/lib/google-drive";
+import { driveToken, openFolders, pickFromDrive } from "@/lib/google-drive-client";
 
 // Files are read in the browser and stored as text, because that is what the
 // assistant actually reads. Anything the browser cannot turn into text — a
@@ -27,17 +34,28 @@ import { SaveForm, Select, TextArea, TextInput } from "./EditorControls";
 // than accepting it and storing mojibake.
 const TEXT_EXTENSIONS = [".txt", ".md", ".markdown", ".csv", ".json"];
 const MAX_FILE_BYTES = 1_000_000;
+// PDFs and Word files are read on the server, which turns them into text.
+const DOCUMENT_EXTENSIONS = [".pdf", ".docx"];
+const MAX_DOCUMENT_BYTES = 20 * 1024 * 1024;
 
 export default function KnowledgeTab({
   assistantId,
   entries,
   enabled,
+  drive,
+  orgId,
 }: {
+  /** The workspace, for where a PDF is put while it is read. */
+  orgId?: string;
   assistantId: string;
   entries: AssistantKnowledge[];
   /** Mirrors use_knowledge_base, so the tab can say when nothing is read. */
   enabled: boolean;
+  /** Null until the platform's Google Drive connection is set up. */
+  drive: DriveConfig | null;
 }) {
+  const router = useRouter();
+  const [driveBusy, setDriveBusy] = useState<string | null>(null);
   const [composer, setComposer] = useState<Draft | null>(
     entries.length === 0 ? { title: "", content: "", sourceType: "text", sourceUrl: "" } : null
   );
@@ -52,10 +70,43 @@ export default function KnowledgeTab({
   const active = entries.filter((entry) => entry.is_active);
   const characters = active.reduce((total, entry) => total + entry.content.length, 0);
 
+  const readDocument = async (file: File) => {
+    if (file.size > MAX_DOCUMENT_BYTES) {
+      setNotice({ ok: false, text: `${file.name} is over 20 MB. Split it, or paste the important parts in.` });
+      return;
+    }
+    if (!orgId) return;
+    setDriveBusy(`Reading ${file.name}…`);
+    try {
+      const supabase = createClient();
+      const path = `${orgId}/knowledge-uploads/${crypto.randomUUID()}${file.name.toLowerCase().endsWith(".pdf") ? ".pdf" : ".docx"}`;
+      const { error } = await supabase.storage
+        .from("media")
+        .upload(path, file, { contentType: file.type || undefined, upsert: false });
+      if (error) {
+        setNotice({ ok: false, text: `${file.name} could not be uploaded. Try again.` });
+        return;
+      }
+      const read = await readStoredDocument(path, file.name);
+      if (!read.ok || !read.content) {
+        setNotice({ ok: false, text: read.error ?? `${file.name} could not be read.` });
+        return;
+      }
+      setComposer({ title: read.title ?? file.name, content: read.content, sourceType: "file", sourceUrl: "" });
+      setNotice({ ok: true, text: "Read. Check the text, then add it." });
+    } finally {
+      setDriveBusy(null);
+    }
+  };
+
   const readFiles = async (files: File[]) => {
     setNotice(null);
     for (const file of files) {
       const name = file.name.toLowerCase();
+      if (DOCUMENT_EXTENSIONS.some((extension) => name.endsWith(extension))) {
+        await readDocument(file);
+        return;
+      }
       if (file.type.startsWith("image/") || file.type.startsWith("video/")) {
         setNotice({
           ok: false,
@@ -67,7 +118,7 @@ export default function KnowledgeTab({
       if (!TEXT_EXTENSIONS.some((extension) => name.endsWith(extension))) {
         setNotice({
           ok: false,
-          text: `${file.name} isn't a text file. Open it, copy the text, and paste it in — a PDF or Word file stored raw is unreadable to the assistant.`,
+          text: `${file.name} can't be read. Use a PDF, Word (.docx) or text file, or open it, copy the words, and paste them in.`,
         });
         return;
       }
@@ -82,6 +133,64 @@ export default function KnowledgeTab({
         sourceType: "file",
         sourceUrl: "",
       });
+    }
+  };
+
+  // Documents picked in Google Drive go straight in as entries — a folder
+  // of price lists and policies is the point, and reviewing each one
+  // before it is added would be twenty clicks.
+  const fromDrive = async () => {
+    if (!drive) return;
+    setNotice(null);
+    try {
+      const token = await driveToken(drive);
+      const picked = await pickFromDrive(drive, token, {
+        title: "Pick documents or folders for the assistant to learn",
+        mimeTypes: DOCUMENT_PICKER_TYPES,
+      });
+      if (picked.length === 0) return;
+
+      setDriveBusy("Opening Google Drive…");
+      const { groups, empty } = await openFolders(
+        picked,
+        { token, key: drive.apiKey },
+        (role) => role === "document"
+      );
+      const documents = groups.flatMap((group) => group.files).slice(0, 30);
+      const problems = empty.map(
+        (name) => `“${name}” showed no documents. Open the folder in Google's window and tick the files inside.`
+      );
+      let added = 0;
+      for (const [index, file] of documents.entries()) {
+        setDriveBusy(`Reading ${index + 1} of ${documents.length}: ${file.name}…`);
+        const read = await readDriveDocument({ ...file, accessToken: token });
+        if (!read.ok || !read.content) {
+          problems.push(read.error ?? `${file.name} could not be read.`);
+          continue;
+        }
+        const form = new FormData();
+        form.set("assistant_id", assistantId);
+        form.set("title", read.title ?? file.name);
+        form.set("content", read.content);
+        form.set("source_type", "file");
+        form.set("source_url", `https://drive.google.com/file/d/${file.id}/view`);
+        const saved = await saveKnowledgeEntry(form);
+        if (saved.ok) added += 1;
+        else problems.push(saved.error ?? `${file.name} could not be saved.`);
+      }
+      router.refresh();
+      const head =
+        added > 0
+          ? `Added ${added} document${added === 1 ? "" : "s"} from Google Drive.`
+          : "Nothing was added.";
+      setNotice({
+        ok: added > 0,
+        text: problems.length ? `${head} Skipped: ${problems.slice(0, 3).join(" ")}` : head,
+      });
+    } catch (error) {
+      setNotice({ ok: false, text: error instanceof Error ? error.message : "Google Drive did not open." });
+    } finally {
+      setDriveBusy(null);
     }
   };
 
@@ -151,7 +260,7 @@ export default function KnowledgeTab({
           ref={fileInput}
           type="file"
           multiple
-          accept={TEXT_EXTENSIONS.join(",")}
+          accept={[...TEXT_EXTENSIONS, ...DOCUMENT_EXTENSIONS].join(",")}
           className="hidden"
           onChange={(event) => {
             // Copy out of the FileList before resetting the input: it is
@@ -179,7 +288,7 @@ export default function KnowledgeTab({
             Click to upload, or drag and drop
           </button>
           <p className="text-[12px] text-white/35 mt-1.5">
-            .txt, .md, .csv or .json — up to 1MB each
+            PDF, Word (.docx), .txt, .csv or .json
           </p>
           {linkOpen ? (
             <div className="mt-4 mx-auto max-w-lg text-left">
@@ -229,15 +338,33 @@ export default function KnowledgeTab({
               </p>
             </div>
           ) : (
-            <button
-              type="button"
-              onClick={() => setLinkOpen(true)}
-              className="btn-secondary text-xs py-2 px-3.5 mt-4"
-            >
-              <Link2 className="w-3.5 h-3.5" />
-              Import from URL
-            </button>
+            <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
+              {drive && (
+                <button
+                  type="button"
+                  onClick={fromDrive}
+                  disabled={Boolean(driveBusy)}
+                  className="btn-primary text-xs py-2 px-3.5 disabled:opacity-60"
+                >
+                  {driveBusy ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <FolderOpen className="w-3.5 h-3.5" />
+                  )}
+                  Google Drive
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setLinkOpen(true)}
+                className="btn-secondary text-xs py-2 px-3.5"
+              >
+                <Link2 className="w-3.5 h-3.5" />
+                Import from URL
+              </button>
+            </div>
           )}
+          {driveBusy && <p className="text-[12.5px] text-white/55 mt-3">{driveBusy}</p>}
           <p className="text-[12.5px] text-white/45 mt-4">
             Photos or videos?{" "}
             <button

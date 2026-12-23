@@ -16,6 +16,8 @@ import { conflicts } from "@/lib/number-conflicts";
 import { callProvider } from "@/lib/ai-call";
 import { pastedKeyVerdict } from "@/lib/ai-failure";
 import { fetchedKind, knowledgeSource } from "@/lib/knowledge-import";
+import { documentText } from "@/lib/document-text";
+import { DRIVE_API, driveContentUrl, driveFileRole } from "@/lib/google-drive";
 import {
   MAX_FILES,
   MAX_SETS,
@@ -221,10 +223,25 @@ export async function importKnowledgeFromUrl(
       error: "That link is a photo or video. Add it in “Photos & videos” further down this page — the assistant sends those in the chat.",
     };
   }
+  const fileName =
+    /filename\*?=(?:UTF-8'')?"?([^";]+)"?/i.exec(response.headers.get("content-disposition") ?? "")?.[1];
+  const label = fileName ? decodeURIComponent(fileName) : "That file";
+
   if (kind === "pdf" || kind === "other") {
+    const declared = Number(response.headers.get("content-length") ?? 0);
+    if (declared > 20 * 1024 * 1024) {
+      return { ok: false, error: `${label} is over 20 MB. Split it, or paste the important parts in.` };
+    }
+    const read = await documentText(
+      new Uint8Array(await response.arrayBuffer()),
+      response.headers.get("content-type") ?? "",
+      label
+    );
+    if (!read.ok) return { ok: false, error: read.error };
     return {
-      ok: false,
-      error: "That file cannot be read as text. Open it, copy the words, and paste them into a new entry.",
+      ok: true,
+      title: fileName ? decodeURIComponent(fileName).replace(/\.[^.]+$/, "").slice(0, 120) : new URL(source.url).hostname,
+      content: read.text,
     };
   }
   // A Google export that comes back as a web page is the sign-in screen:
@@ -234,8 +251,6 @@ export async function importKnowledgeFromUrl(
   }
 
   const raw = (await response.text()).slice(0, 500_000);
-  const fileName =
-    /filename\*?=(?:UTF-8'')?"?([^";]+)"?/i.exec(response.headers.get("content-disposition") ?? "")?.[1];
 
   if (kind === "text") {
     const text = raw.replace(/^\uFEFF/, "").replace(/\r\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim().slice(0, 40_000);
@@ -496,6 +511,85 @@ export async function importDriveMedia(
 
   const url = supabase.storage.from("media").getPublicUrl(path).data.publicUrl;
   return { ok: true, file: { url, kind } };
+}
+
+/**
+ * The text of a document picked in Google Drive, for a knowledge entry.
+ *
+ * The browser holds the Google sign-in; it passes the short-lived access
+ * token for this one read. The token only opens files the business picked
+ * (drive.file), the address is built here from the file id, and the token
+ * is used once and not kept.
+ */
+export async function readDriveDocument(file: {
+  id: string;
+  name: string;
+  mimeType: string;
+  accessToken: string;
+}): Promise<ActionResult & { title?: string; content?: string }> {
+  await requireOrg();
+  if (!/^[A-Za-z0-9_-]{10,}$/.test(file.id) || !file.accessToken) {
+    return { ok: false, error: "That file could not be opened. Pick it again." };
+  }
+  if (driveFileRole(file.mimeType) !== "document") {
+    return { ok: false, error: `${file.name} is not a document.` };
+  }
+
+  const url = driveContentUrl({ id: file.id, mimeType: file.mimeType });
+  if (!url.startsWith(`${DRIVE_API}/`)) return { ok: false, error: "That file could not be opened." };
+
+  let response: Response;
+  try {
+    response = await fetch(url, {
+      headers: { authorization: `Bearer ${file.accessToken}` },
+      signal: AbortSignal.timeout(30_000),
+      cache: "no-store",
+    });
+  } catch {
+    return { ok: false, error: `Google Drive did not answer for ${file.name}. Try again.` };
+  }
+  if (response.status === 401) {
+    return { ok: false, error: "The Google sign-in ran out. Press Google Drive again." };
+  }
+  if (!response.ok) {
+    return { ok: false, error: `Google Drive would not open ${file.name}.` };
+  }
+  const declared = Number(response.headers.get("content-length") ?? 0);
+  if (declared > 20 * 1024 * 1024) {
+    return { ok: false, error: `${file.name} is over 20 MB. Split it, or paste the important parts in.` };
+  }
+
+  const read = await documentText(
+    new Uint8Array(await response.arrayBuffer()),
+    response.headers.get("content-type") ?? file.mimeType,
+    file.name
+  );
+  if (!read.ok) return { ok: false, error: read.error };
+  return { ok: true, title: file.name.replace(/\.[A-Za-z0-9]{1,5}$/, "").slice(0, 120), content: read.text };
+}
+
+/**
+ * The text of a PDF or Word file uploaded from the computer. The browser
+ * puts the file in this workspace's storage first — server actions take
+ * only a few MB, and a price-list PDF is often more — then this reads it
+ * and deletes it: the text is what is kept.
+ */
+export async function readStoredDocument(
+  path: string,
+  name: string
+): Promise<ActionResult & { title?: string; content?: string }> {
+  const { orgId } = await requireOrg();
+  if (!path.startsWith(`${orgId}/knowledge-uploads/`) || path.includes("..")) {
+    return { ok: false, error: "That upload could not be found. Try again." };
+  }
+  const supabase = await createClient();
+  const { data, error } = await supabase.storage.from("media").download(path);
+  if (error || !data) return { ok: false, error: "That upload could not be found. Try again." };
+
+  const read = await documentText(new Uint8Array(await data.arrayBuffer()), data.type, name);
+  await supabase.storage.from("media").remove([path]);
+  if (!read.ok) return { ok: false, error: read.error };
+  return { ok: true, title: name.replace(/\.[A-Za-z0-9]{1,5}$/, "").slice(0, 120), content: read.text };
 }
 
 /** The Agent Rules tab: memory, working hours and follow-up. */

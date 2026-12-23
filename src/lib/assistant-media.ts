@@ -186,3 +186,30 @@ export function fileProblem(name: string, contentType: string, bytes: number): s
   }
   return null;
 }
+
+/**
+ * What to do with a photo before WhatsApp sees it. A JPG or PNG under the
+ * limit goes as it is; anything else the browser can draw — a WEBP, a
+ * photo that is simply too big, a HEIC in Safari — is redrawn as a JPG
+ * that fits. Throwing a 9 MB phone photo back at a business owner with
+ * "too big" is a job the screen can do for them.
+ */
+export function photoPlan(contentType: string, bytes: number): "keep" | "convert" {
+  const type = contentType.split(";")[0].trim().toLowerCase();
+  const sendable = (IMAGE_TYPES as readonly string[]).includes(type);
+  return sendable && bytes <= MAX_IMAGE_BYTES ? "keep" : "convert";
+}
+
+/** A video WhatsApp will not take, in words — or null when it will. */
+export function videoProblem(name: string, contentType: string, bytes: number): string | null {
+  const type = contentType.split(";")[0].trim().toLowerCase();
+  if (!(VIDEO_TYPES as readonly string[]).includes(type)) {
+    return type === "video/quicktime"
+      ? `${name} is an iPhone .mov video. WhatsApp only plays MP4 — on the iPhone, send it to yourself on WhatsApp and save that copy, or export it as MP4.`
+      : `${name} is not an MP4 video, so WhatsApp will not play it.`;
+  }
+  if (bytes > MAX_VIDEO_BYTES) {
+    return `${name} is over 16 MB, the most WhatsApp sends. Trim it or send a shorter clip.`;
+  }
+  return null;
+}
