@@ -1,8 +1,10 @@
 import Link from "next/link";
-import { CheckCircle2, MessageSquare, ShieldCheck, Smartphone } from "lucide-react";
+import { Building2, CheckCircle2, ExternalLink, MessageSquare, ShieldCheck, Smartphone } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import { requireOrg } from "@/lib/org";
 import { listConnections, hasNumberColumns } from "@/lib/connections";
+import { wabaOwners } from "@/lib/waba-owner";
+import { portfolioUrl, type WabaOwner } from "@/lib/meta-links";
 import {
   Badge,
   Card,
@@ -27,7 +29,13 @@ export default async function NumbersPage() {
   const supabase = await createClient();
 
   const connections = await listConnections(supabase, orgId);
-  const migrated = await hasNumberColumns(supabase);
+  const [migrated, owners] = await Promise.all([
+    hasNumberColumns(supabase),
+    // Which business portfolio each number's account belongs to, asked
+    // of Meta now: a number can sit in a portfolio its owner has
+    // forgotten, and Business Suite only shows the one you are in.
+    wabaOwners(supabase, orgId, connections),
+  ]);
 
   // How busy each number is, so the list says something beyond "connected".
   const { data: conversations } = await supabase
@@ -145,6 +153,8 @@ export default async function NumbersPage() {
                     )}
                   </div>
 
+                  <PortfolioLine owner={owners.get(connection.wabaId) ?? null} wabaId={connection.wabaId} />
+
                   <div className="text-[12px] text-white/30 mt-2 font-mono">
                     WABA {connection.wabaId} · Number ID {connection.phoneNumberId}
                   </div>
@@ -203,6 +213,60 @@ export default async function NumbersPage() {
           Connect another number
         </Link>
       </Card>
+    </div>
+  );
+}
+
+/**
+ * The business portfolio the number lives in, with a link straight to it.
+ * The answer to "where is this number connected?" — which Business Suite
+ * cannot give, because it only shows the portfolio you are already in.
+ */
+function PortfolioLine({
+  owner,
+  wabaId,
+}: {
+  owner: WabaOwner | null;
+  wabaId: string;
+}) {
+  if (!owner?.owner) {
+    return (
+      <div className="mt-3 rounded-xl border border-white/10 bg-white/[0.03] px-3.5 py-2.5 text-[12.5px] text-white/45 max-w-xl">
+        <span className="inline-flex items-center gap-1.5 font-semibold text-white/60">
+          <Building2 className="w-3.5 h-3.5" />
+          Business portfolio: not shown by Meta
+        </span>
+        <p className="mt-1 leading-relaxed">
+          Meta would not say which portfolio owns this number&apos;s account — usually because
+          this connection can no longer open it. Press Diagnose account below.
+        </p>
+      </div>
+    );
+  }
+  return (
+    <div className="mt-3 rounded-xl border border-accent/20 bg-accent/[0.05] px-3.5 py-2.5 max-w-xl">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+        <span className="inline-flex items-center gap-1.5 text-[13px] font-semibold">
+          <Building2 className="w-3.5 h-3.5 text-accent-ink" />
+          Business portfolio: {owner.owner.name ?? "Unnamed portfolio"}
+        </span>
+        <a
+          href={portfolioUrl(owner.owner.id, wabaId)}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="inline-flex items-center gap-1 text-[12.5px] font-semibold text-accent-ink hover:underline"
+        >
+          Open in Meta
+          <ExternalLink className="w-3 h-3" />
+        </a>
+      </div>
+      <p className="text-[12px] text-white/45 mt-1 leading-relaxed">
+        Portfolio ID {owner.owner.id}
+        {owner.wabaName ? <> · WhatsApp account &ldquo;{owner.wabaName}&rdquo;</> : null}
+        {owner.onBehalfOf ? (
+          <> · run on behalf of {owner.onBehalfOf.name ?? owner.onBehalfOf.id}</>
+        ) : null}
+      </p>
     </div>
   );
 }

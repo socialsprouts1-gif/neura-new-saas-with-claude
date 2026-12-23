@@ -22,7 +22,7 @@ export function NewCampaignButton({
   templates: TemplateOption[];
   tags: string[];
   groups: Array<{ id: string; name: string }>;
-  numbers: Array<{ id: string; label: string }>;
+  numbers: Array<{ id: string; label: string; wabaId?: string }>;
   /** Arrived from a group page: open straight onto that group. */
   initialGroup?: string;
   /** Arrived from a template card: open straight onto that template. */

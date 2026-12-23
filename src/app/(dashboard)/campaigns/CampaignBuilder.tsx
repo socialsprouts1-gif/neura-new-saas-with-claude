@@ -16,6 +16,7 @@ import {
   Upload,
   Users,
   X,
+  ExternalLink,
 } from "lucide-react";
 import {
   createCampaign,
@@ -34,6 +35,7 @@ import {
   type SheetPerson,
 } from "@/lib/audience";
 import { readXlsx } from "@/lib/xlsx";
+import { templateManagerUrl } from "@/lib/meta-links";
 import { describeReadiness, templateReadiness } from "@/lib/template-readiness";
 
 export interface TemplateOption {
@@ -69,7 +71,7 @@ export default function CampaignBuilder({
   templates: TemplateOption[];
   tags: string[];
   groups: Array<{ id: string; name: string }>;
-  numbers: Array<{ id: string; label: string }>;
+  numbers: Array<{ id: string; label: string; wabaId?: string }>;
   onClose: () => void;
   /**
    * Opened from a group's own page, which is where somebody reads that
@@ -296,7 +298,7 @@ export default function CampaignBuilder({
         <div className="p-6">
 
         {templates.length === 0 ? (
-          <NoTemplatesYet onClose={onClose} />
+          <NoTemplatesYet templateUrl={templateManagerUrl(numbers[0]?.wabaId)} />
         ) : (
           <div className="space-y-8">
             <Section step={1} title="Message">
@@ -967,7 +969,7 @@ function Section({
  * templates made in WhatsApp Manager are invisible until it runs, which is
  * the exact state of anyone who has just worked around a refusal there.
  */
-function NoTemplatesYet({ onClose }: { onClose: () => void }) {
+function NoTemplatesYet({ templateUrl }: { templateUrl: string }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [note, setNote] = useState<string | null>(null);
@@ -980,21 +982,21 @@ function NoTemplatesYet({ onClose }: { onClose: () => void }) {
       <h4 className="text-sm font-semibold">No template to send yet</h4>
       <p className="text-xs text-white/50 mt-2 max-w-sm mx-auto leading-relaxed">
         A campaign sends a template, and WhatsApp requires Meta to review one before it goes
-        out. Make one here, or pull in the ones already on your WhatsApp Business Account.
+        out. Make one in Meta&apos;s WhatsApp Manager, then pull it in with Sync.
       </p>
 
       <div className="flex flex-wrap items-center justify-center gap-2 mt-5">
-        <button
-          type="button"
-          onClick={() => {
-            onClose();
-            router.push("/templates");
-          }}
+        <a
+          href={templateUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          onClick={() => setNote("Made it in WhatsApp Manager? Press Sync from Meta to use it here.")}
           className="btn-primary text-sm"
         >
           <Plus className="w-4 h-4" />
           Create a template
-        </button>
+          <ExternalLink className="w-3.5 h-3.5" />
+        </a>
         <button
           type="button"
           disabled={pending}

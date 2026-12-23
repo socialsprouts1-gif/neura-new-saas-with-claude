@@ -2,23 +2,30 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Loader2, Pencil, Plus, RefreshCw, Trash2 } from "lucide-react";
+import { ChevronDown, ExternalLink, Loader2, Pencil, Plus, RefreshCw, Trash2 } from "lucide-react";
 import { removeTemplate, syncTemplates } from "@/app/(dashboard)/campaign-actions";
-import TemplateBuilder, { type TemplateTarget } from "./TemplateBuilder";
-import { specFromRow, type StoredTemplate } from "@/lib/template-spec";
+
+/** A WhatsApp Business Account templates can be made on, and its page in WhatsApp Manager. */
+export interface TemplateAccount {
+  wabaId: string;
+  label: string;
+  url: string;
+}
 
 /**
- * The two things this screen does besides list: submit a new template, and
- * pull Meta's verdict on the ones already submitted.
+ * Making a template happens in Meta's WhatsApp Manager — its editor shows
+ * the live preview and checks the sample values, and a template made there
+ * is the one Meta reviews. This screen opens it on the right account, then
+ * Sync pulls the result back in, approved or not.
  *
  * Sync exists because approval is asynchronous and Meta never calls back —
  * without it a template stays "pending" on screen hours after it went live.
  */
-export function TemplateToolbar({ numbers = [] }: { numbers?: TemplateTarget[] }) {
+export function TemplateToolbar({ accounts = [] }: { accounts?: TemplateAccount[] }) {
   const router = useRouter();
-  const [open, setOpen] = useState(false);
   const [note, setNote] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
+  const [choosing, setChoosing] = useState(false);
 
   const sync = () =>
     startTransition(async () => {
@@ -27,26 +34,61 @@ export function TemplateToolbar({ numbers = [] }: { numbers?: TemplateTarget[] }
       router.refresh();
     });
 
+  const opened = () => {
+    setChoosing(false);
+    setNote("Made it in WhatsApp Manager? Press Sync with Meta to bring it here.");
+  };
+
   return (
-    <>
-      <div className="flex flex-wrap items-center gap-2">
-        {note && <span className="text-xs text-white/50 mr-1 max-w-xs">{note}</span>}
-        <button type="button" onClick={sync} disabled={pending} className="btn-secondary text-sm">
-          {pending ? (
-            <Loader2 className="w-4 h-4 animate-spin" />
-          ) : (
-            <RefreshCw className="w-4 h-4" />
+    <div className="flex flex-wrap items-center gap-2">
+      {note && <span className="text-xs text-white/50 mr-1 max-w-xs">{note}</span>}
+      <button type="button" onClick={sync} disabled={pending} className="btn-secondary text-sm">
+        {pending ? <Loader2 className="w-4 h-4 animate-spin" /> : <RefreshCw className="w-4 h-4" />}
+        Sync with Meta
+      </button>
+
+      {accounts.length > 1 ? (
+        <div className="relative">
+          <button type="button" onClick={() => setChoosing((open) => !open)} className="btn-primary text-sm">
+            <Plus className="w-4 h-4" />
+            Create template
+            <ChevronDown className="w-3.5 h-3.5" />
+          </button>
+          {choosing && (
+            <div className="absolute right-0 top-full mt-2 z-20 w-72 rounded-2xl border border-white/12 bg-[var(--surface-1)] p-2 shadow-2xl">
+              <p className="px-2.5 pt-1 pb-2 text-[12px] text-white/45">
+                Which WhatsApp account is it for? It opens in Meta&apos;s WhatsApp Manager.
+              </p>
+              {accounts.map((account) => (
+                <a
+                  key={account.wabaId}
+                  href={account.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  onClick={opened}
+                  className="flex items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-sm hover:bg-white/6"
+                >
+                  <span className="truncate">{account.label}</span>
+                  <ExternalLink className="w-3.5 h-3.5 shrink-0 text-white/40" />
+                </a>
+              ))}
+            </div>
           )}
-          Sync with Meta
-        </button>
-        <button type="button" onClick={() => setOpen(true)} className="btn-primary text-sm">
+        </div>
+      ) : (
+        <a
+          href={accounts[0]?.url ?? "https://business.facebook.com/latest/whatsapp_manager/message_templates"}
+          target="_blank"
+          rel="noopener noreferrer"
+          onClick={opened}
+          className="btn-primary text-sm"
+        >
           <Plus className="w-4 h-4" />
           Create template
-        </button>
-      </div>
-
-      {open && <TemplateBuilder numbers={numbers} onClose={() => setOpen(false)} />}
-    </>
+          <ExternalLink className="w-3.5 h-3.5" />
+        </a>
+      )}
+    </div>
   );
 }
 
@@ -102,76 +144,43 @@ export function DeleteTemplateButton({ id, name }: { id: string; name: string })
 
 
 /**
- * Reopens a saved template in the builder.
- *
- * Every part of a template is stored separately for this reason, but until
- * now nothing mounted the builder with them: a template Meta refused could
- * only be deleted and retyped, which is the worst moment to lose the work.
+ * Opens a template in WhatsApp Manager, where Meta lets it be edited.
  *
  * Rendered twice per card — around the name, because that is what people
  * try to click, and as a pencil in the footer, because a name that opens
- * an editor is not discoverable on its own.
- *
- * "title" is the card heading: the same button, at the weight a card
- * heading needs. The old "name" variant drew it as monospace code, which
- * is right in a table of identifiers and wrong as the title of a card.
+ * something is not discoverable on its own.
  */
 export function EditTemplateButton({
-  template,
-  liveAtMeta,
+  name,
+  url,
   variant,
-  numbers = [],
 }: {
-  template: StoredTemplate;
-  liveAtMeta: boolean;
-  variant: "name" | "title" | "icon";
-  numbers?: TemplateTarget[];
+  name: string;
+  url: string;
+  variant: "title" | "icon";
 }) {
-  const [open, setOpen] = useState(false);
-
-  return (
-    <>
-      {variant === "title" ? (
-        <button
-          type="button"
-          onClick={() => setOpen(true)}
-          className="text-left block w-full group"
-          title={`Open ${template.name}`}
-        >
-          <span className="text-[15px] font-bold break-words group-hover:text-accent-ink transition-colors">
-            {template.name}
-          </span>
-        </button>
-      ) : variant === "name" ? (
-        <button
-          type="button"
-          onClick={() => setOpen(true)}
-          className="text-left group"
-          title={`Open ${template.name}`}
-        >
-          <code className="text-accent2-ink text-xs group-hover:underline underline-offset-2">
-            {template.name}
-          </code>
-        </button>
-      ) : (
-        <button
-          type="button"
-          onClick={() => setOpen(true)}
-          aria-label={`Edit ${template.name}`}
-          className="w-9 h-9 rounded-full grid place-items-center border border-white/12 text-white/45 hover:text-accent-ink hover:border-accent/40 transition-colors"
-        >
-          <Pencil className="w-3.5 h-3.5" />
-        </button>
-      )}
-
-      {open && (
-        <TemplateBuilder
-          initial={specFromRow(template)}
-          numbers={numbers}
-          liveAtMeta={liveAtMeta}
-          onClose={() => setOpen(false)}
-        />
-      )}
-    </>
+  return variant === "title" ? (
+    <a
+      href={url}
+      target="_blank"
+      rel="noopener noreferrer"
+      className="text-left block w-full group"
+      title={`Open ${name} in WhatsApp Manager`}
+    >
+      <span className="text-[15px] font-bold break-words group-hover:text-accent-ink transition-colors">
+        {name}
+      </span>
+    </a>
+  ) : (
+    <a
+      href={url}
+      target="_blank"
+      rel="noopener noreferrer"
+      aria-label={`Edit ${name} in WhatsApp Manager`}
+      title="Edit in WhatsApp Manager"
+      className="w-9 h-9 rounded-full grid place-items-center border border-white/12 text-white/45 hover:text-accent-ink hover:border-accent/40 transition-colors"
+    >
+      <Pencil className="w-3.5 h-3.5" />
+    </a>
   );
 }

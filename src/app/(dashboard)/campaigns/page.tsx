@@ -44,6 +44,7 @@ export default async function CampaignsPage({
   const numbers = (await listActiveConnections(supabase, orgId)).map((connection) => ({
     id: connection.id,
     label: optionLabel(connection),
+    wabaId: connection.wabaId,
   }));
 
   const [{ data: campaigns, error }, { data: templates }, { data: contacts }, { data: groups }] =

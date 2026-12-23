@@ -17,6 +17,8 @@ import {
 import { variableCount } from "@/lib/template-variables";
 import { resolveTemplateShape } from "@/lib/template-unpack";
 import { TemplateToolbar, DeleteTemplateButton, EditTemplateButton } from "./TemplateToolbar";
+import { templateManagerUrl } from "@/lib/meta-links";
+import { wabaOwners } from "@/lib/waba-owner";
 
 export default async function TemplatesPage() {
   const { orgId } = await requireFeature("campaigns");
@@ -45,12 +47,20 @@ export default async function TemplatesPage() {
     }
   }
 
-  const numbers = connections.map((connection) => ({
-    id: connection.id,
-    label: optionLabel(connection),
-    wabaId: connection.wabaId,
-    isDefault: connection.isDefault,
-  }));
+  // Each account's page in WhatsApp Manager, inside the portfolio that
+  // owns it — someone in two portfolios otherwise lands in the wrong one
+  // and sees no templates at all. The default number's account first.
+  const owners = await wabaOwners(supabase, orgId, connections);
+  const managerUrl = (wabaId: string | null | undefined) =>
+    templateManagerUrl(wabaId, wabaId ? owners.get(wabaId)?.owner?.id : null);
+  const accounts = [...connections]
+    .sort((a, b) => Number(b.isDefault) - Number(a.isDefault))
+    .filter((connection, index, all) => all.findIndex((other) => other.wabaId === connection.wabaId) === index)
+    .map((connection) => ({
+      wabaId: connection.wabaId,
+      label: accountLabels.get(connection.wabaId) ?? connection.wabaId,
+      url: managerUrl(connection.wabaId),
+    }));
 
   const approvedCount = all.filter((template) => template.status === "approved").length;
   const rejectedCount = all.filter((template) => template.status === "rejected").length;
@@ -60,7 +70,7 @@ export default async function TemplatesPage() {
       <PageHeader
         title="WhatsApp templates"
         subtitle="Pre-approved messages you can send outside the 24-hour window."
-        action={<TemplateToolbar numbers={numbers} />}
+        action={<TemplateToolbar accounts={accounts} />}
       />
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
@@ -92,7 +102,7 @@ export default async function TemplatesPage() {
           <h2 className="font-semibold mb-1">Connect a WhatsApp number first</h2>
           <p className="text-sm text-white/50 leading-relaxed">
             Templates live on your WhatsApp Business account. Connect a number under
-            Integrations and this screen will submit templates to Meta for you.
+            Integrations, then create templates in Meta&apos;s WhatsApp Manager and sync them here.
           </p>
         </Card>
       )}
@@ -122,10 +132,9 @@ export default async function TemplatesPage() {
                 <div className="flex items-start justify-between gap-3 mb-3">
                   <div className="min-w-0">
                     <EditTemplateButton
-                      template={template}
-                      liveAtMeta={Boolean(template.waba_template_id)}
+                      name={template.name}
+                      url={managerUrl(template.waba_id)}
                       variant="title"
-                      numbers={numbers}
                     />
                     <p className="text-[12px] text-white/40 mt-1 truncate">
                       {account ?? template.waba_id ?? "Account unknown"}
@@ -218,10 +227,9 @@ export default async function TemplatesPage() {
                     </span>
                   )}
                   <EditTemplateButton
-                    template={template}
-                    liveAtMeta={Boolean(template.waba_template_id)}
+                    name={template.name}
+                    url={managerUrl(template.waba_id)}
                     variant="icon"
-                    numbers={numbers}
                   />
                   <DeleteTemplateButton id={template.id} name={template.name} />
                 </div>
@@ -232,14 +240,14 @@ export default async function TemplatesPage() {
       ) : (
         <EmptyState
           title="No templates yet"
-          description="Create one here and it goes to Meta for review. Approval usually takes a few minutes; marketing templates can take a day."
+          description="Press Create template to make one in Meta's WhatsApp Manager, then Sync with Meta to bring it here. Approval usually takes a few minutes; marketing templates can take a day."
         />
       )}
 
       <p className="text-xs text-white/35 mt-4 max-w-2xl leading-relaxed">
-        Click a template&apos;s name to reopen it. Meta reviews every template and does not
-        notify us when the verdict lands — press Sync with Meta to pull the current status,
-        including templates created directly in WhatsApp Manager.
+        Templates are made and edited in Meta&apos;s WhatsApp Manager — click a name to open it
+        there. Meta does not tell us when it approves one, so press Sync with Meta to bring in new
+        templates and their current status.
       </p>
     </div>
   );

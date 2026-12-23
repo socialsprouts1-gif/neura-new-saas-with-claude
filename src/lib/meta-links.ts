@@ -17,12 +17,19 @@
 
 const MANAGER = "https://business.facebook.com/latest/whatsapp_manager";
 
-/** The Message templates page of one WhatsApp Business Account. */
-export function templateManagerUrl(wabaId?: string | null): string {
+/**
+ * The Message templates page of one WhatsApp Business Account. With the
+ * portfolio's id when known, so somebody in several business portfolios
+ * lands in the right one rather than the last one they used.
+ */
+export function templateManagerUrl(wabaId?: string | null, businessId?: string | null): string {
   const id = (wabaId ?? "").trim();
-  return id
-    ? `${MANAGER}/message_templates?asset_id=${encodeURIComponent(id)}`
-    : `${MANAGER}/message_templates`;
+  const business = (businessId ?? "").trim();
+  const params = [
+    business ? `business_id=${encodeURIComponent(business)}` : "",
+    id ? `asset_id=${encodeURIComponent(id)}` : "",
+  ].filter(Boolean);
+  return params.length ? `${MANAGER}/message_templates?${params.join("&")}` : `${MANAGER}/message_templates`;
 }
 
 /** The Flows page, which is what this app calls WhatsApp forms. */
@@ -86,4 +93,54 @@ export function templateHandoverFields(
     });
 
   return fields;
+}
+
+// --- who owns a WhatsApp account ----------------------------------------------
+
+/** The portfolio's own settings page for this WhatsApp account. */
+export function portfolioUrl(businessId: string, wabaId?: string | null): string {
+  const business = encodeURIComponent(businessId);
+  return wabaId
+    ? `https://business.facebook.com/settings/whatsapp-business-accounts/${encodeURIComponent(wabaId)}?business_id=${business}`
+    : `https://business.facebook.com/settings/?business_id=${business}`;
+}
+
+export interface BusinessRef {
+  id: string;
+  name: string | null;
+}
+
+export interface WabaOwner {
+  /** The WhatsApp Business Account's own name. */
+  wabaName: string | null;
+  /** The business portfolio that owns the account. */
+  owner: BusinessRef | null;
+  /** The business it is run on behalf of, when that is someone else. */
+  onBehalfOf: BusinessRef | null;
+}
+
+function businessRef(raw: unknown): BusinessRef | null {
+  if (!raw || typeof raw !== "object") return null;
+  const row = raw as Record<string, unknown>;
+  const id = typeof row.id === "string" || typeof row.id === "number" ? String(row.id) : "";
+  if (!id) return null;
+  return { id, name: typeof row.name === "string" && row.name.trim() ? row.name.trim() : null };
+}
+
+/**
+ * Meta's answer for ?fields=name,owner_business_info,on_behalf_of_business_info.
+ * Asked because a number can sit in a portfolio its owner has forgotten —
+ * one made during an old setup, or an agency's — and Business Suite only
+ * shows the portfolio you are currently in.
+ */
+export function readWabaOwner(raw: unknown): WabaOwner {
+  const row = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+  const owner = businessRef(row.owner_business_info);
+  const onBehalfOf = businessRef(row.on_behalf_of_business_info);
+  return {
+    wabaName: typeof row.name === "string" && row.name.trim() ? row.name.trim() : null,
+    owner,
+    // The same business twice says nothing; only a different one is worth a line.
+    onBehalfOf: onBehalfOf && onBehalfOf.id !== owner?.id ? onBehalfOf : null,
+  };
 }

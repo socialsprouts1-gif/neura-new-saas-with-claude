@@ -591,6 +591,16 @@ export async function getWabaDetails(
   return (await graph(`${wabaId}?fields=${fields}`, accessToken)) as WabaDetails;
 }
 
+/**
+ * Which business portfolio owns this WhatsApp account. Asked because a
+ * number can sit in a portfolio its owner has forgotten — one made during
+ * a past setup, or an agency's — and Business Suite only shows the
+ * portfolio you are currently in.
+ */
+export async function getWabaOwnerInfo(wabaId: string, accessToken: string): Promise<unknown> {
+  return graph(`${wabaId}?fields=name,owner_business_info,on_behalf_of_business_info`, accessToken);
+}
+
 /** One Meta app that receives this account's incoming messages. */
 export interface WebhookSubscriber {
   appId: string;
