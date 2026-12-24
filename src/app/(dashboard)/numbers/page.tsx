@@ -59,6 +59,19 @@ export default async function NumbersPage() {
     }
   }
 
+  // Two different portfolios with the same name — Meta's sign-up creates
+  // a fresh one easily — is how a number "goes missing": the owner looks
+  // in the "Neura studio" they know and it is in the other one. Only the
+  // portfolio ID tells them apart, so say so where it happens.
+  const idsByName = new Map<string, Set<string>>();
+  for (const owner of owners.values()) {
+    if (!owner?.owner?.name) continue;
+    const key = owner.owner.name.toLowerCase();
+    idsByName.set(key, (idsByName.get(key) ?? new Set()).add(owner.owner.id));
+  }
+  const sharesName = (owner: WabaOwner | null) =>
+    Boolean(owner?.owner?.name && (idsByName.get(owner.owner.name.toLowerCase())?.size ?? 0) > 1);
+
   const active = connections.filter((connection) => connection.status === "active");
 
   const needsAttention = connections.filter((connection) => connection.lastError).length;
@@ -153,7 +166,11 @@ export default async function NumbersPage() {
                     )}
                   </div>
 
-                  <PortfolioLine owner={owners.get(connection.wabaId) ?? null} wabaId={connection.wabaId} />
+                  <PortfolioLine
+                    owner={owners.get(connection.wabaId) ?? null}
+                    wabaId={connection.wabaId}
+                    sharedName={sharesName(owners.get(connection.wabaId) ?? null)}
+                  />
 
                   <div className="text-[12px] text-white/30 mt-2 font-mono">
                     WABA {connection.wabaId} · Number ID {connection.phoneNumberId}
@@ -225,9 +242,12 @@ export default async function NumbersPage() {
 function PortfolioLine({
   owner,
   wabaId,
+  sharedName,
 }: {
   owner: WabaOwner | null;
   wabaId: string;
+  /** Another number here is in a different portfolio with the same name. */
+  sharedName: boolean;
 }) {
   if (!owner?.owner) {
     return (
@@ -261,11 +281,23 @@ function PortfolioLine({
         </a>
       </div>
       <p className="text-[12px] text-white/45 mt-1 leading-relaxed">
-        Portfolio ID {owner.owner.id}
-        {owner.wabaName ? <> · WhatsApp account &ldquo;{owner.wabaName}&rdquo;</> : null}
+        Portfolio ID <span className="font-semibold text-white/70 tabular-nums">{owner.owner.id}</span>
+        {" · "}WhatsApp account ID <span className="tabular-nums">{wabaId}</span>
+        {owner.wabaName ? <> (&ldquo;{owner.wabaName}&rdquo;)</> : null}
         {owner.onBehalfOf ? (
           <> · run on behalf of {owner.onBehalfOf.name ?? owner.onBehalfOf.id}</>
         ) : null}
+      </p>
+      {sharedName && (
+        <p className="text-[12px] text-[#FACC15] mt-1.5 leading-relaxed">
+          Another number here is in a different portfolio with this same name. In Meta, check the
+          portfolio ID in the page address (business_id=…) matches the one above — if not, switch
+          portfolio from the name at the top left.
+        </p>
+      )}
+      <p className="text-[12px] text-white/35 mt-1.5 leading-relaxed">
+        Not in Meta&apos;s list? Search the WhatsApp account ID there, and check the portfolio ID in
+        the address matches.
       </p>
     </div>
   );
