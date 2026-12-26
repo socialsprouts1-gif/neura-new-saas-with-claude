@@ -1,4 +1,5 @@
 import type { MetadataRoute } from "next";
+import { currentBrand } from "@/lib/brand-server";
 
 // What a phone needs to treat this as an app.
 //
@@ -20,10 +21,16 @@ import type { MetadataRoute } from "next";
 // the app rather than a stripe above it. The background is the icon's
 // own backdrop, which is what the splash screen shows behind it.
 
-export default function manifest(): MetadataRoute.Manifest {
+export default async function manifest(): Promise<MetadataRoute.Manifest> {
+  // On an agency's address the installed app carries the agency's name.
+  // Reading the brand makes this file answer per request instead of once
+  // at build time, which is the point: one build serves every brand.
+  const brand = await currentBrand();
+  const name = brand ? [brand.name, brand.nameAccent].filter(Boolean).join(" ") : "";
+
   return {
-    name: "Neura Chat — WhatsApp & Instagram automation",
-    short_name: "Neura Chat",
+    name: name || "Neura Chat — WhatsApp & Instagram automation",
+    short_name: name || "Neura Chat",
     description:
       "Answer WhatsApp and Instagram automatically. Chatbots, an AI assistant, a shared inbox and campaigns, in one place.",
     id: "/dashboard",

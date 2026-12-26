@@ -2,6 +2,7 @@ import { requireOrg } from "@/lib/org";
 import { createClient } from "@/lib/supabase/server";
 import { loadSiteContent } from "@/lib/site-content-server";
 import { appBrand } from "@/lib/app-brand";
+import { currentBrand } from "@/lib/brand-server";
 import Sidebar from "./_components/Sidebar";
 import CommandPalette from "./_components/CommandPalette";
 import TopBar from "./_components/TopBar";
@@ -28,7 +29,8 @@ export default async function DashboardLayout({ children }: { children: React.Re
   // Read once here rather than in each of the three components that draw
   // it: the sidebar and the mobile drawer are client components, so every
   // one of them would otherwise be a separate query on every navigation.
-  const brand = appBrand((await loadSiteContent()).brand);
+  const [site, agency] = await Promise.all([loadSiteContent(), currentBrand()]);
+  const brand = appBrand(site.brand, Boolean(agency));
 
   // Whether a courier account is connected, for the nav entries that
   // need one. A shipping screen with nothing behind it is a screen where

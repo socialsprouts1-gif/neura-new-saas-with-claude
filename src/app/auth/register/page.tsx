@@ -2,7 +2,7 @@
 
 import { motion } from "framer-motion";
 import Link from "next/link";
-import AuthBrand from "@/components/AuthBrand";
+import AuthBrand, { authBrandName, useAuthBrand } from "@/components/AuthBrand";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
   ArrowLeft,
@@ -49,6 +49,8 @@ const perks = [
 
 function RegisterForm() {
   const router = useRouter();
+  const authBrand = useAuthBrand();
+  const productName = authBrandName(authBrand);
   // The plan chosen on the pricing page. Validated on the billing side
   // against the plans that exist — here it is only carried.
   const params = useSearchParams();
@@ -301,8 +303,8 @@ function RegisterForm() {
               <span className="gradient-text-green">your own Meta credentials</span>
             </h2>
             <p className="text-white/60 leading-relaxed">
-              Neura Chat connects straight to the Meta WhatsApp Cloud API — no third-party BSP in
-              between.
+              {productName} connects straight to the Meta WhatsApp Cloud API — no third-party BSP
+              in between.
             </p>
           </div>
 
@@ -318,7 +320,10 @@ function RegisterForm() {
           </div>
         </div>
 
-        <p className="text-xs text-white/30">© 2026 Neura Chat · A Neuraxine product</p>
+        <p className="text-xs text-white/30">
+          © 2026 {productName}
+          {!authBrand.agency && " · A Neuraxine product"}
+        </p>
       </div>
 
       {/* Right panel */}
@@ -368,7 +373,7 @@ function RegisterForm() {
                   ) : (
                     <>
                       <h1 className="text-2xl font-bold mb-2">Create your account</h1>
-                      <p className="text-white/50 text-sm">Spin up your Neura Chat organization</p>
+                      <p className="text-white/50 text-sm">Spin up your {productName} workspace</p>
                     </>
                   )}
                   {claimError && (

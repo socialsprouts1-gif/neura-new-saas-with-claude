@@ -18,9 +18,11 @@ export interface AuthBrandValue {
   name: string;
   nameAccent: string;
   logoUrl: string;
+  /** True on an agency's own address: no platform name or logo anywhere. */
+  agency: boolean;
 }
 
-const FALLBACK: AuthBrandValue = { name: "Neura", nameAccent: "Chat", logoUrl: "" };
+const FALLBACK: AuthBrandValue = { name: "Neura", nameAccent: "Chat", logoUrl: "", agency: false };
 
 const BrandContext = createContext<AuthBrandValue>(FALLBACK);
 
@@ -55,10 +57,16 @@ export default function AuthBrand({ size = 40 }: { size?: number }) {
         size={size}
         src={brand.logoUrl}
         alt={[name, accent].filter(Boolean).join(" ")}
+        letter={brand.agency ? name : undefined}
       />
       <span className="font-bold text-xl">
         {name} {accent && <span className="gradient-text-green">{accent}</span>}
       </span>
     </Link>
   );
+}
+
+/** The full product name as words, e.g. "Neura Chat" or the agency's. */
+export function authBrandName(brand: AuthBrandValue): string {
+  return [brand.name.trim(), brand.nameAccent.trim()].filter(Boolean).join(" ") || "Neura Chat";
 }

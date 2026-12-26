@@ -85,7 +85,12 @@ export const viewport: Viewport = {
 };
 
 export async function generateMetadata(): Promise<Metadata> {
-  const { brand } = await loadSiteContent();
+  const [{ brand }, agency] = await Promise.all([loadSiteContent(), currentBrand()]);
+
+  // On an agency's address nothing may name the platform: not the name
+  // under the icon on an iPhone home screen, and not the picture on a
+  // shared link. The agency's logo stands in, or nothing does.
+  const agencyName = agency ? [brand.name, brand.nameAccent].filter(Boolean).join(" ") : "";
 
   return {
     ...metadata,
@@ -94,13 +99,21 @@ export async function generateMetadata(): Promise<Metadata> {
     icons: brand.faviconUrl
       ? { icon: brand.faviconUrl, shortcut: brand.faviconUrl, apple: brand.faviconUrl }
       : metadata.icons,
+    ...(agency ? { appleWebApp: { ...APPLE_WEB_APP, title: agencyName } } : {}),
     openGraph: {
       ...metadata.openGraph,
       title: brand.siteTitle,
       description: brand.siteDescription,
+      ...(agency ? { images: brand.logoUrl ? [brand.logoUrl] : [] } : {}),
     },
   };
 }
+
+const APPLE_WEB_APP = {
+  capable: true,
+  title: "Neura Chat",
+  statusBarStyle: "default",
+} as const;
 
 const metadata: Metadata = {
   title: "Neura Chat — AI-Powered WhatsApp Automation Platform",
@@ -125,11 +138,7 @@ const metadata: Metadata = {
   // the status bar its own solid strip. "black-translucent" put white
   // clock text over a light top bar — unreadable — and slid the page up
   // underneath it.
-  appleWebApp: {
-    capable: true,
-    title: "Neura Chat",
-    statusBarStyle: "default",
-  },
+  appleWebApp: APPLE_WEB_APP,
   verification: {
     other: {
       "facebook-domain-verification": FACEBOOK_DOMAIN_VERIFICATION,

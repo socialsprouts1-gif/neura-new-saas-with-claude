@@ -16,6 +16,7 @@ export default function BrandMark({
   alt = "Neura Chat",
   className = "",
   plain = false,
+  letter,
 }: {
   size?: number;
   /** An uploaded logo URL. Blank or absent uses the bundled mark. */
@@ -29,8 +30,31 @@ export default function BrandMark({
    * what makes it legible.
    */
   plain?: boolean;
+  /**
+   * An agency's initial, drawn on a tile when it has no logo yet.
+   *
+   * Without it a white-label brand with no upload showed the platform's
+   * own mark, which tells every one of its customers whose product it
+   * really is. Leave it out for the platform's own brand.
+   */
+  letter?: string;
 }) {
   const uploaded = src?.trim();
+  const initial = letter?.trim().charAt(0).toUpperCase();
+
+  if (!uploaded && initial) {
+    return (
+      <span
+        className={`inline-grid place-items-center flex-shrink-0 bg-gradient-to-br from-accent to-accent2 text-[#FFFFFF] font-black leading-none ${className}`}
+        style={{ width: size, height: size, borderRadius: size * 0.3, fontSize: size * 0.52 }}
+        role="img"
+        aria-label={alt}
+      >
+        {initial}
+      </span>
+    );
+  }
+
   const source = uploaded || "/logo.svg";
 
   const image = (

@@ -2,7 +2,7 @@
 
 import { motion } from "framer-motion";
 import Link from "next/link";
-import AuthBrand from "@/components/AuthBrand";
+import AuthBrand, { authBrandName, useAuthBrand } from "@/components/AuthBrand";
 import { useRouter } from "next/navigation";
 import { Eye, EyeOff, ArrowRight, Loader2 } from "lucide-react";
 import { Suspense, useState, type FormEvent } from "react";
@@ -26,6 +26,7 @@ function CallbackError() {
 
 export default function LoginPage() {
   const router = useRouter();
+  const productName = authBrandName(useAuthBrand());
   const [showPassword, setShowPassword] = useState(false);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -102,7 +103,7 @@ export default function LoginPage() {
         <div className="glass-card p-8">
           <div className="text-center mb-8">
             <h1 className="text-2xl font-bold mb-2">Welcome back</h1>
-            <p className="text-white/50 text-sm">Sign in to your Neura Chat account</p>
+            <p className="text-white/50 text-sm">Sign in to your {productName} account</p>
           </div>
 
           <Suspense fallback={null}>

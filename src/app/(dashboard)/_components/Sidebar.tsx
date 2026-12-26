@@ -373,6 +373,7 @@ export function SidebarBrand({ brand }: { brand?: AppBrand }) {
         size={34}
         src={brand?.logoUrl}
         alt={[name, accent].filter(Boolean).join(" ")}
+        letter={brand?.agency ? name : undefined}
         plain
       />
       <div className="min-w-0">

@@ -14,13 +14,16 @@ export interface AppBrand {
   logoUrl: string;
   /** The small line under the name. Blank falls back to "Business inbox". */
   tagline: string;
+  /** An agency's brand: its initial stands in for a missing logo. */
+  agency?: boolean;
 }
 
-export function appBrand(brand: BrandContent): AppBrand {
+export function appBrand(brand: BrandContent, agency = false): AppBrand {
   return {
     name: brand.name,
     nameAccent: brand.nameAccent,
     logoUrl: brand.logoUrl,
     tagline: "",
+    agency,
   };
 }
