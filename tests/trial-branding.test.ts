@@ -70,3 +70,17 @@ test("the mark fits inside an interactive message with room to spare", () => {
   // means every button message from a free workspace goes out unmarked.
   assert.ok(BRAND_MARK.length < INTERACTIVE_BODY_LIMIT / 2, `${BRAND_MARK.length}`);
 });
+
+test("an agency's client carries the agency's name, never the platform's", async () => {
+  const { brandMarkFor, markName, BRAND_MARK } = await import("../src/lib/trial-branding.ts");
+  assert.equal(brandMarkFor(null), BRAND_MARK);
+  assert.equal(
+    brandMarkFor({ name: "ummclothing", nameAccent: "", domain: "ummclothing.in" }),
+    "This chatbot was created with ummclothing · ummclothing.in"
+  );
+  assert.equal(brandMarkFor({ name: "Acme", nameAccent: "Chat", domain: null }), "This chatbot was created with Acme Chat");
+  // A brand row that could not be read still never says Neura Chat.
+  assert.doesNotMatch(brandMarkFor({ name: "", domain: "" }), /neura/i);
+  assert.equal(markName(null), "Neura Chat");
+  assert.equal(markName({ name: "ummclothing" }), "ummclothing");
+});

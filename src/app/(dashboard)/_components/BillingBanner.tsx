@@ -2,6 +2,8 @@ import Link from "next/link";
 import { AlertTriangle, Clock } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import { billingState } from "@/lib/billing-state";
+import { markName } from "@/lib/trial-branding";
+import { markBrandFor } from "@/lib/trial-branding-server";
 
 /**
  * The one line that says whether this workspace still has time on it.
@@ -13,9 +15,12 @@ import { billingState } from "@/lib/billing-state";
  */
 export default async function BillingBanner({
   orgId,
+  brandId = null,
   isPlatformAdmin = false,
 }: {
   orgId: string;
+  /** The agency this workspace belongs to, whose name the banner uses. */
+  brandId?: string | null;
   /** Platform staff, whose own workspace is not a customer. */
   isPlatformAdmin?: boolean;
 }) {
@@ -25,6 +30,7 @@ export default async function BillingBanner({
   if (isPlatformAdmin) return null;
 
   let subscription = null;
+  let productName = "Neura Chat";
 
   try {
     const supabase = await createClient();
@@ -34,12 +40,13 @@ export default async function BillingBanner({
       .eq("org_id", orgId)
       .maybeSingle();
     subscription = data;
+    productName = markName(await markBrandFor(supabase, brandId));
   } catch {
     // Billing is not worth taking the app down for.
     return null;
   }
 
-  const state = billingState(subscription);
+  const state = billingState(subscription, new Date(), productName);
   if (!state.needsAttention) return null;
 
   const urgent = state.stage !== "trialing";

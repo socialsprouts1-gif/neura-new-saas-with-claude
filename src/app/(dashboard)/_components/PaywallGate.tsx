@@ -1,6 +1,7 @@
 import { createClient } from "@/lib/supabase/server";
 import { billingState } from "@/lib/billing-state";
-import { BRAND_MARK, brandingApplies } from "@/lib/trial-branding";
+import { brandMarkFor, brandingApplies, markName } from "@/lib/trial-branding";
+import { markBrandFor } from "@/lib/trial-branding-server";
 import { buildPricingTiers, type PlanRow } from "@/lib/pricing";
 import PaywallModal, { type PaywallPlan } from "./PaywallModal";
 import { plansFor } from "@/lib/agency";
@@ -64,7 +65,9 @@ async function loadWall(orgId: string, brandId: string | null): Promise<Wall | n
       .eq("org_id", orgId)
       .maybeSingle();
 
-    const state = billingState(subscription);
+    // The agency's name for an agency's client, in the text and the sample.
+    const markBrand = await markBrandFor(supabase, brandId);
+    const state = billingState(subscription, new Date(), markName(markBrand));
 
     // Only when there is nothing left to use. "trialing" and "active" are
     // the states where the banner is enough.
@@ -80,7 +83,7 @@ async function loadWall(orgId: string, brandId: string | null): Promise<Wall | n
       detail: state.detail,
       // Only where it is true: a lapsed payment is not marked, so showing
       // the line to somebody in that state would be a lie.
-      sample: brandingApplies(state.stage) ? BRAND_MARK : undefined,
+      sample: brandingApplies(state.stage) ? brandMarkFor(markBrand) : undefined,
       plans: tiers
         .filter((tier) => tier.monthlyCents !== null)
         .slice(0, 3)

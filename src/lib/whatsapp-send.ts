@@ -3,7 +3,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/types/database";
 import { resolveConnection } from "@/lib/connections";
 import { bodyLimitFor, brandBody } from "@/lib/trial-branding";
-import { orgShowsBranding } from "@/lib/trial-branding-server";
+import { orgBrandingMark } from "@/lib/trial-branding-server";
 import {
   MetaApiError,
   InvalidAccessTokenError,
@@ -160,9 +160,9 @@ export async function sendAndLogText({
   //
   // The branded text is what goes out AND what is logged, so the inbox
   // shows the operator exactly what their customer read.
-  const body = !skipBranding && (await orgShowsBranding(supabase, connection.orgId))
-    ? brandBody(rawBody, bodyLimitFor(useList || useButtons))
-    : rawBody;
+  // An agency's client carries the agency's name, not ours.
+  const mark = skipBranding ? null : await orgBrandingMark(supabase, connection.orgId);
+  const body = mark ? brandBody(rawBody, bodyLimitFor(useList || useButtons), mark) : rawBody;
 
   let waMessageId: string | null = null;
   try {

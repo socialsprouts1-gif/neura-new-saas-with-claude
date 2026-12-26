@@ -87,3 +87,12 @@ test("a trial with no end date does not pretend to know one", () => {
   assert.equal(state.needsAttention, false);
   assert.match(state.title, /free trial/i);
 });
+
+test("the trial message names the agency for an agency's client", async () => {
+  const { billingState } = await import("../src/lib/billing-state.ts");
+  const ended = { status: "trialing", current_period_end: "2020-01-01T00:00:00Z", plans: null };
+  assert.match(billingState(ended).detail, /Neura Chat line/);
+  const agency = billingState(ended, new Date(), "ummclothing");
+  assert.match(agency.detail, /ummclothing line/);
+  assert.doesNotMatch(agency.detail, /Neura/);
+});

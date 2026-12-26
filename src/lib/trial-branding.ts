@@ -18,6 +18,38 @@ import type { BillingStage } from "./billing-state.ts";
 /** What the end customer reads. Chosen by the business owner, not by us. */
 export const BRAND_MARK = "This chatbot was created with Neura Chat · neurachat.in";
 
+/** The agency a workspace was sold by, as much as the line needs. */
+export interface MarkBrand {
+  name: string;
+  nameAccent?: string | null;
+  domain?: string | null;
+}
+
+/** The name a reply line and the trial banner use: the agency's, or ours. */
+export function markName(brand: MarkBrand | null | undefined): string {
+  if (!brand) return "Neura Chat";
+  const name = [brand.name, brand.nameAccent ?? ""]
+    .map((part) => part.trim())
+    .filter(Boolean)
+    .join(" ");
+  // Never falls back to the platform's name for an agency's client: that
+  // line goes to the client's own customers, and naming the platform there
+  // is the one thing a white label must not do.
+  return name || brand.domain?.trim() || "this service";
+}
+
+/**
+ * The line itself, for a workspace.
+ *
+ * An agency's client carries the agency's name and address; everybody
+ * else carries ours.
+ */
+export function brandMarkFor(brand: MarkBrand | null | undefined): string {
+  if (!brand) return BRAND_MARK;
+  const domain = brand.domain?.trim();
+  return `This chatbot was created with ${markName(brand)}${domain ? ` · ${domain}` : ""}`;
+}
+
 /** Set off from the message so it never reads as part of the answer. */
 export const BRAND_SEPARATOR = "\n\n— ";
 

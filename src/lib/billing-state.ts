@@ -33,7 +33,12 @@ function daysBetween(now: Date, then: Date): number {
 
 export function billingState(
   subscription: SubscriptionRow | null | undefined,
-  now: Date = new Date()
+  now: Date = new Date(),
+  /**
+   * Whose name the reply line carries. An agency's client is told about
+   * the agency's line, never the platform's.
+   */
+  productName: string = "Neura Chat"
 ): BillingState {
   const planName = subscription?.plans?.name ?? null;
 
@@ -66,7 +71,7 @@ export function billingState(
         needsAttention: true,
         title: "Your free trial has ended",
         detail:
-          "Your chatbots and AI assistant are still answering, and every automated reply now carries a Neura Chat line. Choose a plan to take it off.",
+          `Your chatbots and AI assistant are still answering, and every automated reply now carries a ${productName} line. Choose a plan to take it off.`,
       };
     }
 
@@ -84,7 +89,7 @@ export function billingState(
             ? "Your free trial ends today"
             : `${daysLeft} day${daysLeft === 1 ? "" : "s"} left on your free trial`,
       detail:
-        "Nothing stops working when it ends. Your bots keep answering, with a Neura Chat line on every automated reply until you pick a plan.",
+        `Nothing stops working when it ends. Your bots keep answering, with a ${productName} line on every automated reply until you pick a plan.`,
     };
   }
 
@@ -110,7 +115,7 @@ export function billingState(
           ? "Your subscription was cancelled"
           : "Your subscription has expired",
       detail:
-        "Your bots are still answering, with a Neura Chat line on every automated reply. Choose a plan to take it off.",
+        `Your bots are still answering, with a ${productName} line on every automated reply. Choose a plan to take it off.`,
     };
   }
 

@@ -75,7 +75,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
           brand={brand}
           wallet={<WalletChip orgId={orgId} />}
         />
-        <BillingBanner orgId={orgId} isPlatformAdmin={isPlatformAdmin} />
+        <BillingBanner orgId={orgId} brandId={brandId} isPlatformAdmin={isPlatformAdmin} />
         <PaywallGate orgId={orgId} brandId={brandId} isPlatformAdmin={isPlatformAdmin} />
         {suspended && <SuspendedBanner reason={suspended.reason} />}
         <NumberAlertBanner orgId={orgId} />
