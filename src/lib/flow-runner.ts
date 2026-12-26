@@ -16,6 +16,7 @@ import {
   sectionsOf,
   triggerListensOn,
   triggerMatches,
+  waitForTypedAnswer,
   INLINE_DELAY_LIMIT_MS,
   type FlowVariables,
 } from "@/lib/flow-engine";
@@ -119,7 +120,16 @@ export async function resumeFrom(
   parkedNode: FlowNode,
   context: FlowContext,
   variables: FlowVariables
-): Promise<{ next: FlowNode | null; variables: FlowVariables; reask: string | null }> {
+): Promise<{
+  next: FlowNode | null;
+  variables: FlowVariables;
+  reask: string | null;
+  /** Stay parked and say nothing — see waitForTypedAnswer. */
+  hold?: boolean;
+}> {
+  if (waitForTypedAnswer(parkedNode, context.inboundText, context.buttonId)) {
+    return { next: null, variables, reask: null, hold: true };
+  }
   if (parkedNode.kind === "ask_question" || parkedNode.kind === "ask_location") {
     const answer =
       parkedNode.kind === "ask_location" ? context.inboundText || "shared" : context.inboundText;

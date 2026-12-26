@@ -414,7 +414,7 @@ export async function saveAssistantSettings(formData: FormData): Promise<ActionR
 export async function saveReplyAudience(
   kind: "assistant" | "chatbot",
   id: string,
-  input: { mode: string; numbers: string; tags: string[] }
+  input: { mode: string; numbers: string; tags: string[]; everywhere?: boolean }
 ): Promise<ActionResult> {
   const { orgId } = await requireOrg();
   const mode: AudienceMode = AUDIENCE_MODES.includes(input.mode as AudienceMode)
@@ -430,6 +430,31 @@ export async function saveReplyAudience(
 
   const supabase = await createClient();
   const change = { reply_audience: audience, updated_at: new Date().toISOString() };
+
+  // The same list on every chatbot and assistant in the workspace — what
+  // somebody means by "stop replying to my friends", who should not have
+  // to find each bot that might answer them.
+  if (input.everywhere) {
+    const [assistants, chatbots] = await Promise.all([
+      supabase.from("ai_assistants").update(change).eq("org_id", orgId).select("id"),
+      supabase.from("chatbot_flows").update(change).eq("org_id", orgId).select("id"),
+    ]);
+    const failed = assistants.error ?? chatbots.error;
+    if (failed) {
+      if (isMissingColumn(failed)) {
+        return { ok: false, error: "This starts working once the latest database update is run." };
+      }
+      return { ok: false, error: plainWriteError(failed) };
+    }
+    revalidatePath("/chatbot", "layout");
+    revalidatePath("/ai-assistant", "layout");
+    const bots = (assistants.data?.length ?? 0) + (chatbots.data?.length ?? 0);
+    return {
+      ok: true,
+      message: `Saved on all ${bots} chatbots and assistants. ${describeAudience(audience)}.`,
+    };
+  }
+
   const { error } =
     kind === "assistant"
       ? await supabase.from("ai_assistants").update(change).eq("id", id).eq("org_id", orgId)

@@ -7,7 +7,7 @@ import { ArrowLeft, Loader2 } from "lucide-react";
 import { toggleAiAssistant } from "@/app/(dashboard)/portal-actions";
 import type { AiAssistant, AssistantKnowledge } from "@/types/portal";
 import SettingsTab from "./SettingsTab";
-import { ReplyAudienceCard } from "@/components/ReplyAudience";
+import { ReplyAudienceCard, type OtherBot } from "@/components/ReplyAudience";
 import KnowledgeTab from "./KnowledgeTab";
 import RulesTab from "./RulesTab";
 import PersonaTab from "./PersonaTab";
@@ -24,6 +24,7 @@ export default function AssistantEditor({
   hasKey,
   drive,
   tags,
+  otherBots,
 }: {
   assistant: AiAssistant;
   knowledge: AssistantKnowledge[];
@@ -41,6 +42,8 @@ export default function AssistantEditor({
   drive: DriveConfig | null;
   /** Contact tags in use, for "who it replies to". */
   tags: string[];
+  /** The workspace's other live bots, and who each answers. */
+  otherBots: OtherBot[];
 }) {
   const router = useRouter();
   const [step, setStep] = useState<StepKey>("persona");
@@ -225,6 +228,7 @@ export default function AssistantEditor({
                 id={assistant.id}
                 saved={assistant.reply_audience}
                 tags={tags}
+                others={otherBots}
               />
               <SafetyTab assistant={assistant} />
             </div>

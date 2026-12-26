@@ -1,5 +1,5 @@
 import { notFound } from "next/navigation";
-import { workspaceTags } from "@/lib/contact-tags";
+import { otherBots, workspaceTags } from "@/lib/contact-tags";
 import { createClient } from "@/lib/supabase/server";
 import { requireFeature } from "@/lib/org";
 import { isAssistantConfigured } from "@/lib/ai-assistant";
@@ -75,6 +75,7 @@ export default async function AssistantEditorPage({
       // time so setting them needs no rebuild.
       drive={driveConfigFrom(process.env)}
       tags={await workspaceTags(supabase, orgId)}
+      otherBots={await otherBots(supabase, orgId, { kind: "assistant", id })}
     />
   );
 }

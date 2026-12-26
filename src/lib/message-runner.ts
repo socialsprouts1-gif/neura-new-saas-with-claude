@@ -645,6 +645,20 @@ async function tryGraphFlow(args: {
     if (flow && graph && parked) {
       const resumed = await resumeFrom(graph, parked, context, variables);
 
+      if (resumed.hold) {
+        // A file with no words while a question waits: stay on the
+        // question, send nothing, and do not let anything else answer.
+        return {
+          flowId: flow.id,
+          label: `${flow.name} · waiting for a typed answer`,
+          nodeId: parked.id,
+          nodeKind: parked.kind,
+          reply: null,
+          outcome: "skipped",
+          error: null,
+        };
+      }
+
       if (resumed.reask) {
         // The answer did not fit the question — ask again and stay parked.
         await sendTextMessage(

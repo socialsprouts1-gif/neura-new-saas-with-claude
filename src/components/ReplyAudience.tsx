@@ -18,6 +18,9 @@ import {
 
 type Kind = "assistant" | "chatbot";
 
+/** The workspace's other live bots, so it is plain which of them would still answer. */
+export type OtherBot = { kind: Kind; name: string; audience: unknown };
+
 const MODES: Array<{ key: AudienceMode; title: string; hint: string; icon: typeof Users }> = [
   { key: "everyone", title: "Everyone", hint: "Every person who messages", icon: Users },
   { key: "except", title: "Everyone except…", hint: "Skip friends, family or staff", icon: UserX },
@@ -29,12 +32,14 @@ function AudienceForm({
   id,
   saved,
   tags: knownTags,
+  others = [],
   onSaved,
 }: {
   kind: Kind;
   id: string;
   saved: unknown;
   tags: string[];
+  others?: OtherBot[];
   onSaved?: (audience: ReplyAudience) => void;
 }) {
   const start = readReplyAudience(saved);
@@ -49,6 +54,12 @@ function AudienceForm({
   const [newTag, setNewTag] = useState("");
   const [result, setResult] = useState<{ ok: boolean; text: string } | null>(null);
   const [pending, startTransition] = useTransition();
+  // Untouched, it follows the choice: a skip-list is nearly always meant
+  // for every bot (friends should hear from none of them); an only-list is
+  // usually one bot being tested.
+  const [everywhereChoice, setEverywhere] = useState<boolean | null>(null);
+  const everywhere = others.length > 0 && (everywhereChoice ?? mode === "except");
+  const [otherState, setOtherState] = useState(others);
 
   const parsed = useMemo(() => parseNumberList(numbers), [numbers]);
   const tagOptions = useMemo(() => {
@@ -69,11 +80,12 @@ function AudienceForm({
   const save = () =>
     startTransition(async () => {
       setResult(null);
-      const response = await saveReplyAudience(kind, id, { mode, numbers, tags });
+      const response = await saveReplyAudience(kind, id, { mode, numbers, tags, everywhere });
       if (response.ok) {
         const next = readReplyAudience({ mode, numbers: parsed, tags });
         setCurrent(next);
         onSaved?.(next);
+        if (everywhere) setOtherState((list) => list.map((bot) => ({ ...bot, audience: next })));
       }
       setResult({ ok: response.ok, text: (response.ok ? response.message : response.error) ?? "Saved." });
     });
@@ -184,6 +196,42 @@ function AudienceForm({
         </div>
       )}
 
+      {otherState.length > 0 && (
+        <div className="mt-6 rounded-2xl border border-white/10 bg-white/[0.03] p-4">
+          <label className="flex items-start gap-2.5 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={everywhere}
+              onChange={(event) => setEverywhere(event.target.checked)}
+              className="accent-[var(--accent)] w-4 h-4 mt-0.5"
+            />
+            <span>
+              <span className="block text-sm font-semibold">
+                Use this on all my chatbots and AI assistants
+              </span>
+              <span className="block text-[12px] text-white/45 mt-0.5">
+                Each one has its own list. Tick this so none of them replies to the people above.
+              </span>
+            </span>
+          </label>
+          <ul className="mt-3 space-y-1.5">
+            {otherState.slice(0, 8).map((bot, index) => {
+              const summary = describeAudience(readReplyAudience(bot.audience));
+              const open = summary === "Replies to everyone";
+              return (
+                <li key={`${bot.kind}-${index}`} className="flex flex-wrap items-baseline gap-x-2 text-[12.5px]">
+                  <span className="text-white/75 font-medium">{bot.name}</span>
+                  <span className="text-white/35">{bot.kind === "assistant" ? "AI assistant" : "Chatbot"}</span>
+                  <span className={open && mode !== "everyone" ? "text-[#FACC15]" : "text-white/45"}>
+                    · {summary}
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      )}
+
       <div className="flex flex-wrap items-center justify-end gap-3 mt-6 pt-5 border-t border-white/8">
         {result && (
           <p
@@ -209,7 +257,13 @@ function AudienceForm({
 }
 
 /** The card, for a page with room: the assistant editor. */
-export function ReplyAudienceCard(props: { kind: Kind; id: string; saved: unknown; tags: string[] }) {
+export function ReplyAudienceCard(props: {
+  kind: Kind;
+  id: string;
+  saved: unknown;
+  tags: string[];
+  others?: OtherBot[];
+}) {
   return (
     <section className="glass-card p-6">
       <div className="flex items-start gap-3 mb-5">
@@ -230,7 +284,13 @@ export function ReplyAudienceCard(props: { kind: Kind; id: string; saved: unknow
 }
 
 /** A button that opens the same settings, for a page without room: the chatbot builder. */
-export function ReplyAudienceButton(props: { kind: Kind; id: string; saved: unknown; tags: string[] }) {
+export function ReplyAudienceButton(props: {
+  kind: Kind;
+  id: string;
+  saved: unknown;
+  tags: string[];
+  others?: OtherBot[];
+}) {
   const [open, setOpen] = useState(false);
   const [audience, setAudience] = useState(() => readReplyAudience(props.saved));
   return (

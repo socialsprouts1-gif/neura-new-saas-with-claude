@@ -8,7 +8,7 @@ import type { FlowEdge, FlowNode } from "@/types/flow";
 import FlowBuilder from "./FlowBuilder";
 import BuiltBanner from "./BuiltBanner";
 import { ReplyAudienceButton } from "@/components/ReplyAudience";
-import { workspaceTags } from "@/lib/contact-tags";
+import { otherBots, workspaceTags } from "@/lib/contact-tags";
 
 export default async function FlowBuilderPage({
   params,
@@ -100,6 +100,7 @@ export default async function FlowBuilderPage({
           id={flow.id}
           saved={flow.reply_audience}
           tags={await workspaceTags(supabase, orgId)}
+          others={await otherBots(supabase, orgId, { kind: "chatbot", id: flow.id })}
         />
       </div>
 

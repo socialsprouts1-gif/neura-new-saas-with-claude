@@ -170,6 +170,21 @@ export function checkCondition(node: FlowNode, variables: FlowVariables): boolea
 }
 
 /** Validates an Ask node's answer against its expected shape. */
+/**
+ * A question waiting for a typed answer, and the customer sent a file,
+ * photo or sticker with no words. Nothing to judge, so nothing to say:
+ * re-asking on every one meant somebody sending thirteen documents got
+ * the same "Please share the requested details." thirteen times — each a
+ * paid message. The question is still on their screen; stay parked.
+ */
+export function waitForTypedAnswer(
+  node: FlowNode,
+  inboundText: string,
+  buttonId: string | null | undefined
+): boolean {
+  return node.kind === "ask_question" && !inboundText.trim() && !buttonId;
+}
+
 export function answerAccepted(node: FlowNode, answer: string): boolean {
   const trimmed = answer.trim();
   if (!trimmed) return false;
