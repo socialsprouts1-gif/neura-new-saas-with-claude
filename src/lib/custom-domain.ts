@@ -22,8 +22,8 @@ export interface DnsInstruction {
   note: string;
 }
 
-/** Vercel's address for a bare domain, when nothing better is known yet. */
-export const APEX_IP = "216.198.79.1";
+/** Vercel's address for a bare domain: the one its Domains page now recommends. */
+export const APEX_IP = "216.150.1.1";
 /** Vercel's address for a subdomain. */
 export const SUBDOMAIN_TARGET = "cname.vercel-dns.com";
 
