@@ -1,4 +1,5 @@
 import "server-only";
+import { forContact, type AudienceContact } from "@/lib/reply-audience";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { decryptToken } from "@/lib/crypto";
 import { maySend, recordSend, type LimitedConnection } from "@/lib/instagram-limits";
@@ -180,10 +181,15 @@ export async function handleDirectMessage(
   // generic FAQ hit on the same word.
   if (await runDirectAutomation(admin, connection, message, orgId)) return;
 
-  const resources = await loadResources(admin, orgId, conversation.id, {
-    flowId: conversation.bot_flow_id,
-    nodeId: conversation.bot_node_id,
-  });
+  const resources = await loadResources(
+    admin,
+    orgId,
+    conversation.id,
+    { flowId: conversation.bot_flow_id, nodeId: conversation.bot_node_id },
+    // Instagram contacts have no phone number, so only tags can leave
+    // someone off a bot here.
+    { waId: `ig:${message.fromId}`, tags: contact.tags ?? [] }
+  );
   const plan = planReply({ text: message.text, buttonId: null }, resources);
 
   let body: string | null = null;
@@ -288,10 +294,10 @@ async function upsertContact(
   admin: ReturnType<typeof createAdminClient>,
   orgId: string,
   igUserId: string
-): Promise<{ id: string; name: string | null } | null> {
+): Promise<{ id: string; name: string | null; tags?: string[] } | null> {
   const { data: existing } = await admin
     .from("contacts")
-    .select("id, name")
+    .select("id, name, tags")
     .eq("org_id", orgId)
     .eq("ig_user_id", igUserId)
     .maybeSingle();
@@ -300,7 +306,7 @@ async function upsertContact(
   const { data: created, error } = await admin
     .from("contacts")
     .insert({ org_id: orgId, wa_id: `ig:${igUserId}`, ig_user_id: igUserId })
-    .select("id, name")
+    .select("id, name, tags")
     .maybeSingle();
 
   if (error) {
@@ -308,7 +314,7 @@ async function upsertContact(
     if (error.code === POSTGRES_UNIQUE_VIOLATION) {
       const { data: raced } = await admin
         .from("contacts")
-        .select("id, name")
+        .select("id, name, tags")
         .eq("org_id", orgId)
         .eq("ig_user_id", igUserId)
         .maybeSingle();
@@ -363,7 +369,8 @@ async function loadResources(
   admin: ReturnType<typeof createAdminClient>,
   orgId: string,
   conversationId: string,
-  active: { flowId: string | null; nodeId: string | null }
+  active: { flowId: string | null; nodeId: string | null },
+  who: AudienceContact
 ): Promise<RunnerResources & { orgName: string; knowledge: AssistantKnowledge[] }> {
   // Only unpinned bots answer here.
   //
@@ -413,13 +420,14 @@ async function loadResources(
       .eq("direction", "inbound"),
   ]);
 
-  const flowRows = (flows.data ?? []) as ChatbotFlow[];
+  // Who each bot answers, as on WhatsApp.
+  const flowRows = forContact((flows.data ?? []) as ChatbotFlow[], who).allowed;
 
   return {
     flows: flowRows,
     faqs: (faqs.data ?? []) as FaqEntry[],
     automations: (automations.data ?? []) as AutomationFlow[],
-    assistants: (assistants.data ?? []) as AiAssistant[],
+    assistants: forContact((assistants.data ?? []) as AiAssistant[], who).allowed,
     knowledge: (knowledge.data ?? []) as AssistantKnowledge[],
     // The message that triggered this run is already stored, so a first
     // message means exactly one inbound row exists.

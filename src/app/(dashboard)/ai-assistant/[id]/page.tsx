@@ -1,4 +1,5 @@
 import { notFound } from "next/navigation";
+import { workspaceTags } from "@/lib/contact-tags";
 import { createClient } from "@/lib/supabase/server";
 import { requireFeature } from "@/lib/org";
 import { isAssistantConfigured } from "@/lib/ai-assistant";
@@ -73,6 +74,7 @@ export default async function AssistantEditorPage({
       // (they sit in every page that opens the picker), read at request
       // time so setting them needs no rebuild.
       drive={driveConfigFrom(process.env)}
+      tags={await workspaceTags(supabase, orgId)}
     />
   );
 }

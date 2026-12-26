@@ -1,4 +1,5 @@
 import "server-only";
+import { reachesContact, readReplyAudience } from "@/lib/reply-audience";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { graphOf, findNode } from "@/lib/flow-engine";
 import { runFlow, type FlowContext } from "@/lib/flow-runner";
@@ -97,11 +98,15 @@ async function resumeOne(
 ): Promise<boolean> {
   const [{ data: flow }, { data: contact }, { data: org }] = await Promise.all([
     supabase.from("chatbot_flows").select("*").eq("id", conversation.bot_flow_id!).maybeSingle(),
-    supabase.from("contacts").select("wa_id, name").eq("id", conversation.contact_id).maybeSingle(),
+    supabase.from("contacts").select("wa_id, name, tags").eq("id", conversation.contact_id).maybeSingle(),
     supabase.from("organizations").select("name").eq("id", conversation.org_id).maybeSingle(),
   ]);
 
   if (!flow || !contact) return false;
+  // Taken off this bot's list while the delay ran: the rest of it does not send.
+  if (!reachesContact(readReplyAudience((flow as ChatbotFlow).reply_audience), { waId: contact.wa_id, tags: contact.tags })) {
+    return false;
+  }
 
   const graph = graphOf(flow as ChatbotFlow);
   const start = findNode(graph, conversation.bot_resume_node_id!);

@@ -3544,3 +3544,12 @@ alter table public.ai_assistants
   add column if not exists media_library jsonb not null default '[]'::jsonb;
 
 notify pgrst, 'reload schema';
+
+-- 49-reply-audience.sql
+alter table public.ai_assistants
+  add column if not exists reply_audience jsonb not null default '{}'::jsonb;
+
+alter table public.chatbot_flows
+  add column if not exists reply_audience jsonb not null default '{}'::jsonb;
+
+notify pgrst, 'reload schema';

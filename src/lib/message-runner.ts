@@ -33,6 +33,7 @@ import { loadPhotoItems, sendItemPhotos, sendMediaSet } from "@/lib/assistant-ph
 import { readMediaLibrary, type MediaSet } from "@/lib/assistant-media";
 import { readingDelayMs, typingDelayMs, type PhotoItem } from "@/lib/human-chat";
 import { tryBooking } from "@/lib/appointment-bot";
+import { forContact } from "@/lib/reply-audience";
 
 // The execution half of the message runner. `reply-matcher.ts` decides what
 // to say; this decides whether to say it at all, sends it, moves the
@@ -204,7 +205,12 @@ export async function runInboundMessage(event: InboundEvent): Promise<void> {
     const plan = planReply({ text, buttonId }, resources);
 
     if (plan.kind === "none") {
-      await finish({ outcome: "skipped", matched_label: "Nothing matched" });
+      await finish({
+        outcome: "skipped",
+        matched_label: resources.skippedBots.length
+          ? `Not replied: this contact is set not to get replies from ${resources.skippedBots.join(", ")}`
+          : "Nothing matched",
+      });
       // Nothing matched, so nothing is parked — clear any stale flow state
       // rather than leaving the conversation pinned to an old node.
       await clearFlowState(supabase, event.conversationId, conversation);
@@ -767,7 +773,13 @@ async function loadResources(
   event: InboundEvent,
   conversation: ConversationState
 ): Promise<
-  RunnerResources & { orgName: string; knowledge: AssistantKnowledge[]; forms: SendableForm[] }
+  RunnerResources & {
+    orgName: string;
+    knowledge: AssistantKnowledge[];
+    forms: SendableForm[];
+    /** Bots that would have answered anyone else, but are set not to answer this contact. */
+    skippedBots: string[];
+  }
 > {
   // The number this message actually came in on, falling back to the
   // thread's own. Either way a bot pinned to this number is included.
@@ -782,6 +794,7 @@ async function loadResources(
     formsResult,
     orgResult,
     inboundCount,
+    contactResult,
   ] = await Promise.all([
       // A bot pinned to one number must not answer a message that arrived
       // on another. `connection_id is null` is "any number", which is what
@@ -834,15 +847,25 @@ async function loadResources(
         .select("id", { count: "exact", head: true })
         .eq("conversation_id", event.conversationId)
         .eq("direction", "inbound"),
+      // Their tags, for bots told to answer (or skip) contacts by tag.
+      supabase.from("contacts").select("tags").eq("id", event.contactId).maybeSingle(),
     ]);
 
-  const flows = (flowsResult.data ?? []) as ChatbotFlow[];
+  // Who each bot answers. Filtered here, once, so every path below —
+  // graph flows, a parked flow, the planner, handoff keywords — only ever
+  // sees the bots allowed to talk to this person. A friend on a bot's
+  // "except" list gets nothing from it, not even its welcome.
+  const who = { waId: event.contactWaId, tags: contactResult.data?.tags ?? [] };
+  const flowAudience = forContact((flowsResult.data ?? []) as ChatbotFlow[], who);
+  const assistantAudience = forContact((assistantsResult.data ?? []) as AiAssistant[], who);
+  const flows = flowAudience.allowed;
 
   return {
     flows,
     faqs: (faqsResult.data ?? []) as FaqEntry[],
     automations: (automationsResult.data ?? []) as AutomationFlow[],
-    assistants: (assistantsResult.data ?? []) as AiAssistant[],
+    assistants: assistantAudience.allowed,
+    skippedBots: [...flowAudience.skipped, ...assistantAudience.skipped],
     knowledge: (knowledgeResult.data ?? []) as AssistantKnowledge[],
     forms: (formsResult.data ?? []) as SendableForm[],
     // The message that triggered this run is already stored, so a first

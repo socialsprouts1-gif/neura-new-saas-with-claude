@@ -7,6 +7,7 @@ import { ArrowLeft, Loader2 } from "lucide-react";
 import { toggleAiAssistant } from "@/app/(dashboard)/portal-actions";
 import type { AiAssistant, AssistantKnowledge } from "@/types/portal";
 import SettingsTab from "./SettingsTab";
+import { ReplyAudienceCard } from "@/components/ReplyAudience";
 import KnowledgeTab from "./KnowledgeTab";
 import RulesTab from "./RulesTab";
 import PersonaTab from "./PersonaTab";
@@ -22,6 +23,7 @@ export default function AssistantEditor({
   forms,
   hasKey,
   drive,
+  tags,
 }: {
   assistant: AiAssistant;
   knowledge: AssistantKnowledge[];
@@ -37,6 +39,8 @@ export default function AssistantEditor({
   hasKey: boolean;
   /** Null until the platform's Google Drive connection is set up. */
   drive: DriveConfig | null;
+  /** Contact tags in use, for "who it replies to". */
+  tags: string[];
 }) {
   const router = useRouter();
   const [step, setStep] = useState<StepKey>("persona");
@@ -214,7 +218,17 @@ export default function AssistantEditor({
               />
             </div>
           )}
-          {step === "safety" && <SafetyTab assistant={assistant} />}
+          {step === "safety" && (
+            <div className="space-y-5">
+              <ReplyAudienceCard
+                kind="assistant"
+                id={assistant.id}
+                saved={assistant.reply_audience}
+                tags={tags}
+              />
+              <SafetyTab assistant={assistant} />
+            </div>
+          )}
           {step === "settings" && <RulesTab assistant={assistant} forms={forms} />}
         </div>
 

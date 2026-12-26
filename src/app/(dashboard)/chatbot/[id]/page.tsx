@@ -7,6 +7,8 @@ import { listConnections, optionLabel } from "@/lib/connections";
 import type { FlowEdge, FlowNode } from "@/types/flow";
 import FlowBuilder from "./FlowBuilder";
 import BuiltBanner from "./BuiltBanner";
+import { ReplyAudienceButton } from "@/components/ReplyAudience";
+import { workspaceTags } from "@/lib/contact-tags";
 
 export default async function FlowBuilderPage({
   params,
@@ -83,7 +85,7 @@ export default async function FlowBuilderPage({
 
   return (
     <div className="flex flex-col h-full min-h-0">
-      <div className="px-4 pt-4 flex-shrink-0">
+      <div className="px-4 pt-4 flex-shrink-0 flex flex-wrap items-center justify-between gap-2">
         <Link
           href="/chatbot"
           className="inline-flex items-center gap-1.5 text-xs text-white/45 hover:text-white/70"
@@ -91,6 +93,14 @@ export default async function FlowBuilderPage({
           <ArrowLeft className="w-3.5 h-3.5" />
           All bots
         </Link>
+        {/* Who it answers — friends and family on the business number
+            should not get the bot, nor cost a Meta charge. */}
+        <ReplyAudienceButton
+          kind="chatbot"
+          id={flow.id}
+          saved={flow.reply_audience}
+          tags={await workspaceTags(supabase, orgId)}
+        />
       </div>
 
       {built && (

@@ -67,6 +67,8 @@ export type AiAssistant = {
   can_send_photos?: boolean;
   /** Its own photos and videos, by name — see assistant-media. Absent until SQL part 48 runs. */
   media_library?: unknown;
+  /** Who it answers — see reply-audience. Absent until SQL part 49 runs, which means everyone. */
+  reply_audience?: unknown;
 
   // Agent rules — follow-up
   followup_enabled: boolean;
@@ -500,6 +502,8 @@ export type ChatbotFlow = {
   entry_node_id: string | null;
   is_active: boolean;
   version: number;
+  /** Who it answers — see reply-audience. Absent until SQL part 49 runs, which means everyone. */
+  reply_audience?: unknown;
   created_at: string;
   updated_at: string;
 };

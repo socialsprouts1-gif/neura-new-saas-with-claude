@@ -19,6 +19,14 @@ import { fetchedKind, knowledgeSource } from "@/lib/knowledge-import";
 import { documentText } from "@/lib/document-text";
 import { DRIVE_API, driveContentUrl, driveFileRole } from "@/lib/google-drive";
 import {
+  AUDIENCE_MODES,
+  audienceProblem,
+  describeAudience,
+  parseNumberList,
+  readReplyAudience,
+  type AudienceMode,
+} from "@/lib/reply-audience";
+import {
   MAX_FILES,
   MAX_SETS,
   driveFileId,
@@ -396,6 +404,46 @@ export async function saveAssistantSettings(formData: FormData): Promise<ActionR
   revalidatePath(`/ai-assistant/${id}`);
   revalidatePath("/ai-assistant");
   return { ok: true, message: keyNote ?? "Assistant saved." };
+}
+
+/**
+ * Who a chatbot or an assistant answers: everyone, everyone except a
+ * list, or only a list. Saved on its own, so it never disturbs the rest
+ * of either editor's settings.
+ */
+export async function saveReplyAudience(
+  kind: "assistant" | "chatbot",
+  id: string,
+  input: { mode: string; numbers: string; tags: string[] }
+): Promise<ActionResult> {
+  const { orgId } = await requireOrg();
+  const mode: AudienceMode = AUDIENCE_MODES.includes(input.mode as AudienceMode)
+    ? (input.mode as AudienceMode)
+    : "everyone";
+  const audience = readReplyAudience({
+    mode,
+    numbers: parseNumberList(input.numbers ?? ""),
+    tags: Array.isArray(input.tags) ? input.tags : [],
+  });
+  const problem = audienceProblem(audience);
+  if (problem) return { ok: false, error: problem };
+
+  const supabase = await createClient();
+  const change = { reply_audience: audience, updated_at: new Date().toISOString() };
+  const { error } =
+    kind === "assistant"
+      ? await supabase.from("ai_assistants").update(change).eq("id", id).eq("org_id", orgId)
+      : await supabase.from("chatbot_flows").update(change).eq("id", id).eq("org_id", orgId);
+
+  if (error) {
+    if (isMissingColumn(error)) {
+      return { ok: false, error: "This starts working once the latest database update is run." };
+    }
+    return { ok: false, error: plainWriteError(error) };
+  }
+  revalidatePath(kind === "assistant" ? `/ai-assistant/${id}` : `/chatbot/${id}`);
+  if (kind === "chatbot") revalidatePath("/chatbot");
+  return { ok: true, message: `Saved. ${describeAudience(audience)}.` };
 }
 
 /**

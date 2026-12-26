@@ -33,7 +33,7 @@ export const STEPS = [
   {
     key: "safety",
     label: "Safety",
-    hint: "When to stop and fetch a human",
+    hint: "Who it replies to, and when to fetch a human",
   },
   {
     key: "settings",
