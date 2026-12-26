@@ -76,6 +76,22 @@ export async function saveBrand(formData: FormData): Promise<ActionResult & { id
 
   const admin = createAdminClient();
 
+  // Name the brand that is in the way. "Another brand uses that domain"
+  // reads like a DNS problem; it is only ever a row in this list.
+  if (domain) {
+    const { data: holder } = await admin.from("brands").select("id, name").eq("domain", domain).maybeSingle();
+    if (holder && holder.id !== id) {
+      return {
+        ok: false,
+        error: `Your brand “${holder.name}” already has ${domain}. Edit that brand instead, or clear its Custom domain, save it, then try again.`,
+      };
+    }
+  }
+  const { data: slugHolder } = await admin.from("brands").select("id, name").eq("slug", slug).maybeSingle();
+  if (slugHolder && slugHolder.id !== id) {
+    return { ok: false, error: `Your brand “${slugHolder.name}” already uses the short name ${slug}. Pick another.` };
+  }
+
   const row = {
     slug,
     name,
