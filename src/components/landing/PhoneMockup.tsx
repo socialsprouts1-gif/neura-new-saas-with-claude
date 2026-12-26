@@ -13,12 +13,20 @@
 // and must not follow one.
 
 import { WhatsAppGlyph } from "./BrandGlyphs";
+import { DEFAULT_LANDING, splitLines, splitParts, type PreviewContent } from "@/lib/landing-content";
 
-const PLANS = [
-  { name: "Starter", price: "$29/mo", note: "Perfect for small businesses", tint: "#25D366" },
-  { name: "Growth", price: "$79/mo", note: "For growing teams", tint: "#7C3AED" },
-  { name: "Pro", price: "$149/mo", note: "For advanced automation", tint: "#2563EB" },
-];
+const TINTS = ["#25D366", "#7C3AED", "#2563EB", "#C026D3"];
+
+/** "Name | note | price" lines as the plan rows in the list message. */
+function plansFrom(text: string) {
+  return splitLines(text)
+    .slice(0, 4)
+    .map((line, i) => {
+      const [name = "", note = "", price = ""] = splitParts(line);
+      return { name, note, price, tint: TINTS[i % TINTS.length] };
+    })
+    .filter((plan) => plan.name);
+}
 
 /** Two ticks, blue — WhatsApp for "read", and the detail everyone knows. */
 function ReadReceipt() {
@@ -60,20 +68,20 @@ function StatusBar() {
   );
 }
 
-function ChatHeader() {
+function ChatHeader({ name }: { name: string }) {
   return (
     <div className="flex items-center gap-2.5 px-3 py-2.5 bg-[#F6F5F3] border-b border-black/5">
       <svg viewBox="0 0 24 24" className="w-5 h-5 text-[#54656F] shrink-0" fill="none" aria-hidden="true">
         <path d="M15 5l-7 7 7 7" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
       </svg>
 
-      <span className="w-9 h-9 rounded-full bg-gradient-to-br from-[#7C3AED] to-[#C026D3] flex items-center justify-center text-[#FFFFFF] text-[15px] font-bold shrink-0">
-        N
+      <span className="w-9 h-9 rounded-full bg-gradient-to-br from-accent to-accent2 flex items-center justify-center text-[#FFFFFF] text-[15px] font-bold shrink-0">
+        {name.trim().charAt(0).toUpperCase() || "N"}
       </span>
 
       <div className="flex-1 min-w-0">
         <div className="flex items-center gap-1">
-          <span className="text-[15px] font-semibold text-[#111B21] leading-tight">NeuraChat</span>
+          <span className="text-[15px] font-semibold text-[#111B21] leading-tight truncate min-w-0">{name}</span>
           {/* The verified tick. On a business account this is the badge a
               customer looks for, so the mock-up would be lying without it. */}
           <svg viewBox="0 0 20 20" className="w-3.5 h-3.5 shrink-0" aria-hidden="true">
@@ -87,9 +95,8 @@ function ChatHeader() {
         <span className="text-[11.5px] text-[#667781] leading-tight">Online</span>
       </div>
 
-      <svg viewBox="0 0 24 24" className="w-[19px] h-[19px] text-[#54656F]" fill="currentColor" aria-hidden="true">
-        <path d="M3.5 6.5h11a1.5 1.5 0 0 1 1.5 1.5v8a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 2 16V8a1.5 1.5 0 0 1 1.5-1.5M17.5 9.8l3.4-2.2c.5-.3 1.1.05 1.1.63v7.54c0 .58-.6.93-1.1.63l-3.4-2.2z" />
-      </svg>
+      {/* Only the call button, not video as well: the business name is
+          what this header is for, and it needs the room. */}
       <svg viewBox="0 0 24 24" className="w-[17px] h-[17px] text-[#54656F]" fill="currentColor" aria-hidden="true">
         <path d="M6.6 10.8a15.1 15.1 0 0 0 6.6 6.6l2.2-2.2c.27-.27.67-.36 1.02-.24 1.12.37 2.33.57 3.58.57.55 0 1 .45 1 1V20c0 .55-.45 1-1 1C10.4 21 3 13.6 3 4.5c0-.55.45-1 1-1h3.5c.55 0 1 .45 1 1 0 1.25.2 2.46.57 3.58.12.35.03.75-.24 1.02z" />
       </svg>
@@ -102,7 +109,15 @@ function ChatHeader() {
   );
 }
 
-export default function PhoneMockup() {
+export default function PhoneMockup({
+  content = DEFAULT_LANDING.preview,
+  name = "NeuraChat",
+}: {
+  content?: PreviewContent;
+  /** The business in the chat header. */
+  name?: string;
+}) {
+  const PLANS = plansFrom(content.plans);
   return (
     <div className="relative w-[288px] shrink-0">
       {/* The handset. The bezel is a gradient rather than a flat grey so the
@@ -123,14 +138,14 @@ export default function PhoneMockup() {
           </div>
 
           <StatusBar />
-          <ChatHeader />
+          <ChatHeader name={name} />
 
           <div className="wa-wallpaper px-2.5 py-3 space-y-2">
             {/* Incoming */}
             <div className="max-w-[82%]">
               <div className="relative bg-[#FFFFFF] rounded-lg rounded-tl-none px-2.5 py-1.5 shadow-[0_1px_1px_rgba(11,20,26,0.13)]">
                 <p className="text-[12.5px] leading-[1.35] text-[#111B21]">
-                  Hi 👋 I&apos;m your AI assistant from NeuraChat. How can I help you today?
+                  {content.greeting}
                 </p>
                 <span className="block text-right text-[10px] text-[#667781] mt-0.5 leading-none">
                   9:41 AM
@@ -142,7 +157,7 @@ export default function PhoneMockup() {
             <div className="max-w-[82%] ml-auto">
               <div className="relative bg-[#D9FDD3] rounded-lg rounded-tr-none px-2.5 py-1.5 shadow-[0_1px_1px_rgba(11,20,26,0.13)]">
                 <p className="text-[12.5px] leading-[1.35] text-[#111B21]">
-                  I&apos;d like to know more about your pricing plans.
+                  {content.question}
                 </p>
                 <span className="flex items-center justify-end gap-1 text-[10px] text-[#667781] mt-0.5 leading-none">
                   9:42 AM
@@ -157,7 +172,7 @@ export default function PhoneMockup() {
             <div className="max-w-[95%]">
               <div className="bg-[#FFFFFF] rounded-lg rounded-tl-none px-2.5 py-2 shadow-[0_1px_1px_rgba(11,20,26,0.13)]">
                 <p className="text-[12.5px] leading-[1.35] text-[#111B21] mb-1.5">
-                  Sure! Here are our plans:
+                  {content.answer}
                 </p>
 
                 <div className="space-y-1">
@@ -188,7 +203,7 @@ export default function PhoneMockup() {
                 </div>
 
                 <p className="text-[12.5px] leading-[1.35] text-[#111B21] mt-1.5">
-                  Which plan interests you?
+                  {content.closing}
                 </p>
                 <span className="block text-right text-[10px] text-[#667781] mt-0.5 leading-none">
                   9:42 AM

@@ -4,6 +4,7 @@ import { motion } from "framer-motion";
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import BrandLogo from "@/components/ui/BrandLogo";
+import { DEFAULT_LANDING, type IntegrationsContent } from "@/lib/landing-content";
 
 // Every tile here was an emoji — 💬 for WhatsApp, 🛍️ for Shopify, 🧠 for
 // Claude. Emoji render differently on every operating system, carry none
@@ -31,7 +32,12 @@ const integrations = [
   { name: "Webhooks", slug: "webhooks", color: "#7C3AED", note: "Anything else" },
 ];
 
-export default function Integrations() {
+export default function Integrations({
+  content = DEFAULT_LANDING.integrations,
+}: {
+  content?: IntegrationsContent;
+}) {
+  if (!content.show) return null;
   return (
     <section id="integrations" className="relative py-24 lg:py-28 overflow-hidden">
       <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[760px] h-[440px] rounded-full pointer-events-none soft-glow"
@@ -45,13 +51,14 @@ export default function Integrations() {
           transition={{ duration: 0.6 }}
           className="text-center space-y-4 mb-14"
         >
-          <span className="section-badge">Integrations</span>
+          {content.badge && <span className="section-badge">{content.badge}</span>}
           <h2 className="text-4xl md:text-5xl font-bold tracking-tight">
-            Connects with your <span className="gradient-text-green">entire stack</span>
+            {content.title}{" "}
+            <span className="gradient-text-green">{content.titleAccent}</span>
           </h2>
-          <p className="text-lg text-white/60 max-w-xl mx-auto">
-            Native integrations with the tools you already use. Plus 6,000+ more via Zapier.
-          </p>
+          {content.subtitle && (
+            <p className="text-lg text-white/60 max-w-xl mx-auto">{content.subtitle}</p>
+          )}
         </motion.div>
 
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-4">
@@ -83,13 +90,15 @@ export default function Integrations() {
           transition={{ duration: 0.6, delay: 0.25 }}
           className="text-center mt-12"
         >
-          <p className="text-white/55 text-sm mb-5">
-            Plus 6,000+ more tools via Zapier, and a REST API for everything else.
-          </p>
-          <Link href="/auth/register" className="btn-secondary text-sm py-2.5 px-6">
-            Start connecting
-            <ArrowRight className="w-4 h-4" />
-          </Link>
+          {content.footnote && (
+            <p className="text-white/55 text-sm mb-5">{content.footnote}</p>
+          )}
+          {content.buttonLabel && (
+            <Link href="/auth/register" className="btn-secondary text-sm py-2.5 px-6">
+              {content.buttonLabel}
+              <ArrowRight className="w-4 h-4" />
+            </Link>
+          )}
         </motion.div>
       </div>
     </section>

@@ -14,6 +14,7 @@ import {
   Ticket,
   Users,
   Wallet,
+  PanelsTopLeft,
 } from "lucide-react";
 
 // The agency's own admin panel: the platform owner's panel, cut down to
@@ -45,6 +46,7 @@ export const AGENCY_SECTIONS = [
   {
     label: "Your brand",
     items: [
+      { icon: PanelsTopLeft, label: "Website", href: "/agency/website" },
       { icon: Palette, label: "Brand and domain", href: "/agency/brand" },
       { icon: ReceiptText, label: "Your bill", href: "/agency/bill" },
     ],

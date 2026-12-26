@@ -29,6 +29,7 @@ export function toBrandRow(row: Record<string, unknown>): BrandRow {
     logoUrl: String(row.logo_url ?? ""),
     faviconUrl: String(row.favicon_url ?? ""),
     accentHex: String(row.accent_hex ?? ""),
+    accent2Hex: String(row.accent2_hex ?? ""),
     siteTitle: String(row.site_title ?? ""),
     siteDescription: String(row.site_description ?? ""),
     supportEmail: String(row.support_email ?? ""),

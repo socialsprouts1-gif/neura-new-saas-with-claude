@@ -1,23 +1,39 @@
 import Link from "next/link";
 import BrandWordmark from "./BrandWordmark";
 import { DEFAULT_BRAND, brandName, type BrandContent } from "@/lib/site-content";
-import { Share2, Link2, GitFork, PlaySquare, ArrowRight } from "lucide-react";
+import { ArrowRight } from "lucide-react";
 import { DEFAULT_TRIAL_DAYS } from "@/lib/trial";
+import { DEFAULT_LANDING, splitLinks, withDays, type FooterContent } from "@/lib/landing-content";
+import { whatsappHref } from "@/lib/whatsapp-link";
 
-const footerLinks = {
-  Product: ["Features", "Pricing", "Integrations", "Changelog", "Roadmap", "Status"],
-  Solutions: ["Ecommerce", "Agencies", "Coaching", "Healthcare", "Real Estate", "Education"],
-  Resources: ["Documentation", "API Reference", "Blog", "Case Studies", "Templates", "Help Center"],
-  Company: ["About", "Careers", "Partners", "Press", "Contact", "Legal"],
+// Tailwind only ships classes it can see written out, so the grid width
+// for each possible number of link columns is spelled here in full.
+const GRID: Record<number, string> = {
+  0: "md:grid-cols-2",
+  1: "md:grid-cols-3",
+  2: "md:grid-cols-4",
+  3: "md:grid-cols-5",
+  4: "md:grid-cols-6",
 };
 
 export default function Footer({
   brand = DEFAULT_BRAND,
   trialDays = DEFAULT_TRIAL_DAYS,
+  content = DEFAULT_LANDING.footer,
 }: {
   brand?: BrandContent;
   trialDays?: number;
+  content?: FooterContent;
 }) {
+  const columns = content.columns
+    .filter((column) => column.title.trim() || column.links.trim())
+    .slice(0, 4);
+  const socials = splitLinks(content.socials).filter((link) => link.href !== "#");
+  const demoHref = whatsappHref(
+    brand.whatsappNumber,
+    `Hi! I'd like a demo of ${brandName(brand)}.`
+  );
+
   return (
     <footer className="relative border-t border-white/8 pt-20 pb-10 overflow-hidden">
       {/* Background */}
@@ -32,84 +48,75 @@ export default function Footer({
           <div className="absolute inset-0 bg-gradient-to-r from-accent/5 via-transparent to-accent2/5" />
           <div className="relative">
             <h3 className="text-3xl md:text-4xl font-bold mb-3">
-              Ready to automate your{" "}
-              <span className="gradient-text-green">WhatsApp growth?</span>
+              {content.ctaTitle}{" "}
+              <span className="gradient-text-green">{content.ctaTitleAccent}</span>
             </h3>
-            <p className="text-white/60 mb-8 max-w-lg mx-auto">
-              Connect your own WhatsApp number, keep your own data, and let the
-              AI handle the repetitive half of every conversation.
-            </p>
+            {content.ctaText && (
+              <p className="text-white/60 mb-8 max-w-lg mx-auto">{content.ctaText}</p>
+            )}
             <div className="flex flex-wrap gap-4 justify-center">
-              <Link href="/auth/register" data-track="footer:trial" className="btn-primary px-8 py-3.5">
-                Start {trialDays}-day free trial
-                <ArrowRight className="w-4 h-4" />
-              </Link>
-              <Link href="#" className="btn-secondary px-8 py-3.5">
-                Book a Demo
-              </Link>
+              {content.ctaButton.trim() && (
+                <Link href="/auth/register" data-track="footer:trial" className="btn-primary px-8 py-3.5">
+                  {withDays(content.ctaButton, trialDays)}
+                  <ArrowRight className="w-4 h-4" />
+                </Link>
+              )}
+              {demoHref && content.ctaSecondButton.trim() && (
+                <a
+                  href={demoHref}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="btn-secondary px-8 py-3.5"
+                >
+                  {content.ctaSecondButton}
+                </a>
+              )}
             </div>
           </div>
         </div>
 
         {/* Main footer grid */}
-        <div className="grid grid-cols-2 md:grid-cols-6 gap-8 mb-12">
+        <div className={`grid grid-cols-2 ${GRID[columns.length]} gap-8 mb-12`}>
           {/* Brand */}
           <div className="col-span-2">
             <Link href="/" className="inline-block mb-4">
               <BrandWordmark brand={brand} size={34} />
             </Link>
-            <p className="text-sm text-white/50 leading-relaxed mb-6 max-w-xs">
-              The most powerful AI-powered WhatsApp automation platform for modern businesses.
-            </p>
+            {content.tagline && (
+              <p className="text-sm text-white/50 leading-relaxed mb-6 max-w-xs">{content.tagline}</p>
+            )}
 
-            {/* Newsletter */}
-            <div className="flex gap-2">
-              <input
-                type="email"
-                placeholder="your@email.com"
-                className="flex-1 bg-white/5 border border-white/10 rounded-lg px-3 py-2 text-sm text-white placeholder-white/30 focus:outline-none focus:border-accent/40"
-              />
-              <button className="btn-primary text-sm py-2 px-3">
-                <ArrowRight className="w-4 h-4" />
-              </button>
-            </div>
-
-            {/* Social */}
-            <div className="flex gap-3 mt-6">
-              {/* Keyed by href, and every href was "#" — four identical
-                  keys, which React warned about on every render. They also
-                  need real destinations before launch; an icon that goes
-                  nowhere is worse than no icon. */}
-              {[
-                { icon: Share2, href: "#", label: "Share" },
-                { icon: Link2, href: "#", label: "Website" },
-                { icon: GitFork, href: "#", label: "Community" },
-                { icon: PlaySquare, href: "#", label: "Watch a demo" },
-              ].map(({ icon: Icon, href, label }) => (
-                <a
-                  key={label}
-                  href={href}
-                  aria-label={label}
-                  className="w-9 h-9 rounded-lg bg-white/5 border border-white/10 flex items-center justify-center hover:border-accent/30 hover:bg-accent/5 transition-all"
-                >
-                  <Icon className="w-4 h-4 text-white/60" />
-                </a>
-              ))}
-            </div>
+            {/* Only the profiles somebody has actually given an address
+                for. An icon that goes nowhere is worse than no icon. */}
+            {socials.length > 0 && (
+              <div className="flex flex-wrap gap-2 mt-6">
+                {socials.map((link, i) => (
+                  <a
+                    key={`${i}-${link.href}`}
+                    href={link.href}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="px-3 py-1.5 rounded-lg bg-white/5 border border-white/10 text-xs font-medium text-white/60 hover:border-accent/30 hover:bg-accent/5 hover:text-accent-ink transition-all"
+                  >
+                    {link.label}
+                  </a>
+                ))}
+              </div>
+            )}
           </div>
 
           {/* Links */}
-          {Object.entries(footerLinks).map(([category, links]) => (
-            <div key={category}>
-              <h4 className="text-sm font-semibold mb-4 text-white">{category}</h4>
+          {columns.map((column, i) => (
+            <div key={`${i}-${column.title}`}>
+              <h4 className="text-sm font-semibold mb-4 text-white">{column.title}</h4>
               <ul className="space-y-2.5">
-                {links.map((link) => (
-                  <li key={link}>
+                {splitLinks(column.links).map((link, j) => (
+                  <li key={`${j}-${link.label}`}>
                     <a
-                      href="#"
+                      href={link.href}
                       className="text-sm text-white/50 hover:text-accent-ink transition-colors"
                     >
-                      {link}
+                      {link.label}
                     </a>
                   </li>
                 ))}
@@ -141,10 +148,14 @@ export default function Footer({
               </Link>
             ))}
           </div>
-          <div className="flex items-center gap-2">
-            <span className="w-2 h-2 rounded-full bg-accent animate-pulse" />
-            <span className="text-xs text-white/40">All systems operational</span>
-          </div>
+          {content.statusText.trim() ? (
+            <div className="flex items-center gap-2">
+              <span className="w-2 h-2 rounded-full bg-accent animate-pulse" />
+              <span className="text-xs text-white/40">{content.statusText}</span>
+            </div>
+          ) : (
+            <span />
+          )}
         </div>
       </div>
     </footer>

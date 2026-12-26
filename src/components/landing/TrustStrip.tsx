@@ -10,6 +10,7 @@
 // it answers "will this work with what I already have".
 
 import { motion } from "framer-motion";
+import { DEFAULT_LANDING, type TrustContent } from "@/lib/landing-content";
 import {
   ShopifyGlyph,
   WordPressGlyph,
@@ -28,7 +29,12 @@ const PLATFORMS = [
   { name: "Razorpay", Glyph: RazorpayGlyph },
 ];
 
-export default function TrustStrip() {
+export default function TrustStrip({
+  content = DEFAULT_LANDING.trust,
+}: {
+  content?: TrustContent;
+}) {
+  if (!content.show) return null;
   return (
     <section className="relative border-t border-[rgba(23,18,38,0.07)] bg-[rgba(255,255,255,0.72)]">
       <div className="max-w-[1400px] mx-auto px-5 sm:px-8 py-7">
@@ -40,7 +46,7 @@ export default function TrustStrip() {
           className="flex flex-col lg:flex-row lg:items-center gap-6 lg:gap-10"
         >
           <p className="text-sm font-semibold text-white/60 shrink-0 text-center lg:text-left">
-            Works with the tools you already sell with
+            {content.text}
           </p>
 
           <span className="hidden lg:block w-px h-9 bg-[rgba(23,18,38,0.10)] shrink-0" />

@@ -1,13 +1,26 @@
 import Link from "next/link";
 import { requirePlatformAdmin } from "@/lib/org";
-import { loadSiteContentRaw } from "@/lib/site-content-server";
+import { loadSiteContentKeys, loadSiteContentRaw } from "@/lib/site-content-server";
+import { EDITOR_SECTIONS } from "@/lib/website-editor";
+import type { LandingKey } from "@/lib/landing-content";
+import WebsiteEditor, { type EditorPart } from "@/components/website/WebsiteEditor";
+import { resetSiteSection, saveSiteSection } from "../actions";
 import { PageHeader, Card } from "@/components/ui/primitives";
 import BrandEditor from "./BrandEditor";
 import HeroEditor from "./HeroEditor";
 
 export default async function AdminLandingPage() {
   await requirePlatformAdmin();
-  const content = await loadSiteContentRaw();
+  const [content, saved] = await Promise.all([loadSiteContentRaw(), loadSiteContentKeys()]);
+
+  // The hero has its own fuller editor above; everything else is here.
+  const parts: EditorPart[] = EDITOR_SECTIONS.filter((section) => section.key !== "hero").map(
+    (section) => ({
+      section,
+      value: content.landing[section.key as LandingKey] as unknown as Record<string, unknown>,
+      edited: saved.includes(section.key),
+    })
+  );
 
   return (
     <div className="p-6 md:p-8 max-w-4xl">
@@ -27,10 +40,11 @@ export default async function AdminLandingPage() {
 
         <Card>
           <h2 className="font-semibold mb-1">The rest of the page</h2>
-          <p className="text-sm text-white/50 leading-relaxed">
-            Features, How it works, Use cases, Testimonials, Integrations, Pricing, FAQ and the
-            footer are still set in code. They are next.
+          <p className="text-sm text-white/50 leading-relaxed mb-4">
+            Every part below the headline. Agencies start from these words, with their own name
+            in place of yours, and change them in their own Website page.
           </p>
+          <WebsiteEditor parts={parts} save={saveSiteSection} reset={resetSiteSection} />
         </Card>
       </div>
 

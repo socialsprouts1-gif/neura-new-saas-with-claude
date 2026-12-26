@@ -15,11 +15,10 @@ import { X } from "lucide-react";
 import { WhatsAppGlyph } from "./BrandGlyphs";
 import { whatsappHref, displayWaNumber } from "@/lib/whatsapp-link";
 
-const PREFILL = "Hi! I'd like to know more about NeuraChat.";
 
 export default function WhatsAppFloat({
   number,
-  name = "NeuraChat",
+  name = "Neura Chat",
   blurb = "Typically replies in a few minutes",
 }: {
   number: string;
@@ -46,7 +45,7 @@ export default function WhatsAppFloat({
     return () => window.removeEventListener("keydown", onKey);
   }, [open]);
 
-  const href = whatsappHref(number, PREFILL);
+  const href = whatsappHref(number, `Hi! I'd like to know more about ${name}.`);
   // An unreadable number would open WhatsApp on an error, which reads as
   // the business being broken. Better to show nothing.
   if (!href) return null;

@@ -2,6 +2,13 @@
 
 import { motion } from "framer-motion";
 import { Star, Quote } from "lucide-react";
+import {
+  DEFAULT_LANDING,
+  DEFAULT_PALETTE,
+  initialsOf,
+  paletteAt,
+  type ReviewsContent,
+} from "@/lib/landing-content";
 
 // Customer quotes.
 //
@@ -12,31 +19,27 @@ import { Star, Quote } from "lucide-react";
 // statement of fact about a named person, and in India it is also a
 // misleading advertisement under the Consumer Protection Act.
 //
-// So the section renders nothing until there is something real to put in it.
-// Add an entry only when: the customer actually said it, they have agreed in
-// writing to be quoted by name, and any number in the quote is one they
-// themselves reported.
-//
-// The same rule applies to the stat bar underneath. Show a count of
-// businesses, a star rating or a message total only once it is measured.
-const testimonials: Array<{
-  name: string;
-  role: string;
-  avatar: string;
-  color: string;
-  rating: number;
-  text: string;
-  /** Optional headline figure — only ever the customer's own. */
-  metric?: string;
-}> = [];
+// So the section renders nothing until there is something real to put in
+// it. The editor says the same to whoever fills it in: only a customer who
+// actually said it and agreed to be named, and only their own numbers.
 
-/** Verified aggregate figures. Left empty for the same reason. */
-const stats: Array<{ value: string; label: string }> = [];
-
-export default function Testimonials() {
+export default function Testimonials({
+  content = DEFAULT_LANDING.reviews,
+}: {
+  content?: ReviewsContent;
+}) {
   // Nothing to show yet, so the page goes straight from use cases to
   // integrations rather than displaying an empty shell.
-  if (testimonials.length === 0) return null;
+  const testimonials = content.items
+    .filter((item) => item.name.trim() && item.text.trim())
+    .map((item, i) => ({
+      ...item,
+      avatar: initialsOf(item.name),
+      color: paletteAt(DEFAULT_PALETTE, i),
+      rating: 5,
+      metric: item.result.trim(),
+    }));
+  if (!content.show || testimonials.length === 0) return null;
 
   return (
     <section id="testimonials" className="relative py-28 overflow-hidden">
@@ -56,17 +59,21 @@ export default function Testimonials() {
           transition={{ duration: 0.6 }}
           className="text-center space-y-4 mb-16"
         >
-          <span className="section-badge">Testimonials</span>
+          {content.badge && <span className="section-badge">{content.badge}</span>}
           <h2 className="text-4xl md:text-5xl font-bold">
-            What businesses <span className="gradient-text-green">tell us</span>
+            {content.title}{" "}
+            <span className="gradient-text-green">{content.titleAccent}</span>
           </h2>
+          {content.subtitle && (
+            <p className="text-lg text-white/60 max-w-xl mx-auto">{content.subtitle}</p>
+          )}
         </motion.div>
 
         {/* Reviews grid */}
         <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-5">
           {testimonials.map((t, i) => (
             <motion.div
-              key={t.name}
+              key={`${i}-${t.name}`}
               initial={{ opacity: 0, y: 30 }}
               whileInView={{ opacity: 1, y: 0 }}
               viewport={{ once: true }}
@@ -119,22 +126,6 @@ export default function Testimonials() {
           ))}
         </div>
 
-        {stats.length > 0 && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            whileInView={{ opacity: 1 }}
-            viewport={{ once: true }}
-            transition={{ duration: 0.6, delay: 0.3 }}
-            className="mt-16 flex flex-wrap justify-center items-center gap-8 py-8 border-t border-white/8"
-          >
-            {stats.map((s) => (
-              <div key={s.label} className="text-center">
-                <div className="text-2xl font-black gradient-text-green">{s.value}</div>
-                <div className="text-sm text-white/50">{s.label}</div>
-              </div>
-            ))}
-          </motion.div>
-        )}
       </div>
     </section>
   );

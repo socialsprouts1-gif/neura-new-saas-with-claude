@@ -113,6 +113,8 @@ export interface Database {
           paid_until?: string | null;
           clients_paid_until?: string | null;
           billing_note?: string;
+          /** A second colour for gradients on the public site. Update 51. */
+          accent2_hex?: string;
           created_at: string;
           updated_at: string;
         };
@@ -121,6 +123,29 @@ export interface Database {
           name: string;
         };
         Update: Partial<Database["public"]["Tables"]["brands"]["Row"]>;
+        Relationships: [];
+      };
+      /** An agency's own words for its public site, one row per part. Update 51. */
+      brand_site_content: {
+        Row: {
+          brand_id: string;
+          key: string;
+          value: unknown;
+          updated_at: string;
+          updated_by: string | null;
+        };
+        Insert: {
+          brand_id: string;
+          key: string;
+          value?: unknown;
+          updated_at?: string;
+          updated_by?: string | null;
+        };
+        Update: {
+          value?: unknown;
+          updated_at?: string;
+          updated_by?: string | null;
+        };
         Relationships: [];
       };
       brand_owners: {

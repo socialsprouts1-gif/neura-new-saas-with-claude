@@ -161,7 +161,7 @@ export default async function RootLayout({
   // Null on the platform's own domain, which is the common case and costs
   // one cached lookup.
   const brand = await currentBrand();
-  const themeCss = brand?.accentHex ? brandThemeCss(brand.accentHex) : "";
+  const themeCss = brand?.accentHex ? brandThemeCss(brand.accentHex, brand.accent2Hex ?? "") : "";
 
   return (
     <html lang="en" className={`${sans.variable} ${mono.variable}`} suppressHydrationWarning>

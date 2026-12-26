@@ -13,6 +13,8 @@
 // empty database has to render the real page, so a failed query or a section
 // nobody has edited yet is invisible rather than blank.
 
+import { buildLanding, DEFAULT_LANDING, type LandingContent } from "./landing-content.ts";
+
 export interface CtaContent {
   label: string;
   href: string;
@@ -70,6 +72,8 @@ export interface HeroContent {
 export interface SiteContent {
   brand: BrandContent;
   hero: HeroContent;
+  /** Every part of the page below the hero. */
+  landing: LandingContent;
 }
 
 export const DEFAULT_BRAND: BrandContent = {
@@ -124,6 +128,7 @@ export const DEFAULT_HERO: HeroContent = {
 export const DEFAULT_SITE_CONTENT: SiteContent = {
   brand: DEFAULT_BRAND,
   hero: DEFAULT_HERO,
+  landing: DEFAULT_LANDING,
 };
 
 /**
@@ -195,6 +200,7 @@ export function buildSiteContent(rows: Array<{ key: string; value: unknown }>): 
       primaryCta: freshenCta(hero.primaryCta, DEFAULT_HERO.primaryCta),
       secondaryCta: freshenCta(hero.secondaryCta, DEFAULT_HERO.secondaryCta),
     },
+    landing: buildLanding(rows),
   };
 }
 

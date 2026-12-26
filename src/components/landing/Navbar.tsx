@@ -7,33 +7,50 @@ import { DEFAULT_BRAND, type BrandContent } from "@/lib/site-content";
 import { motion, AnimatePresence } from "framer-motion";
 import { Menu, X, ChevronDown, ArrowRight } from "lucide-react";
 import { DEFAULT_TRIAL_DAYS } from "@/lib/trial";
+import {
+  DEFAULT_LANDING,
+  splitTags,
+  withDays,
+  type BannerContent,
+  type FeaturesContent,
+  type NavContent,
+} from "@/lib/landing-content";
 
-const navItems = [
-  {
-    label: "Features",
-    href: "#features",
-    dropdown: [
-      { label: "AI Chatbot Builder", desc: "Train AI on your business data" },
-      { label: "Workflow Automation", desc: "Drag-and-drop flow builder" },
-      { label: "Bulk Campaigns", desc: "Broadcast to thousands instantly" },
-      { label: "CRM System", desc: "Built-in lead management" },
-      { label: "Analytics Dashboard", desc: "Real-time performance insights" },
-    ],
-  },
-  { label: "Pricing", href: "/pricing" },
-  { label: "Use Cases", href: "#use-cases" },
-  { label: "Integrations", href: "#integrations" },
-  { label: "Claude", href: "/claude" },
-  { label: "Docs", href: "#" },
-];
+interface NavItem {
+  label: string;
+  href: string;
+  dropdown?: Array<{ label: string; desc: string }>;
+}
 
 export default function Navbar({
   brand = DEFAULT_BRAND,
   trialDays = DEFAULT_TRIAL_DAYS,
+  nav = DEFAULT_LANDING.nav,
+  banner = DEFAULT_LANDING.banner,
+  features = DEFAULT_LANDING.features.items,
 }: {
   brand?: BrandContent;
   trialDays?: number;
+  nav?: NavContent;
+  banner?: BannerContent;
+  /** The first few, under the Features link. */
+  features?: FeaturesContent["items"];
 }) {
+  // The Features link opens a short list of the features themselves, so
+  // the menu can never promise one the page below has been edited to drop.
+  const navItems: NavItem[] = nav.links.map((link) =>
+    link.href === "#features" && features.length > 0
+      ? {
+          ...link,
+          dropdown: features.slice(0, 5).map((item) => ({
+            label: item.title,
+            desc: splitTags(item.tags).slice(0, 3).join(" · "),
+          })),
+        }
+      : link
+  );
+  const trialLabel = withDays(nav.trialLabel, trialDays);
+  const showBanner = banner.show && banner.text.trim() !== "";
   const [scrolled, setScrolled] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [activeDropdown, setActiveDropdown] = useState<string | null>(null);
@@ -52,6 +69,19 @@ export default function Navbar({
           : "bg-transparent"
       }`}
     >
+      {showBanner && (
+        <div className="bg-gradient-to-r from-accent to-accent2 text-[#FFFFFF] text-center text-[13px] font-medium px-4 py-2 leading-snug">
+          <span>{banner.text}</span>
+          {banner.linkLabel.trim() && (
+            <a
+              href={banner.linkHref.trim() || "/auth/register"}
+              className="ml-2 underline underline-offset-2 font-semibold whitespace-nowrap"
+            >
+              {banner.linkLabel}
+            </a>
+          )}
+        </div>
+      )}
       <nav className="max-w-[1400px] mx-auto px-5 sm:px-8">
         <div className="flex items-center justify-between h-[70px]">
           {/* Logo */}
@@ -61,9 +91,9 @@ export default function Navbar({
 
           {/* Desktop Nav */}
           <div className="hidden md:flex items-center gap-1">
-            {navItems.map((item) => (
+            {navItems.map((item, i) => (
               <div
-                key={item.label}
+                key={`${i}-${item.label}`}
                 className="relative"
                 onMouseEnter={() => item.dropdown && setActiveDropdown(item.label)}
                 onMouseLeave={() => setActiveDropdown(null)}
@@ -89,13 +119,13 @@ export default function Navbar({
                         {item.dropdown.map((sub) => (
                           <a
                             key={sub.label}
-                            href="#"
+                            href={item.href}
                             className="block px-3 py-2.5 rounded-xl hover:bg-white/4 transition-colors group"
                           >
                             <div className="text-sm font-semibold text-white group-hover:text-accent-ink transition-colors">
                               {sub.label}
                             </div>
-                            <div className="text-xs text-white/50 mt-0.5">{sub.desc}</div>
+                            {sub.desc && <div className="text-xs text-white/50 mt-0.5">{sub.desc}</div>}
                           </a>
                         ))}
                       </motion.div>
@@ -113,14 +143,14 @@ export default function Navbar({
               data-track="nav:signin"
               className="text-[15px] font-medium text-white/65 hover:text-white transition-colors px-4 py-2"
             >
-              Sign In
+              {nav.signInLabel}
             </Link>
             <Link
               href="/auth/register"
               data-track="nav:trial"
               className="btn-primary text-[15px] py-2.5 px-6 group"
             >
-              Start {trialDays}-day free trial
+              {trialLabel}
               <ArrowRight className="w-4 h-4 transition-transform duration-200 group-hover:translate-x-0.5" />
             </Link>
           </div>
@@ -145,9 +175,9 @@ export default function Navbar({
             className="md:hidden bg-[rgba(255,255,255,0.99)] border-b border-[rgba(23,18,38,0.08)] overflow-hidden"
           >
             <div className="px-4 py-4 space-y-1">
-              {navItems.map((item) => (
+              {navItems.map((item, i) => (
                 <a
-                  key={item.label}
+                  key={`${i}-${item.label}`}
                   href={item.href}
                   className="block px-3 py-3 rounded-xl text-[15px] font-medium text-white/70 hover:text-white hover:bg-white/5 transition-colors"
                   onClick={() => setMobileOpen(false)}
@@ -157,14 +187,14 @@ export default function Navbar({
               ))}
               <div className="pt-4 flex flex-col gap-2 border-t border-[rgba(23,18,38,0.08)] mt-2">
                 <Link href="/auth/login" className="btn-secondary text-sm text-center justify-center">
-                  Sign In
+                  {nav.signInLabel}
                 </Link>
                 <Link
                   href="/auth/register"
                   data-track="nav-mobile:trial"
                   className="btn-primary text-sm text-center justify-center"
                 >
-                  Start {trialDays}-day free trial
+                  {trialLabel}
                 </Link>
               </div>
             </div>

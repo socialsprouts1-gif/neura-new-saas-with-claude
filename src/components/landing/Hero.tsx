@@ -6,6 +6,7 @@ import Link from "next/link";
 import { ArrowRight, CalendarCheck, Bot, Send, Database, Clock, BarChart3 } from "lucide-react";
 import { WhatsAppGlyph } from "./BrandGlyphs";
 import HeroShowcase from "./HeroShowcase";
+import { DEFAULT_LANDING, type PreviewContent } from "@/lib/landing-content";
 import { demoTarget, demoHint } from "@/lib/book-demo";
 import { ctaForTrial } from "@/lib/site-content";
 import { DEFAULT_TRIAL_DAYS } from "@/lib/trial";
@@ -27,12 +28,20 @@ export default function Hero({
   content = DEFAULT_HERO,
   demoUrl = "",
   whatsappNumber = "",
+  preview = DEFAULT_LANDING.preview,
+  productName = "NeuraChat",
+  withBanner = false,
 }: {
   trialDays?: number;
   content?: HeroContent;
   /** A Calendly or other booking page. Empty falls back to WhatsApp. */
   demoUrl?: string;
   whatsappNumber?: string;
+  /** The phone beside the headline. */
+  preview?: PreviewContent;
+  productName?: string;
+  /** The strip over the menu is showing, so start a little lower. */
+  withBanner?: boolean;
 }) {
   const demo = demoTarget({ demoUrl, whatsappNumber });
 
@@ -48,7 +57,11 @@ export default function Hero({
 
 
   return (
-    <section className="relative overflow-hidden pt-28 pb-16 lg:pt-32 lg:pb-24">
+    <section
+      className={`relative overflow-hidden pb-16 lg:pb-24 ${
+        withBanner ? "pt-36 lg:pt-40" : "pt-28 lg:pt-32"
+      }`}
+    >
       {/* A soft violet bloom behind the handset, and a warm one behind the
           headline. The cards are white on a near-white page: without
           something brighter behind them their shadows have nothing to sit
@@ -173,7 +186,9 @@ export default function Hero({
           </div>
 
           {/* ---------------------------------------------------------- */}
-          <HeroShowcase />
+          {preview.show && (
+            <HeroShowcase content={preview} name={preview.name.trim() || productName} />
+          )}
         </div>
       </div>
     </section>

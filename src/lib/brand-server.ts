@@ -98,8 +98,10 @@ export const brandFromHost = cache(async (): Promise<ResolvedBrand | null> => {
   }
 });
 
-const COLUMNS =
-  "id, slug, domain, name, name_accent, logo_url, favicon_url, accent_hex, site_title, site_description, support_email, support_whatsapp";
+// Every column rather than a list. A list naming a column a later update
+// adds would fail outright on a database that has not run it yet — and a
+// failed lookup here is every agency's site turning into the platform's.
+const COLUMNS = "*";
 
 /** One brand by an exact match on one column, or null for anything at all. */
 async function brandBy(column: "id" | "slug" | "domain", value: string): Promise<BrandIdentity | null> {
@@ -125,6 +127,7 @@ async function brandBy(column: "id" | "slug" | "domain", value: string): Promise
       logoUrl: data.logo_url ?? "",
       faviconUrl: data.favicon_url ?? "",
       accentHex: data.accent_hex ?? "",
+      accent2Hex: data.accent2_hex ?? "",
       siteTitle: data.site_title ?? "",
       siteDescription: data.site_description ?? "",
       supportEmail: data.support_email ?? "",

@@ -16,35 +16,17 @@
 import { motion } from "framer-motion";
 import { Users, ShoppingCart, IndianRupee } from "lucide-react";
 import PhoneMockup from "./PhoneMockup";
+import { DEFAULT_LANDING, type PreviewContent } from "@/lib/landing-content";
 
-const METRICS = [
-  {
-    label: "Leads Captured",
-    value: "+1,248 today",
-    icon: Users,
-    tint: "#4F46E5",
-    delay: 0.5,
-    float: "float-mid",
-  },
-  {
-    label: "Orders Placed",
-    value: "+892 today",
-    icon: ShoppingCart,
-    tint: "#7C3AED",
-    delay: 0.65,
-    float: "float-fast",
-  },
-  {
-    label: "Revenue Generated",
-    value: "+₹24,300 today",
-    icon: IndianRupee,
-    tint: "#C026D3",
-    delay: 0.8,
-    float: "float-slow",
-  },
+const METRIC_LOOKS = [
+  { icon: Users, tint: "#4F46E5", delay: 0.5, float: "float-mid" },
+  { icon: ShoppingCart, tint: "#7C3AED", delay: 0.65, float: "float-fast" },
+  { icon: IndianRupee, tint: "#C026D3", delay: 0.8, float: "float-slow" },
 ];
 
-function MetricCard({ metric }: { metric: (typeof METRICS)[number] }) {
+type Metric = (typeof METRIC_LOOKS)[number] & { label: string; value: string };
+
+function MetricCard({ metric }: { metric: Metric }) {
   const Icon = metric.icon;
   return (
     <div className="flex items-center gap-3 rounded-2xl bg-[#FFFFFF] pl-3 pr-5 py-3 border border-[rgba(23,18,38,0.06)] shadow-[0_1px_2px_rgba(23,18,38,0.05),0_14px_34px_rgba(23,18,38,0.09)] min-w-[204px]">
@@ -69,16 +51,16 @@ function MetricCard({ metric }: { metric: (typeof METRICS)[number] }) {
  * exist so a column of numbers lines up, and at this size they leave a
  * visible gap after the 1. Nothing is lining up with this.
  */
-function ConversationsCard() {
+function ConversationsCard({ content }: { content: PreviewContent }) {
   return (
     <div className="rounded-2xl bg-[#FFFFFF] px-5 py-4 border border-[rgba(23,18,38,0.06)] shadow-[0_1px_2px_rgba(23,18,38,0.05),0_18px_40px_rgba(23,18,38,0.10)] w-[214px]">
-      <p className="text-[13px] text-white/55 font-medium">Total Conversations</p>
-      <p className="text-[32px] font-extrabold leading-none tracking-tight mt-1.5">12,482</p>
+      <p className="text-[13px] text-white/55 font-medium">{content.chartLabel}</p>
+      <p className="text-[32px] font-extrabold leading-none tracking-tight mt-1.5">{content.chartValue}</p>
       <p className="flex items-center gap-1 text-[13px] font-semibold text-[#15803D] mt-1.5">
         <svg viewBox="0 0 12 12" className="w-3 h-3" fill="currentColor" aria-hidden="true">
           <path d="M6 1.5 10.5 8H1.5z" />
         </svg>
-        +42%
+        {content.chartChange}
       </p>
 
       <svg viewBox="0 0 180 54" className="w-full h-[54px] mt-2.5 overflow-visible" aria-hidden="true">
@@ -108,7 +90,19 @@ function ConversationsCard() {
   );
 }
 
-export default function HeroShowcase() {
+export default function HeroShowcase({
+  content = DEFAULT_LANDING.preview,
+  name = "NeuraChat",
+}: {
+  content?: PreviewContent;
+  name?: string;
+}) {
+  const METRICS: Metric[] = content.cards
+    .filter((card) => card.label.trim())
+    .slice(0, METRIC_LOOKS.length)
+    .map((card, i) => ({ ...METRIC_LOOKS[i], ...card }));
+  const chart = content.chartLabel.trim() !== "";
+
   return (
     <div className="relative">
       <motion.div
@@ -117,22 +111,24 @@ export default function HeroShowcase() {
         transition={{ duration: 0.7, delay: 0.15, ease: [0.16, 1, 0.3, 1] }}
         className="relative flex justify-center xl:justify-end xl:pr-[252px]"
       >
-        <PhoneMockup />
+        <PhoneMockup content={content} name={name} />
 
         {/* Around the handset, from xl up. */}
-        <motion.div
-          initial={{ opacity: 0, x: -24 }}
-          animate={{ opacity: 1, x: 0 }}
-          transition={{ duration: 0.5, delay: 0.45 }}
-          className="hidden xl:block absolute left-0 top-[148px] z-10 float-mid"
-        >
-          <ConversationsCard />
-        </motion.div>
+        {chart && (
+          <motion.div
+            initial={{ opacity: 0, x: -24 }}
+            animate={{ opacity: 1, x: 0 }}
+            transition={{ duration: 0.5, delay: 0.45 }}
+            className="hidden xl:block absolute left-0 top-[148px] z-10 float-mid"
+          >
+            <ConversationsCard content={content} />
+          </motion.div>
+        )}
 
         <div className="hidden xl:flex absolute right-0 top-[132px] flex-col gap-4 z-10">
           {METRICS.map((metric) => (
             <motion.div
-              key={metric.label}
+              key={`${metric.label}-${metric.delay}`}
               initial={{ opacity: 0, x: 24 }}
               animate={{ opacity: 1, x: 0 }}
               transition={{ duration: 0.5, delay: metric.delay }}
@@ -152,10 +148,10 @@ export default function HeroShowcase() {
         transition={{ duration: 0.5, delay: 0.5 }}
         className="xl:hidden mt-10 flex flex-wrap items-start justify-center gap-3"
       >
-        <ConversationsCard />
+        {chart && <ConversationsCard content={content} />}
         <div className="flex flex-col gap-3">
           {METRICS.map((metric) => (
-            <MetricCard key={metric.label} metric={metric} />
+            <MetricCard key={`${metric.label}-${metric.delay}`} metric={metric} />
           ))}
         </div>
       </motion.div>

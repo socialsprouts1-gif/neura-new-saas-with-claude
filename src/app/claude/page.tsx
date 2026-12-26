@@ -40,7 +40,12 @@ export default async function ClaudeConnectorPage() {
 
   return (
     <main className="marketing marketing-canvas overflow-x-hidden">
-      <Navbar brand={content.brand} trialDays={pricing.trialDays} />
+      <Navbar
+        brand={content.brand}
+        trialDays={pricing.trialDays}
+        nav={content.landing.nav}
+        features={content.landing.features.show ? content.landing.features.items : []}
+      />
 
       <section className="pt-[130px] pb-20 px-6">
         <div className="max-w-3xl mx-auto text-center">
@@ -139,7 +144,7 @@ export default async function ClaudeConnectorPage() {
         </div>
       </section>
 
-      <Footer brand={content.brand} trialDays={pricing.trialDays} />
+      <Footer brand={content.brand} trialDays={pricing.trialDays} content={content.landing.footer} />
     </main>
   );
 }

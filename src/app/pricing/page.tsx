@@ -1,4 +1,5 @@
 import { loadPricing, loadSiteContent } from "@/lib/site-content-server";
+import { brandName } from "@/lib/site-content";
 import Navbar from "@/components/landing/Navbar";
 import Pricing from "@/components/landing/Pricing";
 import FAQ from "@/components/landing/FAQ";
@@ -13,21 +14,32 @@ import WhatsAppFloat from "@/components/landing/WhatsAppFloat";
 export default async function PricingPage() {
   const [content, pricing] = await Promise.all([loadSiteContent(), loadPricing()]);
 
+  const { landing } = content;
+  const name = brandName(content.brand);
+
   return (
     // The same light scope as the home page. Without it these components
     // render their light-tuned colours against the product's black.
     <main className="marketing marketing-canvas">
-      <Navbar brand={content.brand} />
-      <div className="pt-[70px]">
+      <Navbar
+        brand={content.brand}
+        trialDays={pricing.trialDays}
+        nav={landing.nav}
+        banner={landing.banner}
+        features={landing.features.show ? landing.features.items : []}
+      />
+      <div className={landing.banner.show && landing.banner.text.trim() ? "pt-[104px]" : "pt-[70px]"}>
         <Pricing
           tiers={pricing.tiers}
           trialDays={pricing.trialDays}
           salesNumber={content.brand.whatsappNumber}
+          content={landing.pricing}
+          productName={name}
         />
-        <FAQ />
-        <Footer brand={content.brand} />
+        <FAQ content={landing.faq} supportNumber={content.brand.whatsappNumber} productName={name} />
+        <Footer brand={content.brand} trialDays={pricing.trialDays} content={landing.footer} />
       </div>
-      <WhatsAppFloat number={content.brand.whatsappNumber} />
+      <WhatsAppFloat number={content.brand.whatsappNumber} name={name} />
     </main>
   );
 }

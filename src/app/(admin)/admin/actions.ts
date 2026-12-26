@@ -23,6 +23,7 @@ import { fillFor } from "@/lib/plan-templates";
 import { readTrialDays } from "@/lib/trial";
 import type { ActionResult } from "@/app/(dashboard)/actions";
 import { readGrant } from "@/lib/ai-credits";
+import { cleanSection, DEFAULT_LANDING, LANDING_KEYS, type LandingKey } from "@/lib/landing-content";
 
 // requirePlatformAdmin() runs first in every action. It redirects rather than
 // returning, so nothing below it executes for a non-staff caller.
@@ -767,11 +768,19 @@ export async function saveSiteSection(
 ): Promise<ActionResult> {
   const user = await requirePlatformAdmin();
 
+  // The parts below the hero are held to their shape before they are
+  // stored, the same as an agency's: the page then never has to wonder
+  // what it was given. The brand and hero editors keep their own forms.
+  const landingKey = key as LandingKey;
+  const stored = LANDING_KEYS.includes(landingKey)
+    ? (cleanSection(landingKey, DEFAULT_LANDING[landingKey], value) as unknown as Record<string, unknown>)
+    : value;
+
   const supabase = await createClient();
   const { error } = await supabase.from("site_content").upsert(
     {
       key,
-      value,
+      value: stored,
       updated_at: new Date().toISOString(),
       updated_by: user.id,
     },
@@ -792,6 +801,22 @@ export async function saveSiteSection(
   revalidatePath("/admin/landing");
 
   return { ok: true, message: "Saved. The landing page is updated." };
+}
+
+/** Puts one part of the landing page back to the words in the code. */
+export async function resetSiteSection(key: string): Promise<ActionResult> {
+  await requirePlatformAdmin();
+  if (!LANDING_KEYS.includes(key as LandingKey)) {
+    return { ok: false, error: "That part of the page can't be reset here." };
+  }
+
+  const supabase = await createClient();
+  const { error } = await supabase.from("site_content").delete().eq("key", key);
+  if (error) return { ok: false, error: error.message };
+
+  revalidatePath("/", "layout");
+  revalidatePath("/admin/landing");
+  return { ok: true, message: "Back to the original words." };
 }
 
 /** The roles org_members accepts, most privileged first. */

@@ -2,6 +2,7 @@
 
 import { motion } from "framer-motion";
 import FeatureMark from "./FeatureMark";
+import { DEFAULT_LANDING, splitTags, type FeaturesContent } from "@/lib/landing-content";
 import {
   Bot,
   GitBranch,
@@ -17,16 +18,13 @@ import {
   Calendar,
 } from "lucide-react";
 
-const features = [
+const LOOKS = [
   {
     icon: Bot,
     color: "#7C3AED",
     bgColor: "rgba(124,58,237,0.1)",
     borderColor: "rgba(124,58,237,0.2)",
     mark: "chatbot" as const,
-    title: "AI Chatbot Builder",
-    desc: "Train AI chatbots on your business data — FAQs, products, policies. Deploy multilingual bots with human handoff in minutes.",
-    tags: ["GPT", "Claude", "Gemini"],
   },
   {
     icon: GitBranch,
@@ -34,9 +32,6 @@ const features = [
     bgColor: "rgba(37,99,235,0.1)",
     borderColor: "rgba(37,99,235,0.2)",
     mark: "workflow" as const,
-    title: "Visual Workflow Builder",
-    desc: "Drag-and-drop automation builder. Create follow-up sequences, abandoned cart recovery, and onboarding flows without code.",
-    tags: ["No-Code", "Zapier-like", "n8n"],
   },
   {
     icon: Megaphone,
@@ -44,9 +39,6 @@ const features = [
     bgColor: "rgba(192,38,211,0.1)",
     borderColor: "rgba(192,38,211,0.2)",
     mark: "campaigns" as const,
-    title: "Bulk Campaigns",
-    desc: "Broadcast personalized messages to thousands. Schedule campaigns, segment audiences, track opens and conversions.",
-    tags: ["Broadcast", "Scheduling", "Templates"],
   },
   {
     icon: Users,
@@ -54,9 +46,6 @@ const features = [
     bgColor: "rgba(180,83,9,0.1)",
     borderColor: "rgba(180,83,9,0.2)",
     mark: "crm" as const,
-    title: "Built-in CRM",
-    desc: "Full lead pipeline with tags, notes, scores, and stages. AI predicts conversion probability for every lead.",
-    tags: ["Pipeline", "Lead Scoring", "AI Insights"],
   },
   {
     icon: Brain,
@@ -64,9 +53,6 @@ const features = [
     bgColor: "rgba(219,39,119,0.1)",
     borderColor: "rgba(219,39,119,0.2)",
     mark: "assistant" as const,
-    title: "AI Sales Assistant",
-    desc: "AI qualifies leads, recommends replies, summarizes conversations, and detects purchase intent in real time.",
-    tags: ["Intent Detection", "Reply AI", "Summaries"],
   },
   {
     icon: BarChart3,
@@ -74,9 +60,6 @@ const features = [
     bgColor: "rgba(37,99,235,0.1)",
     borderColor: "rgba(37,99,235,0.2)",
     mark: "analytics" as const,
-    title: "Analytics Dashboard",
-    desc: "Real-time insights on response rates, conversion, revenue, campaign performance, and chatbot effectiveness.",
-    tags: ["Real-time", "Revenue", "Funnels"],
   },
   {
     icon: ShoppingCart,
@@ -84,9 +67,6 @@ const features = [
     bgColor: "rgba(124,58,237,0.1)",
     borderColor: "rgba(124,58,237,0.2)",
     mark: "commerce" as const,
-    title: "WhatsApp Commerce",
-    desc: "Product catalogs, order tracking, payment links, automated invoices, and COD support directly in WhatsApp.",
-    tags: ["Shopify", "WooCommerce", "Payments"],
   },
   {
     icon: Wand2,
@@ -94,9 +74,6 @@ const features = [
     bgColor: "rgba(192,38,211,0.1)",
     borderColor: "rgba(192,38,211,0.2)",
     mark: "content" as const,
-    title: "AI Content Generator",
-    desc: "Generate marketing messages, sales copy, follow-up scripts, and campaign hooks with AI — tailored to your brand.",
-    tags: ["Copywriting", "Templates", "Brand Voice"],
   },
   {
     icon: Plug,
@@ -104,9 +81,6 @@ const features = [
     bgColor: "rgba(180,83,9,0.1)",
     borderColor: "rgba(180,83,9,0.2)",
     mark: "integrations" as const,
-    title: "Powerful Integrations",
-    desc: "Connect to Shopify, HubSpot, Stripe, Calendly, Google Sheets, Zapier, Slack, and WhatsApp Cloud API natively.",
-    tags: ["Zapier", "Stripe", "HubSpot"],
   },
   {
     icon: Globe,
@@ -114,9 +88,6 @@ const features = [
     bgColor: "rgba(37,99,235,0.1)",
     borderColor: "rgba(37,99,235,0.2)",
     mark: "whitelabel" as const,
-    title: "White Label",
-    desc: "Agencies can white-label the entire platform — custom domains, branding, client workspaces, and reseller billing.",
-    tags: ["Agencies", "Custom Domain", "Resell"],
   },
   {
     icon: Mic,
@@ -124,9 +95,6 @@ const features = [
     bgColor: "rgba(219,39,119,0.1)",
     borderColor: "rgba(219,39,119,0.2)",
     mark: "voice" as const,
-    title: "AI Voice Agent",
-    desc: "Understand voice notes, respond with text-to-speech, and handle multilingual voice conversations automatically.",
-    tags: ["STT", "TTS", "Multilingual"],
   },
   {
     icon: Calendar,
@@ -134,13 +102,40 @@ const features = [
     bgColor: "rgba(124,58,237,0.1)",
     borderColor: "rgba(124,58,237,0.2)",
     mark: "booking" as const,
-    title: "Appointment Booking",
-    desc: "Let AI schedule, confirm, and remind clients of appointments. Integrated with Calendly and Google Calendar.",
-    tags: ["Calendly", "Reminders", "AI Scheduling"],
   },
 ];
 
-export default function Features() {
+type Look = (typeof LOOKS)[number];
+
+// Which look a feature gets, by what it is about rather than where it sits:
+// delete the third card and the fourth must not inherit the third's icon.
+const KEYWORDS: Array<[RegExp, Look["mark"]]> = [
+  [/white.?label|brand|resell/i, "whitelabel"],
+  [/voice|call/i, "voice"],
+  [/appoint|book|calendar|schedul/i, "booking"],
+  [/chat.?bot|bot\b/i, "chatbot"],
+  [/workflow|flow|automat/i, "workflow"],
+  [/campaign|broadcast|bulk/i, "campaigns"],
+  [/crm|lead|pipeline|contact/i, "crm"],
+  [/assistant|sales|agent/i, "assistant"],
+  [/analytic|report|insight|dashboard/i, "analytics"],
+  [/commerce|shop|store|catalog|order|payment/i, "commerce"],
+  [/content|copy|writ|generat/i, "content"],
+  [/integrat|connect|api/i, "integrations"],
+];
+
+function lookFor(title: string, index: number): Look {
+  const match = KEYWORDS.find(([pattern]) => pattern.test(title));
+  const found = match ? LOOKS.find((look) => look.mark === match[1]) : undefined;
+  return found ?? LOOKS[index % LOOKS.length];
+}
+
+export default function Features({
+  content = DEFAULT_LANDING.features,
+}: {
+  content?: FeaturesContent;
+}) {
+  if (!content.show || content.items.length === 0) return null;
   return (
     <section id="features" className="relative py-28 overflow-hidden">
       <div className="absolute inset-0 dot-pattern opacity-30" />
@@ -154,22 +149,23 @@ export default function Features() {
           transition={{ duration: 0.6 }}
           className="text-center space-y-4 mb-16"
         >
-          <span className="section-badge">Platform Features</span>
+          {content.badge && <span className="section-badge">{content.badge}</span>}
           <h2 className="text-4xl md:text-5xl font-bold">
-            Everything you need to{" "}
-            <span className="gradient-text-green">automate growth</span>
+            {content.title}{" "}
+            <span className="gradient-text-green">{content.titleAccent}</span>
           </h2>
-          <p className="text-lg text-white/60 max-w-2xl mx-auto">
-            From AI chatbots to full CRM pipelines — Neura Chat is the complete
-            WhatsApp automation stack for modern businesses.
-          </p>
+          {content.subtitle && (
+            <p className="text-lg text-white/60 max-w-2xl mx-auto">{content.subtitle}</p>
+          )}
         </motion.div>
 
         {/* Features grid */}
         <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-5">
-          {features.map((feat, i) => (
+          {content.items.map((item, i) => {
+            const feat = lookFor(item.title, i);
+            return (
             <motion.div
-              key={feat.title}
+              key={`${i}-${item.title}`}
               initial={{ opacity: 0, y: 30 }}
               whileInView={{ opacity: 1, y: 0 }}
               viewport={{ once: true }}
@@ -193,13 +189,13 @@ export default function Features() {
 
                 {/* Title & desc */}
                 <h3 className="text-lg font-semibold mb-2 group-hover:text-white transition-colors">
-                  {feat.title}
+                  {item.title}
                 </h3>
-                <p className="text-sm text-white/65 leading-relaxed mb-4">{feat.desc}</p>
+                <p className="text-sm text-white/65 leading-relaxed mb-4">{item.text}</p>
 
                 {/* Tags */}
                 <div className="flex flex-wrap gap-1.5">
-                  {feat.tags.map((tag) => (
+                  {splitTags(item.tags).map((tag) => (
                     <span
                       key={tag}
                       className="px-2 py-0.5 rounded-md text-xs font-medium border"
@@ -215,7 +211,8 @@ export default function Features() {
                 </div>
               </div>
             </motion.div>
-          ))}
+            );
+          })}
         </div>
       </div>
     </section>

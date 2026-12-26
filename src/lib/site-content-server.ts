@@ -1,7 +1,19 @@
 import "server-only";
 
 import { createClient } from "@/lib/supabase/server";
-import { buildSiteContent, DEFAULT_SITE_CONTENT, type SiteContent } from "@/lib/site-content";
+import {
+  buildSiteContent,
+  DEFAULT_SITE_CONTENT,
+  type HeroContent,
+  type SiteContent,
+} from "@/lib/site-content";
+import {
+  buildLanding,
+  cleanSection,
+  landingForBrand,
+  swapPlatformName,
+  type LandingContent,
+} from "@/lib/landing-content";
 import { currentBrand } from "@/lib/brand-server";
 import { wordmark, type BrandIdentity } from "@/lib/brand";
 import {
@@ -31,6 +43,18 @@ export async function loadSiteContentRaw(): Promise<SiteContent> {
   }
 }
 
+/** Which parts of the platform's site have been saved at least once. */
+export async function loadSiteContentKeys(): Promise<string[]> {
+  try {
+    const supabase = await createClient();
+    const { data, error } = await supabase.from("site_content").select("key");
+    if (error || !data) return [];
+    return data.map((row) => row.key);
+  } catch {
+    return [];
+  }
+}
+
 /**
  * The content this visitor should see, with the agency's brand over it.
  *
@@ -47,7 +71,72 @@ export async function loadSiteContentRaw(): Promise<SiteContent> {
  */
 export async function loadSiteContent(): Promise<SiteContent> {
   const [content, brand] = await Promise.all([loadSiteContentRaw(), currentBrand()]);
-  return brand ? withBrand(content, brand) : content;
+  if (!brand) return content;
+  const rows = await loadBrandRows(brand.id);
+  return withBrand(content, brand, rows);
+}
+
+/** The words an agency has saved for its own site. Empty on any failure. */
+async function loadBrandRows(brandId: string): Promise<Array<{ key: string; value: unknown }>> {
+  try {
+    const supabase = await createClient();
+    const { data, error } = await supabase
+      .from("brand_site_content")
+      .select("key, value")
+      .eq("brand_id", brandId);
+    // Including the table not existing yet, before update 51 is run: the
+    // agency's site then shows the platform's words in its own name.
+    if (error || !data) return [];
+    return data;
+  } catch {
+    return [];
+  }
+}
+
+/** The agency's name as it reads in a sentence: "Acme Chat", not "AcmeChat". */
+export function spokenName(brand: Pick<BrandIdentity, "name" | "nameAccent">): string {
+  return [brand.name, brand.nameAccent].map((part) => part.trim()).filter(Boolean).join(" ");
+}
+
+/**
+ * The starting point of an agency's site: the platform's words with the
+ * agency's name in them and the platform-only parts taken out.
+ *
+ * What "Back to original" in the agency's editor goes back to.
+ */
+export function brandBaseContent(
+  content: SiteContent,
+  brand: Pick<BrandIdentity, "name" | "nameAccent">
+): { hero: HeroContent; landing: LandingContent } {
+  const name = spokenName(brand) || brand.name;
+  return {
+    hero: swapPlatformName(content.hero, name),
+    landing: landingForBrand(content.landing, name),
+  };
+}
+
+/**
+ * Everything the agency's Website editor shows: what the site says now,
+ * and what each part goes back to.
+ */
+export async function loadBrandWebsite(
+  brand: Pick<BrandIdentity, "id" | "name" | "nameAccent">
+): Promise<{
+  base: { hero: HeroContent; landing: LandingContent };
+  current: { hero: HeroContent; landing: LandingContent };
+  edited: string[];
+}> {
+  const [platform, rows] = await Promise.all([loadSiteContentRaw(), loadBrandRows(brand.id)]);
+  const base = brandBaseContent(platform, brand);
+  const byKey = new Map(rows.map((row) => [row.key, row.value]));
+  return {
+    base,
+    current: {
+      hero: byKey.has("hero") ? cleanSection("hero", base.hero, byKey.get("hero")) : base.hero,
+      landing: buildLanding(rows, base.landing),
+    },
+    edited: rows.map((row) => row.key),
+  };
 }
 
 /**
@@ -63,9 +152,17 @@ export async function loadSiteContent(): Promise<SiteContent> {
  * WhatsApp number would put the agency's customers through to the
  * platform owner, which is the one failure a white label must not have.
  */
-function withBrand(content: SiteContent, brand: BrandIdentity): SiteContent {
+function withBrand(
+  content: SiteContent,
+  brand: BrandIdentity,
+  rows: Array<{ key: string; value: unknown }> = []
+): SiteContent {
+  const base = brandBaseContent(content, brand);
+  const heroRow = rows.find((row) => row.key === "hero");
   return {
     ...content,
+    hero: heroRow ? cleanSection("hero", base.hero, heroRow.value) : base.hero,
+    landing: buildLanding(rows, base.landing),
     brand: {
       ...content.brand,
       name: brand.name,

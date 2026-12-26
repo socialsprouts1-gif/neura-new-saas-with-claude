@@ -16,6 +16,7 @@ import {
   type PricingTier,
 } from "@/lib/pricing";
 import { DEFAULT_TRIAL_DAYS } from "@/lib/trial";
+import { DEFAULT_LANDING, withDays, type PricingTextContent } from "@/lib/landing-content";
 
 // The prices come from the `plans` table, loaded once on the page and handed
 // down. Only the chrome lives here — icon and colour per position — because
@@ -40,11 +41,16 @@ export default function Pricing({
   tiers = DEFAULT_TIERS,
   trialDays = DEFAULT_TRIAL_DAYS,
   salesNumber = "",
+  content = DEFAULT_LANDING.pricing,
+  productName = "Neura Chat",
 }: {
   tiers?: PricingTier[];
   trialDays?: number;
   /** The WhatsApp number "Talk to Sales" opens. Empty falls back to sign-up. */
   salesNumber?: string;
+  content?: PricingTextContent;
+  /** Whose product the sales message asks about. */
+  productName?: string;
 }) {
   const [yearly, setYearly] = useState(false);
   const yearlyOffered = hasYearly(tiers);
@@ -53,12 +59,12 @@ export default function Pricing({
   const showYearly = yearly && yearlyOffered;
   const salesHref = whatsappHref(
     salesNumber,
-    "Hi! I'd like to talk about NeuraChat for my business."
+    `Hi! I'd like to talk about ${productName} for my business.`
   );
 
   // An agency's address before it has made any plans: no price list,
   // rather than somebody else's.
-  if (tiers.length === 0) return null;
+  if (tiers.length === 0 || !content.show) return null;
 
   return (
     <section id="pricing" className="relative py-28 overflow-hidden">
@@ -73,15 +79,16 @@ export default function Pricing({
           transition={{ duration: 0.6 }}
           className="text-center space-y-4 mb-12"
         >
-          <span className="section-badge">Pricing</span>
+          {content.badge && <span className="section-badge">{content.badge}</span>}
           <h2 className="text-4xl md:text-5xl font-bold">
-            Simple,{" "}
-            <span className="gradient-text-green">transparent pricing</span>
+            {content.title}{" "}
+            <span className="gradient-text-green">{content.titleAccent}</span>
           </h2>
-          <p className="text-lg text-white/60 max-w-xl mx-auto">
-            Pick a plan and pay in a minute — or sign up and try everything free for{" "}
-            {trialDays} days first. Cancel anytime.
-          </p>
+          {content.subtitle && (
+            <p className="text-lg text-white/60 max-w-xl mx-auto">
+              {withDays(content.subtitle, trialDays)}
+            </p>
+          )}
 
           {/* Toggle */}
           {yearlyOffered && (
@@ -218,6 +225,7 @@ export default function Pricing({
         </div>
 
         {/* Enterprise CTA */}
+        {content.enterpriseTitle.trim() && (
         <motion.div
           initial={{ opacity: 0, y: 20 }}
           whileInView={{ opacity: 1, y: 0 }}
@@ -226,10 +234,10 @@ export default function Pricing({
           className="glass-card p-8 flex flex-col md:flex-row items-center justify-between gap-6"
         >
           <div>
-            <div className="text-xl font-bold mb-1">Need Enterprise-grade?</div>
-            <div className="text-white/60">
-              Custom pricing for large teams, dedicated infrastructure, SLA guarantees, and tailored onboarding.
-            </div>
+            <div className="text-xl font-bold mb-1">{content.enterpriseTitle}</div>
+            {content.enterpriseText && (
+              <div className="text-white/60">{content.enterpriseText}</div>
+            )}
           </div>
           {/* WhatsApp, not a form. It is the product, and it is the one
               channel this business is certain to answer on. */}
@@ -241,14 +249,15 @@ export default function Pricing({
               className="btn-secondary whitespace-nowrap"
             >
               <WhatsAppGlyph className="w-[18px] h-[18px]" />
-              Talk to Sales
+              {content.enterpriseButton || "Talk to Sales"}
             </a>
           ) : (
             <Link href="/auth/register" className="btn-secondary whitespace-nowrap">
-              Talk to Sales
+              {content.enterpriseButton || "Talk to Sales"}
             </Link>
           )}
         </motion.div>
+        )}
       </div>
     </section>
   );

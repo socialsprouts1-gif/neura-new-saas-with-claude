@@ -80,7 +80,7 @@ export default async function AgencyBrandPage() {
                 name="accent_hex"
                 defaultValue={brand.accentHex}
                 placeholder="#2F6BFF"
-                hint="One hex code. Light and dark shades are worked out from it so text stays readable."
+                hint="Easier: tap a colour on the Website page. Light and dark shades are worked out from it so text stays readable."
               />
               <Field
                 label="Browser tab title"

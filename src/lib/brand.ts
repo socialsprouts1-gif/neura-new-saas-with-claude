@@ -24,6 +24,8 @@ export interface BrandIdentity {
   logoUrl: string;
   faviconUrl: string;
   accentHex: string;
+  /** A second colour for the public site's gradients. Blank: worked out from the first. */
+  accent2Hex?: string;
   siteTitle: string;
   siteDescription: string;
   supportEmail: string;
@@ -255,16 +257,59 @@ export function brandTheme(hex: string): BrandTheme | null {
 }
 
 /**
+ * The public site's palette from one or two picked colours.
+ *
+ * The marketing page is white and its buttons carry white text, so every
+ * value here is pushed far enough toward black to read against white —
+ * a pale yellow picked as the brand colour still gives buttons whose
+ * label can be read. The second colour, when there is none, is the first
+ * a little deeper, which keeps the gradients a gradient.
+ */
+export function marketingTheme(
+  hex: string,
+  hex2 = ""
+): { accent: string; ink: string; accent2: string; ink2: string; deep: string; glow: string } | null {
+  const base = parseHex(hex);
+  if (!base) return null;
+  const second = parseHex(hex2) ?? mix(base, NEAR_BLACK, 0.22);
+
+  const accent = readable(base, WHITE, NEAR_BLACK, 3.2);
+  const ink = readable(base, WHITE, NEAR_BLACK);
+  const accent2 = readable(second, WHITE, NEAR_BLACK, 3.2);
+  const ink2 = readable(second, WHITE, NEAR_BLACK);
+  const deep = mix(ink, NEAR_BLACK, 0.18);
+  const { r, g, b } = ink;
+  return {
+    accent: toHex(accent),
+    ink: toHex(ink),
+    accent2: toHex(accent2),
+    ink2: toHex(ink2),
+    deep: toHex(deep),
+    glow: `${Math.round(r)}, ${Math.round(g)}, ${Math.round(b)}`,
+  };
+}
+
+/**
  * The theme as a stylesheet, to drop in the document head.
  *
  * Written against the same variable names globals.css uses, and loaded
  * after it, so an agency colour replaces the platform's green everywhere
- * at once rather than in the handful of places somebody remembered.
+ * at once rather than in the handful of places somebody remembered —
+ * including the public home page, whose light theme sets its own values
+ * and would otherwise keep the platform's violet.
  */
-export function brandThemeCss(hex: string): string {
+export function brandThemeCss(hex: string, hex2 = ""): string {
   const theme = brandTheme(hex);
   if (!theme) return "";
+  const site = marketingTheme(hex, hex2);
 
-  return `:root{--color-accent:${theme.dark.accent};--color-accent-ink:${theme.dark.ink};--accent:${theme.dark.accent};--accent-ink:${theme.dark.ink};--accent-strong:${theme.dark.strong};--scrollbar:${theme.dark.accent}4D;}
+  const app = `:root{--color-accent:${theme.dark.accent};--color-accent-ink:${theme.dark.ink};--accent:${theme.dark.accent};--accent-ink:${theme.dark.ink};--accent-strong:${theme.dark.strong};--scrollbar:${theme.dark.accent}4D;}
 [data-theme="light"]{--color-accent:${theme.light.accent};--color-accent-ink:${theme.light.ink};--accent:${theme.light.accent};--accent-ink:${theme.light.ink};--accent-strong:${theme.light.strong};}`;
+  if (!site) return app;
+
+  return `${app}
+.marketing{--accent:${site.accent};--accent-ink:${site.ink};--accent-strong:${site.deep};--accent-2:${site.accent2};--accent-2-ink:${site.ink2};--color-accent:${site.accent};--color-accent-ink:${site.ink};--color-accent2:${site.accent2};--color-accent2-ink:${site.ink2};--violet:${site.accent};--violet-deep:${site.deep};--btn-glow:0 8px 20px rgba(${site.glow},0.25);--btn-glow-hover:0 12px 28px rgba(${site.glow},0.35);--scrollbar:rgba(${site.glow},0.35);}
+.marketing .btn-primary{background:linear-gradient(135deg,${site.deep} 0%,${site.ink} 55%,${site.accent} 100%);}
+.marketing .btn-primary:hover{background:linear-gradient(135deg,${site.deep} 0%,${site.deep} 40%,${site.ink} 100%);}
+.marketing .btn-secondary:hover{border-color:rgba(${site.glow},0.35);}`;
 }

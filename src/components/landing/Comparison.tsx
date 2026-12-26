@@ -24,6 +24,7 @@ import {
   type Cell,
 } from "@/lib/comparison";
 import type { PricingTier } from "@/lib/pricing";
+import { DEFAULT_LANDING, type CompareContent } from "@/lib/landing-content";
 
 const COLUMN = "minmax(150px, 1fr)";
 
@@ -53,10 +54,16 @@ function CellMark({ value, own }: { value: Cell | undefined; own: boolean }) {
 export default function Comparison({
   tiers,
   trialDays,
+  content = DEFAULT_LANDING.compare,
+  productName = "NeuraChat",
 }: {
   tiers: PricingTier[];
   trialDays: number;
+  content?: CompareContent;
+  /** The name over our own column. */
+  productName?: string;
 }) {
+  if (!content.show || tiers.length === 0) return null;
   const own = ownColumn(ownPrices(tiers, trialDays));
   const columns = `minmax(190px, 1.25fr) minmax(165px, 1.1fr) repeat(${COMPETITORS.length}, ${COLUMN})`;
 
@@ -73,13 +80,14 @@ export default function Comparison({
           transition={{ duration: 0.6 }}
           className="text-center space-y-4 mb-10"
         >
-          <span className="section-badge">Compare</span>
+          {content.badge && <span className="section-badge">{content.badge}</span>}
           <h2 className="text-4xl md:text-5xl font-bold tracking-tight">
-            How NeuraChat <span className="gradient-text-green">compares</span>
+            {content.title}{" "}
+            <span className="gradient-text-green">{content.titleAccent}</span>
           </h2>
-          <p className="text-lg text-white/60 max-w-2xl mx-auto">
-            The same features, side by side, at the prices each provider publishes.
-          </p>
+          {content.subtitle && (
+            <p className="text-lg text-white/60 max-w-2xl mx-auto">{content.subtitle}</p>
+          )}
         </motion.div>
 
         <motion.div
@@ -104,7 +112,7 @@ export default function Comparison({
 
                 <div className="px-4 py-4 bg-accent/8 border-x border-accent/20 text-center">
                   <span className="inline-flex items-center gap-1.5 text-[15px] font-extrabold text-accent-ink">
-                    NeuraChat
+                    {productName}
                   </span>
                   <span className="block text-[11px] text-white/45 mt-0.5">That&rsquo;s us</span>
                 </div>
