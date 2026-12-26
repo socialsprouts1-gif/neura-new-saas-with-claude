@@ -1,192 +1,158 @@
+import Link from "next/link";
+import { Building2, CheckCircle2, Circle, CreditCard, IndianRupee, PauseCircle, Sparkles } from "lucide-react";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { brandsIOwn } from "@/lib/brand-access";
-import { saveBrandLook } from "@/app/(admin)/admin/brand-actions";
-import ActionForm, { Field } from "@/components/ui/ActionForm";
-import { PageHeader, Card, Badge, Table, Td, EmptyState } from "@/components/ui/primitives";
+import { agencyClients, clientState, plansFor, requireAgency } from "@/lib/agency";
+import { billableClients } from "@/lib/agency-bill";
+import { PageHeader, Card, Badge, Table, Td, EmptyState, StatCard } from "@/components/ui/primitives";
 import LocalTime from "@/components/ui/LocalTime";
-import DomainCard from "./DomainCard";
-import { domainStatus, selfServeDomains } from "@/lib/vercel-domains";
+import AgencyBillSummary from "@/components/AgencyBill";
+import { formatMoney } from "@/types/admin";
+import { domainStatus } from "@/lib/vercel-domains";
 
-// What an agency sees: their front door, and who came through it.
+// The agency's dashboard: how its reselling business is doing.
 //
-// Deliberately not their clients' data. A workspace's contacts, messages
-// and inbox belong to the business that owns it, and an agency reselling
-// the product is not that business. What they get is what they need to
-// run a reselling business: who signed up, when, on what plan, and whether
-// anything is wrong with the account.
+// Deliberately not its clients' data. A workspace's contacts, messages and
+// inbox belong to the business that owns it, and an agency reselling the
+// product is not that business.
 
 export const dynamic = "force-dynamic";
 
-const ROOT_DOMAIN = process.env.PLATFORM_ROOT_DOMAIN ?? "";
-
-export default async function AgencyPage() {
-  // The layout has already redirected anybody who owns nothing.
-  const brands = await brandsIOwn();
-  const brand = brands[0];
-
+export default async function AgencyDashboard() {
+  const { brand, rates } = await requireAgency();
   const admin = createAdminClient();
-  const { data: clients } = await admin
-    .from("organizations")
-    .select("id, name, created_at, suspended_at, subscriptions(status, plans(name))")
-    .eq("brand_id", brand.id)
-    .order("created_at", { ascending: false })
-    .limit(200);
 
-  const rows = clients ?? [];
-  const live = rows.filter((row) => !row.suspended_at).length;
-  const address = brand.domain ?? `${brand.slug}.${ROOT_DOMAIN || "your-domain.com"}`;
+  const monthStart = new Date();
+  monthStart.setUTCDate(1);
+  monthStart.setUTCHours(0, 0, 0, 0);
 
-  // Whether the agency's own domain actually resolves here yet. Asked of
-  // the hosting service rather than assumed from the row being filled in:
-  // a domain can sit on a brand for a week with nobody having touched DNS.
+  const [clients, plans, { data: paidOrders }, { count: openTickets }] = await Promise.all([
+    agencyClients(admin, brand.id),
+    plansFor(admin, brand.id, { activeOnly: false }),
+    admin
+      .from("orders")
+      .select("amount_cents, paid_at, organizations!inner(brand_id)")
+      .eq("organizations.brand_id", brand.id)
+      .eq("status", "paid")
+      .gte("paid_at", monthStart.toISOString()),
+    admin
+      .from("support_tickets")
+      .select("id, organizations!inner(brand_id)", { count: "exact", head: true })
+      .eq("organizations.brand_id", brand.id)
+      .in("status", ["open", "pending"]),
+  ]);
+
+  const paying = clients.filter((client) => !client.suspendedAt && client.status === "active").length;
+  const trial = clients.filter((client) => !client.suspendedAt && client.status === "trialing").length;
+  const paused = clients.filter((client) => client.suspendedAt).length;
+  const revenue = (paidOrders ?? []).reduce((sum, order) => sum + order.amount_cents, 0);
+
   const domainLive = brand.domain ? (await domainStatus(brand.domain)).state === "live" : false;
+
+  // What is left to do before clients can sign up and pay on their own.
+  const steps = [
+    { done: Boolean(brand.logoUrl || brand.accentHex), label: "Add your logo and colour", href: "/agency/brand" },
+    { done: domainLive, label: "Connect your own web address", href: "/agency/brand" },
+    { done: plans.some((plan) => plan.is_active), label: "Create your plans and prices", href: "/agency/plans" },
+    { done: Boolean(brand.paymentOrgId && brand.paymentProvider), label: "Connect your payment gateway", href: "/agency/payments" },
+  ];
+  const left = steps.filter((step) => !step.done).length;
 
   return (
     <div className="p-6 md:p-8 space-y-6">
       <PageHeader
         title={`${brand.name}${brand.nameAccent}`}
-        subtitle="Your brand, and the businesses that signed up through it."
+        subtitle="Your clients, your prices and your payments, in one place."
       />
 
-      <div className="grid gap-4 sm:grid-cols-3">
-        <Card>
-          <p className="text-xs text-white/45">Your address</p>
-          <p className="text-sm font-mono text-white/80 break-all">{address}</p>
-          <p className="text-[11px] text-white/35 mt-1.5 leading-relaxed">
-            Send customers here. They see your name on everything, and never ours.
-          </p>
-          {/* The link that works whatever DNS is doing. Worth having in
-              front of an agency checking their own logo: "my address does
-              not open yet" and "my logo is wrong" are different problems
-              and this separates them. */}
-          <a
-            href={`/b/${brand.slug}`}
-            className="inline-block text-[11px] text-accent-ink hover:underline mt-2"
-          >
-            Preview it here →
-          </a>
-        </Card>
-        <Card>
-          <p className="text-xs text-white/45">Clients</p>
-          <p className="text-2xl font-semibold tabular-nums">{rows.length}</p>
-        </Card>
-        <Card>
-          <p className="text-xs text-white/45">Active</p>
-          <p className="text-2xl font-semibold tabular-nums">{live}</p>
-        </Card>
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <StatCard label="Clients" value={clients.length} icon={Building2} tone="accent" />
+        <StatCard label="Paying" value={paying} icon={CreditCard} hint={`${trial} on trial`} />
+        <StatCard label="Paused" value={paused} icon={PauseCircle} />
+        <StatCard label="Collected this month" value={formatMoney(revenue)} icon={IndianRupee} hint="Paid online by your clients" />
       </div>
 
-      <DomainCard
-        brandId={brand.id}
-        domain={brand.domain}
-        live={domainLive}
-        selfServe={selfServeDomains()}
-      />
-
       <div className="grid lg:grid-cols-[1fr_380px] gap-6 items-start">
-        <div className="order-2 lg:order-1">
-          <h2 className="font-semibold mb-3">Your clients</h2>
-          {rows.length === 0 ? (
-            <EmptyState
-              title="Nobody yet"
-              description={`Anyone who signs up at ${address} appears here, with your name on the product from the first screen.`}
-            />
-          ) : (
-            <Table head={["Business", "Joined", "Plan", "State"]}>
-              {rows.map((row) => {
-                const subscription = Array.isArray(row.subscriptions)
-                  ? row.subscriptions[0]
-                  : row.subscriptions;
-                const plan = (subscription as { plans?: { name?: string } | null } | null)?.plans;
-                const status = (subscription as { status?: string } | null)?.status;
-                return (
-                  <tr key={row.id} className="hover:bg-white/3 transition-colors">
-                    <Td className="font-medium">{row.name}</Td>
-                    <Td className="text-white/45 text-xs whitespace-nowrap">
-                      <LocalTime iso={row.created_at} />
-                    </Td>
-                    <Td className="text-white/60 text-xs">{plan?.name ?? "—"}</Td>
-                    <Td>
-                      {row.suspended_at ? (
-                        <Badge tone="red">suspended</Badge>
-                      ) : status === "trialing" ? (
-                        <Badge tone="amber">trial</Badge>
-                      ) : status === "active" ? (
-                        <Badge tone="green">active</Badge>
+        <div className="space-y-6 min-w-0">
+          {left > 0 && (
+            <Card>
+              <div className="flex items-center gap-2 mb-3">
+                <Sparkles className="w-4 h-4 text-accent-ink" />
+                <h2 className="font-semibold">Get set up</h2>
+                <Badge tone="amber">{left} left</Badge>
+              </div>
+              <ul className="space-y-2">
+                {steps.map((step) => (
+                  <li key={step.label}>
+                    <Link href={step.href} className="flex items-center gap-2.5 text-sm hover:text-white">
+                      {step.done ? (
+                        <CheckCircle2 className="w-4 h-4 text-accent-ink flex-shrink-0" />
                       ) : (
-                        <Badge tone="grey">{status ?? "no plan"}</Badge>
+                        <Circle className="w-4 h-4 text-white/30 flex-shrink-0" />
                       )}
-                    </Td>
-                  </tr>
-                );
-              })}
-            </Table>
+                      <span className={step.done ? "text-white/45 line-through" : "text-white/80"}>{step.label}</span>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </Card>
           )}
+
+          <div>
+            <div className="flex items-center justify-between mb-3">
+              <h2 className="font-semibold">Newest clients</h2>
+              <Link href="/agency/clients" className="text-xs text-accent-ink hover:underline">
+                See all →
+              </Link>
+            </div>
+            {clients.length === 0 ? (
+              <EmptyState
+                title="Nobody yet"
+                description="Anyone who signs up at your address appears here, with your name on the product from the first screen."
+              />
+            ) : (
+              <Table head={["Business", "Joined", "Plan", "State"]}>
+                {clients.slice(0, 8).map((client) => {
+                  const state = clientState(client);
+                  return (
+                    <tr key={client.id} className="hover:bg-white/3 transition-colors">
+                      <Td className="font-medium">
+                        <Link href={`/agency/clients/${client.id}`} className="hover:text-accent-ink">
+                          {client.name}
+                        </Link>
+                      </Td>
+                      <Td className="text-white/45 text-xs whitespace-nowrap">
+                        <LocalTime iso={client.createdAt} />
+                      </Td>
+                      <Td className="text-white/60 text-xs">{client.planName ?? "—"}</Td>
+                      <Td>
+                        <Badge tone={state.tone}>{state.label}</Badge>
+                      </Td>
+                    </tr>
+                  );
+                })}
+              </Table>
+            )}
+          </div>
         </div>
 
-        <Card className="order-1 lg:order-2">
-          <h2 className="font-semibold mb-1">How your brand looks</h2>
-          <p className="text-sm text-white/50 mb-5">
-            Changes go live at {address} straight away.
-          </p>
-          <ActionForm action={saveBrandLook} submitLabel="Save">
-            <input type="hidden" name="id" value={brand.id} />
-            <div className="space-y-4">
-              <Field label="Name" name="name" defaultValue={brand.name} required />
-              <Field
-                label="Second half of the name"
-                name="name_accent"
-                defaultValue={brand.nameAccent}
-                hint="Rendered in your colour, as in Acme·Chat. Leave blank for one word."
-              />
-              <Field
-                label="Logo URL"
-                name="logo_url"
-                defaultValue={brand.logoUrl}
-                placeholder="https://…/logo.svg"
-                hint="Blank shows your name as text, never ours."
-              />
-              <Field
-                label="Browser icon URL"
-                name="favicon_url"
-                defaultValue={brand.faviconUrl}
-                placeholder="https://…/icon.png"
-              />
-              <Field
-                label="Your colour"
-                name="accent_hex"
-                defaultValue={brand.accentHex}
-                placeholder="#2F6BFF"
-                hint="One hex code. Light and dark shades are worked out from it so text stays readable."
-              />
-              <Field
-                label="Browser tab title"
-                name="site_title"
-                defaultValue={brand.siteTitle}
-                placeholder="Acme Chat"
-              />
-              <Field
-                label="One-line description"
-                name="site_description"
-                defaultValue={brand.siteDescription}
-                hint="Shown when somebody shares your link."
-              />
-              <Field
-                label="Support email"
-                name="support_email"
-                type="email"
-                defaultValue={brand.supportEmail}
-                hint="Yours, not ours. Blank means no support address is shown at all."
-              />
-              <Field
-                label="Support WhatsApp"
-                name="support_whatsapp"
-                defaultValue={brand.supportWhatsapp}
-                placeholder="+91 90000 00000"
-              />
+        <div className="space-y-4">
+          <Card>
+            <div className="flex items-center justify-between mb-3">
+              <h2 className="font-semibold">Your bill</h2>
+              <Link href="/agency/bill" className="text-xs text-accent-ink hover:underline">
+                Details →
+              </Link>
             </div>
-          </ActionForm>
-        </Card>
+            <AgencyBillSummary rates={rates} clients={billableClients(clients.map((c) => ({ suspended_at: c.suspendedAt })))} today={new Date()} compact />
+          </Card>
+          <Card>
+            <p className="text-xs text-white/45">Open support tickets</p>
+            <p className="text-2xl font-semibold tabular-nums">{openTickets ?? 0}</p>
+            <Link href="/agency/tickets" className="inline-block text-xs text-accent-ink hover:underline mt-1.5">
+              Answer them →
+            </Link>
+          </Card>
+        </div>
       </div>
     </div>
   );

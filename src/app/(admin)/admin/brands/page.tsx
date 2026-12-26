@@ -4,6 +4,8 @@ import { addBrandOwner, removeBrandOwner, saveBrand } from "../brand-actions";
 import ActionForm, { Field } from "@/components/ui/ActionForm";
 import { Badge, Card, EmptyState, LoadFailed, PageHeader } from "@/components/ui/primitives";
 import { toBrandRow } from "@/lib/brand-access";
+import { billableClients, readAgencyRates } from "@/lib/agency-bill";
+import AgencyRatesBox from "./AgencyRatesBox";
 
 // White-label front doors.
 //
@@ -31,11 +33,15 @@ export default async function AdminBrandsPage() {
 
   const [{ data: brandRows, error }, { data: orgRows }, { data: ownerRows }] = await Promise.all([
     admin.from("brands").select("*").order("created_at"),
-    admin.from("organizations").select("id, brand_id"),
+    admin.from("organizations").select("id, brand_id, suspended_at"),
     admin.from("brand_owners").select("brand_id, user_id"),
   ]);
 
   const brands = (brandRows ?? []).map((row) => toBrandRow(row as Record<string, unknown>));
+  const ratesById = new Map(
+    (brandRows ?? []).map((row) => [String(row.id), readAgencyRates(row as Record<string, unknown>)])
+  );
+  const today = new Date();
 
   const workspaces = new Map<string, number>();
   for (const org of orgRows ?? []) {
@@ -187,6 +193,15 @@ export default async function AdminBrandsPage() {
                       <Field label="" name="email" type="email" placeholder="agency@example.com" />
                     </ActionForm>
                   </div>
+
+                  <AgencyRatesBox
+                    brandId={brand.id}
+                    rates={ratesById.get(brand.id) ?? readAgencyRates(null)}
+                    clients={billableClients(
+                      (orgRows ?? []).filter((org) => org.brand_id === brand.id)
+                    )}
+                    today={today}
+                  />
 
                   <ActionForm action={saveBrand} submitLabel="Save">
                     <input type="hidden" name="id" value={brand.id} />

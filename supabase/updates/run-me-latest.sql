@@ -3553,3 +3553,28 @@ alter table public.chatbot_flows
   add column if not exists reply_audience jsonb not null default '{}'::jsonb;
 
 notify pgrst, 'reload schema';
+
+-- 50-agency-panel.sql
+alter table public.plans
+  add column if not exists brand_id uuid references public.brands (id) on delete cascade;
+create index if not exists plans_brand_idx on public.plans (brand_id);
+alter table public.coupons
+  add column if not exists brand_id uuid references public.brands (id) on delete cascade;
+create index if not exists coupons_brand_idx on public.coupons (brand_id);
+alter table public.brands
+  add column if not exists payment_org_id uuid references public.organizations (id) on delete set null;
+alter table public.brands
+  add column if not exists payment_provider text not null default '';
+alter table public.brands
+  add column if not exists per_client_fee_cents integer not null default 20000
+    check (per_client_fee_cents >= 0);
+alter table public.brands
+  add column if not exists yearly_fee_cents integer not null default 1500000
+    check (yearly_fee_cents >= 0);
+alter table public.brands
+  add column if not exists paid_until date;
+alter table public.brands
+  add column if not exists clients_paid_until date;
+alter table public.brands
+  add column if not exists billing_note text not null default '';
+notify pgrst, 'reload schema';

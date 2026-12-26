@@ -104,6 +104,15 @@ export interface Database {
           support_email: string;
           support_whatsapp: string;
           is_active: boolean;
+          /** The agency's own workspace whose gateway takes its clients' payments. Update 50. */
+          payment_org_id?: string | null;
+          payment_provider?: string;
+          /** What the platform charges the agency, in paise. Update 50. */
+          per_client_fee_cents?: number;
+          yearly_fee_cents?: number;
+          paid_until?: string | null;
+          clients_paid_until?: string | null;
+          billing_note?: string;
           created_at: string;
           updated_at: string;
         };

@@ -93,18 +93,25 @@ function withBrand(content: SiteContent, brand: BrandIdentity): SiteContent {
 export async function loadPricing(): Promise<{ tiers: PricingTier[]; trialDays: number }> {
   try {
     const supabase = await createClient();
-    const [plans, settings] = await Promise.all([
-      supabase
-        .from("plans")
-        .select("name, slug, description, price_cents, currency, billing_interval, features, is_active, sort_order")
-        .eq("is_active", true)
-        .order("sort_order"),
+    const [plans, settings, brand] = await Promise.all([
+      supabase.from("plans").select("*").eq("is_active", true).order("sort_order"),
       supabase.from("platform_settings").select("value").eq("key", "billing").maybeSingle(),
+      currentBrand(),
     ]);
+
+    // On an agency's own address, the agency's prices; everywhere else the
+    // platform's. Filtered here so it works before the agency update too.
+    const brandId = brand?.id ?? null;
+    const mine = plans.error
+      ? null
+      : ((plans.data ?? []) as Array<PlanRow & { brand_id?: string | null }>).filter(
+          (plan) => (plan.brand_id ?? null) === brandId
+        );
 
     const trial = (settings.data?.value as { trial_days?: number } | null)?.trial_days;
     return {
-      tiers: buildPricingTiers(plans.error ? null : (plans.data as PlanRow[] | null)),
+      // An agency with no plans yet shows none rather than the platform's.
+      tiers: brandId && mine && mine.length === 0 ? [] : buildPricingTiers(mine),
       trialDays: typeof trial === "number" && trial > 0 ? trial : DEFAULT_TRIAL_DAYS,
     };
   } catch {

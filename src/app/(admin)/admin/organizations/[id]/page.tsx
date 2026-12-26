@@ -29,13 +29,13 @@ export default async function AdminOrganizationPage({
     { data: subscription },
     { data: members },
     { data: defaults },
-    { data: plans },
+    { data: allPlans },
   ] =
     await Promise.all([
       supabase
         .from("organizations")
         .select(
-          "id, name, created_at, feature_overrides, suspended_at, suspended_reason, wallet_balance_micros, wallet_currency, ai_credits_granted, ai_credits_used"
+          "id, name, created_at, brand_id, feature_overrides, suspended_at, suspended_reason, wallet_balance_micros, wallet_currency, ai_credits_granted, ai_credits_used"
         )
         .eq("id", id)
         .maybeSingle(),
@@ -51,12 +51,20 @@ export default async function AdminOrganizationPage({
         .in("key", ["feature_defaults", "feature_kill"]),
       supabase
         .from("plans")
-        .select("id, name, billing_interval, price_cents, currency")
+        .select("*")
         .eq("is_active", true)
         .order("sort_order"),
     ]);
 
   if (!org) notFound();
+
+  // Its agency's plans first for an agency's client, then your own.
+  const plans = (allPlans ?? [])
+    .filter((option) => {
+      const owner = (option as { brand_id?: string | null }).brand_id ?? null;
+      return owner === null || owner === org.brand_id;
+    })
+    .sort((a, b) => Number(Boolean((b as { brand_id?: string | null }).brand_id)) - Number(Boolean((a as { brand_id?: string | null }).brand_id)));
 
   const plan = subscription?.plans as { name: string; feature_keys?: string[] } | null | undefined;
 

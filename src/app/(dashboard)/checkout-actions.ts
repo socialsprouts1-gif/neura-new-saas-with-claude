@@ -9,7 +9,7 @@ import { requireOrg } from "@/lib/org";
 import { loadIntegration } from "@/lib/integration-store";
 import { createPaymentLink, createRazorpayOrder } from "@/lib/payment-links";
 import { checkAmount } from "@/lib/razorpay-checkout";
-import { isPaymentProvider } from "@/lib/provider-meta";
+import { gatewayForOrg, planBelongs } from "@/lib/agency";
 import {
   chargeFor,
   checkCoupon,
@@ -35,9 +35,6 @@ import type { ActionResult } from "./actions";
 // after a signature has been verified — so the only thing that can put a
 // workspace on a plan is money actually arriving.
 
-/** The platform's own gateway, for taking our own payments. */
-const PLATFORM_ORG_SETTING = "platform_payment_org";
-
 async function origin(): Promise<string> {
   const list = await headers();
   const host = list.get("x-forwarded-host") ?? list.get("host") ?? "localhost:3000";
@@ -46,38 +43,28 @@ async function origin(): Promise<string> {
 }
 
 /**
- * Which workspace's gateway credentials take the platform's own money.
+ * Which workspace's gateway takes this payment.
  *
  * A tenant paying us must not be charged through their own Razorpay
- * account — the money would go to them. So the gateway is the platform's,
- * named in platform_settings, and defaults to whichever workspace the
- * platform staff run their own business from.
+ * account — the money would go to them. So it is the platform's gateway,
+ * or, for a business that signed up through an agency, the agency's own:
+ * the agency sets its clients' prices and is paid by them directly.
  */
-async function platformGateway(): Promise<
-  | { ok: true; orgId: string; provider: string }
-  | { ok: false; error: string }
-> {
-  const admin = createAdminClient();
+async function gatewayFor(orgId: string) {
+  return gatewayForOrg(createAdminClient(), orgId);
+}
 
-  const { data: setting } = await admin
-    .from("platform_settings")
-    .select("value")
-    .eq("key", PLATFORM_ORG_SETTING)
-    .maybeSingle();
+function missingCredentials(provider: string, brandId: string | null): string {
+  return brandId
+    ? "Online payment is not set up yet. Contact your provider to pay, and they will switch your plan on."
+    : `The platform's ${provider} credentials are missing. Platform staff need to connect it under Integrations on the payments workspace.`;
+}
 
-  const value = setting?.value as { org_id?: string; provider?: string } | null;
-  const orgId = value?.org_id?.trim();
-  const provider = value?.provider?.trim();
-
-  if (!orgId || !provider || !isPaymentProvider(provider)) {
-    return {
-      ok: false,
-      error:
-        "Online payment is not set up yet. Platform staff need to name the workspace and gateway that take payments, under Admin → Payments.",
-    };
-  }
-
-  return { ok: true, orgId, provider };
+/** The name on the payment page: the agency's, for an agency's client. */
+async function sellerName(brandId: string | null): Promise<string> {
+  if (!brandId) return "Neura Chat";
+  const { data } = await createAdminClient().from("brands").select("name, name_accent").eq("id", brandId).maybeSingle();
+  return data ? `${data.name}${data.name_accent ?? ""}` : "Neura Chat";
 }
 
 export interface QuotedPlan {
@@ -100,7 +87,7 @@ export interface QuotedPlan {
 export async function quotePlan(
   formData: FormData
 ): Promise<(ActionResult & { quote?: QuotedPlan })> {
-  await requireOrg();
+  const ctx = await requireOrg();
 
   const planId = String(formData.get("plan_id") ?? "").trim();
   if (!planId) return { ok: false, error: "No plan selected." };
@@ -110,11 +97,16 @@ export async function quotePlan(
   const supabase = await createClient();
   const { data: plan } = await supabase
     .from("plans")
-    .select("id, name, price_cents, currency, billing_interval, is_active")
+    .select("*")
     .eq("id", planId)
     .maybeSingle();
 
-  if (!plan || !plan.is_active) return { ok: false, error: "That plan is not available." };
+  // An agency's client buys from the agency's plans, everybody else from
+  // the platform's. Without this a client could post another catalogue's
+  // cheaper plan id and be charged that price.
+  if (!plan || !plan.is_active || !planBelongs(plan, ctx.brandId)) {
+    return { ok: false, error: "That plan is not available." };
+  }
 
   let coupon = null;
   let note = "";
@@ -129,7 +121,10 @@ export async function quotePlan(
       .eq("code", code.toUpperCase())
       .maybeSingle();
 
-    const verdict = checkCoupon(found ?? null);
+    // A code works only where it was made: an agency's code for its own
+    // clients, the platform's for the platform's customers.
+    const belongs = found && ((found as { brand_id?: string | null }).brand_id ?? null) === ctx.brandId;
+    const verdict = checkCoupon(belongs ? found : null);
     if (!verdict.ok) return { ok: false, error: verdict.reason };
     coupon = verdict.coupon;
     note = ` Code ${coupon.code} applied.`;
@@ -218,15 +213,12 @@ export async function startCheckout(
     return { ok: true, message: `You are on ${quote.name}. Nothing to pay.` };
   }
 
-  const gateway = await platformGateway();
+  const gateway = await gatewayFor(ctx.orgId);
   if (!gateway.ok) return { ok: false, error: gateway.error };
 
   const stored = await loadIntegration(admin, gateway.orgId, gateway.provider);
   if (!stored) {
-    return {
-      ok: false,
-      error: `The platform's ${gateway.provider} credentials are missing. Platform staff need to connect it under Integrations on the payments workspace.`,
-    };
+    return { ok: false, error: missingCredentials(gateway.provider, gateway.brandId) };
   }
 
   const link = await createPaymentLink(
@@ -238,7 +230,7 @@ export async function startCheckout(
     {
       amountCents: quote.totalCents,
       currency: quote.currency,
-      description: `Neura Chat — ${quote.name} (${quote.interval})`,
+      description: `${await sellerName(ctx.brandId)} — ${quote.name} (${quote.interval})`,
       customerEmail: ctx.user.email ?? null,
       // The reference is what the webhook matches on, and it is prefixed
       // so a plan payment is distinguishable from an invoice or a store
@@ -354,7 +346,7 @@ export async function startModalCheckout(
   const amount = checkAmount(quote.totalCents);
   if (!amount.ok) return { ok: false, error: amount.error };
 
-  const gateway = await platformGateway();
+  const gateway = await gatewayFor(ctx.orgId);
   if (!gateway.ok) return { ok: false, error: gateway.error };
 
   // Standard Checkout is Razorpay's. The other gateways have their own
@@ -400,10 +392,7 @@ export async function startModalCheckout(
 
   const stored = await loadIntegration(admin, gateway.orgId, gateway.provider);
   if (!stored) {
-    return {
-      ok: false,
-      error: `The platform's ${gateway.provider} credentials are missing. Platform staff need to connect it under Integrations on the payments workspace.`,
-    };
+    return { ok: false, error: missingCredentials(gateway.provider, gateway.brandId) };
   }
 
   const created = await createRazorpayOrder(

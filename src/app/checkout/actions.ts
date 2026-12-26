@@ -71,12 +71,18 @@ async function start(slug: string): Promise<GuestCheckoutResult> {
 
   const { data: plan } = await admin
     .from("plans")
-    .select("id, name, slug, price_cents, currency, billing_interval, is_active")
+    .select("*")
     .eq("slug", wanted)
     .maybeSingle();
 
   if (!plan || !plan.is_active) {
     return { ok: false, error: "That plan is not on sale." };
+  }
+
+  // Paying before signing up is the platform's own flow. An agency's
+  // client creates their account first and pays the agency from Billing.
+  if ((plan as { brand_id?: string | null }).brand_id) {
+    return { ok: false, error: "Create your account first, then choose this plan under Billing." };
   }
 
   const amount = checkAmount(plan.price_cents);

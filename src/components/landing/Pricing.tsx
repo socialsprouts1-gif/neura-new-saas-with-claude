@@ -56,6 +56,10 @@ export default function Pricing({
     "Hi! I'd like to talk about NeuraChat for my business."
   );
 
+  // An agency's address before it has made any plans: no price list,
+  // rather than somebody else's.
+  if (tiers.length === 0) return null;
+
   return (
     <section id="pricing" className="relative py-28 overflow-hidden">
       <div className="absolute inset-0 dot-pattern opacity-25" />

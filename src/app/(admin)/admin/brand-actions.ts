@@ -52,7 +52,7 @@ export async function saveBrandLook(formData: FormData): Promise<ActionResult> {
 
   if (error) return { ok: false, error: error.message };
 
-  revalidatePath("/agency");
+  revalidatePath("/agency", "layout");
   revalidatePath("/admin/brands");
   return { ok: true, message: "Saved. The change is live on the brand's address now." };
 }
@@ -235,7 +235,7 @@ export async function claimDomain(formData: FormData): Promise<DomainActionResul
 
   const result = await attachDomain(domain);
 
-  revalidatePath("/agency");
+  revalidatePath("/agency", "layout");
   revalidatePath("/admin/brands");
 
   return {
@@ -266,7 +266,7 @@ export async function checkDomain(formData: FormData): Promise<DomainActionResul
   if (!brand?.domain) return { ok: false, error: "No domain set up yet." };
 
   const result = await domainStatus(brand.domain);
-  revalidatePath("/agency");
+  revalidatePath("/agency", "layout");
 
   return {
     ok: true,
@@ -298,10 +298,62 @@ export async function releaseDomain(formData: FormData): Promise<ActionResult> {
 
   const removed = await detachDomain(brand.domain);
 
-  revalidatePath("/agency");
+  revalidatePath("/agency", "layout");
   revalidatePath("/admin/brands");
 
   return removed.ok
     ? { ok: true, message: `${brand.domain} removed.` }
     : { ok: true, message: `Removed from your brand. ${removed.problem}` };
+}
+
+/**
+ * What the platform charges one agency, and how far it has paid.
+ *
+ * Platform staff only. The agency sees the result on its own Your bill
+ * page but can change none of it.
+ */
+export async function saveAgencyRates(formData: FormData): Promise<ActionResult> {
+  await requirePlatformAdmin();
+
+  const id = String(formData.get("brand_id") ?? "").trim();
+  if (!id) return { ok: false, error: "No brand selected." };
+
+  const rupees = (name: string) => {
+    const value = Number(String(formData.get(name) ?? "").replace(/[,\s₹]/g, ""));
+    return Number.isFinite(value) && value >= 0 ? Math.round(value * 100) : null;
+  };
+  const day = (name: string) => {
+    const value = String(formData.get(name) ?? "").trim();
+    return /^\d{4}-\d{2}-\d{2}$/.test(value) ? value : null;
+  };
+
+  const perClient = rupees("per_client_fee");
+  const yearly = rupees("yearly_fee");
+  if (perClient === null || yearly === null) {
+    return { ok: false, error: "Fees must be numbers, like 200 and 15000." };
+  }
+
+  const { error } = await createAdminClient()
+    .from("brands")
+    .update({
+      per_client_fee_cents: perClient,
+      yearly_fee_cents: yearly,
+      paid_until: day("paid_until"),
+      clients_paid_until: day("clients_paid_until"),
+      billing_note: String(formData.get("billing_note") ?? "").trim().slice(0, 300),
+      updated_at: new Date().toISOString(),
+    } as never)
+    .eq("id", id);
+
+  if (error) {
+    const missing = /column|schema cache/i.test(error.message);
+    return {
+      ok: false,
+      error: missing ? "This starts working once the latest database update is run." : error.message,
+    };
+  }
+
+  revalidatePath("/admin/brands");
+  revalidatePath("/agency", "layout");
+  return { ok: true, message: "Agency rates saved." };
 }

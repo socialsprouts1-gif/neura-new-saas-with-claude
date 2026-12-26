@@ -13,11 +13,15 @@ export default async function AdminPlansPage() {
   await requirePlatformAdmin();
   const supabase = await createClient();
 
-  const [{ data: plans, error }, { data: subs }, { data: billing }] = await Promise.all([
+  const [{ data: allPlans, error }, { data: subs }, { data: billing }] = await Promise.all([
     supabase.from("plans").select("*").order("sort_order").order("price_cents"),
     supabase.from("subscriptions").select("plan_id"),
     supabase.from("platform_settings").select("value").eq("key", "billing").maybeSingle(),
   ]);
+
+  // Your own plans only. An agency's plans are its own business, edited
+  // in its agency panel, and listing them here would mix two price lists.
+  const plans = (allPlans ?? []).filter((plan) => !(plan as { brand_id?: string | null }).brand_id);
 
   const trialDays =
     readTrialDays(billing?.value);

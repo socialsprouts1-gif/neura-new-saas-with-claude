@@ -6,16 +6,17 @@ import { loadEntitlement, loadUsage } from "@/lib/entitlement";
 import { loadSiteContent } from "@/lib/site-content-server";
 import { daysRemaining } from "@/lib/checkout";
 import PlanPicker from "./PlanPicker";
+import { plansFor } from "@/lib/agency";
 import UsageBars from "./UsageBars";
 
 export default async function BillingPage() {
-  const { orgId, role } = await requireOrg();
+  const { orgId, role, brandId } = await requireOrg();
   const supabase = await createClient();
   // The payment window shows whoever is being paid. Left unset it says
   // Razorpay, which is not who the customer thinks they are buying from.
   const { brand } = await loadSiteContent();
 
-  const [{ data: subscription }, { data: orders }, { data: plans }, { data: usage }] =
+  const [{ data: subscription }, { data: orders }, plans, { data: usage }] =
     await Promise.all([
       supabase
         .from("subscriptions")
@@ -28,7 +29,8 @@ export default async function BillingPage() {
         .eq("org_id", orgId)
         .order("created_at", { ascending: false })
         .limit(20),
-      supabase.from("plans").select("*").eq("is_active", true).order("sort_order"),
+      // Its agency's plans for an agency's client, the platform's otherwise.
+      plansFor(supabase, brandId),
       supabase.from("messages").select("id", { count: "exact", head: true }).eq("org_id", orgId),
     ]);
 

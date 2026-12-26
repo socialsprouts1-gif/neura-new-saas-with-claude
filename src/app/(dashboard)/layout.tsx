@@ -19,7 +19,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
   // requireOrg redirects to /setup when Supabase isn't configured and to
   // /auth/login when there's no session, so both cases are handled before
   // anything here renders.
-  const { orgId, orgName, user, isPlatformAdmin, features, suspended } = await requireOrg();
+  const { orgId, orgName, user, isPlatformAdmin, features, suspended, brandId } = await requireOrg();
 
   // Whether this person also resells the product under their own name.
   // Empty for everybody who does not, which is almost everybody.
@@ -74,7 +74,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
           wallet={<WalletChip orgId={orgId} />}
         />
         <BillingBanner orgId={orgId} isPlatformAdmin={isPlatformAdmin} />
-        <PaywallGate orgId={orgId} isPlatformAdmin={isPlatformAdmin} />
+        <PaywallGate orgId={orgId} brandId={brandId} isPlatformAdmin={isPlatformAdmin} />
         {suspended && <SuspendedBanner reason={suspended.reason} />}
         <NumberAlertBanner orgId={orgId} />
         {/* Scrolls for ordinary pages; the inbox fills exactly this height

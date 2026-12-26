@@ -13,6 +13,7 @@ import { dispatchWebhookEvent } from "@/lib/outgoing-webhooks";
 import { paymentFlows } from "@/lib/workflows/hooks";
 import { orderIdFromReference, walletOrderIdFromReference } from "@/lib/checkout";
 import { activateSubscription } from "@/lib/subscription-activate";
+import { gatewayForOrg } from "@/lib/agency";
 import { checkoutIdFromReference } from "@/lib/funnel/reference";
 import { markCheckoutPaid, platformRazorpay } from "@/lib/funnel/payment";
 import { handleCheckoutFailed, handleCheckoutPaid } from "@/lib/funnel/engine";
@@ -120,7 +121,12 @@ export async function POST(
       return NextResponse.json({ ok: true, note: "No such plan order" });
     }
 
-    const stored = await loadIntegration(supabase, planOrder.org_id, provider);
+    // The secret of the gateway that took the money — the platform's, or
+    // the agency's for an agency's client. Never the paying workspace's own
+    // integration: a customer who connected their own Razorpay knows that
+    // secret, and could sign a made-up "paid" event for their own order.
+    const gateway = await gatewayForOrg(supabase, planOrder.org_id);
+    const stored = gateway.ok ? await loadIntegration(supabase, gateway.orgId, provider) : null;
     const secret = stored?.values.webhook_secret ?? process.env[envKeyFor(provider)] ?? "";
     const verdict = verify(provider, request, raw, secret);
     if (verdict !== "ok") {

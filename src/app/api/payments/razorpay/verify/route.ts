@@ -2,7 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { requireOrg } from "@/lib/org";
 import { loadIntegration } from "@/lib/integration-store";
-import { isPaymentProvider } from "@/lib/provider-meta";
+import { gatewayForOrg } from "@/lib/agency";
 import { readCheckoutFields, verifyCheckoutSignature } from "@/lib/razorpay-checkout";
 import { activateSubscription } from "@/lib/subscription-activate";
 import { checkoutReference } from "@/lib/checkout";
@@ -59,21 +59,18 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     return NextResponse.json({ ok: false, error: "That order is not yours." }, { status: 403 });
   }
 
-  const { data: setting } = await admin
-    .from("platform_settings")
-    .select("value")
-    .eq("key", "platform_payment_org")
-    .maybeSingle();
-
-  const gateway = setting?.value as { org_id?: string; provider?: string } | null;
-  if (!gateway?.org_id || !gateway.provider || !isPaymentProvider(gateway.provider)) {
+  // The gateway that took this payment: the agency's for an agency's
+  // client, the platform's otherwise. Checked against the same one the
+  // checkout opened, or a correct signature would be refused.
+  const gateway = await gatewayForOrg(admin, order.org_id);
+  if (!gateway.ok) {
     return NextResponse.json(
       { ok: false, error: "No payment gateway is configured." },
       { status: 503 }
     );
   }
 
-  const stored = await loadIntegration(admin, gateway.org_id, gateway.provider);
+  const stored = await loadIntegration(admin, gateway.orgId, gateway.provider);
   const secret = stored?.values?.key_secret;
   if (!secret) {
     // A missing secret is a refusal, not a pass. A route that accepts an

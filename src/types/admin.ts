@@ -32,6 +32,8 @@ export type Plan = {
   feature_keys: string[];
   is_active: boolean;
   sort_order: number;
+  /** The agency selling it. Null is the platform's own. Absent before update 50. */
+  brand_id?: string | null;
   created_at: string;
 }
 
@@ -67,6 +69,8 @@ export type Coupon = {
   times_redeemed: number;
   expires_at: string | null;
   is_active: boolean;
+  /** The agency it belongs to. Null is the platform's own. Absent before update 50. */
+  brand_id?: string | null;
   created_at: string;
 }
 

@@ -9,10 +9,12 @@ export default async function AdminCouponsPage() {
   await requirePlatformAdmin();
   const supabase = await createClient();
 
-  const { data: coupons, error } = await supabase
+  const { data: allCoupons, error } = await supabase
     .from("coupons")
     .select("*")
     .order("created_at", { ascending: false });
+  // Your own codes. An agency's codes are made and managed in its panel.
+  const coupons = (allCoupons ?? []).filter((coupon) => !(coupon as { brand_id?: string | null }).brand_id);
 
   return (
     <div className="p-6 md:p-8">
