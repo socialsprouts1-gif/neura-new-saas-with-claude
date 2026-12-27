@@ -4,6 +4,7 @@ import { selectWithCards, type SelectOutcome } from "@/lib/template-fetch";
 /** What firing an automation needs off a template row. */
 interface RunnerTemplateRow {
   name: string;
+  category?: string | null;
   /** Never null: the column has a default and is not nullable. */
   language: string;
   body_text: string | null;
@@ -289,7 +290,7 @@ async function runOne(
   // nothing under it, for every customer it triggers on.
   const templateId = rule.template_id;
   const { data: template } = await selectWithCards<RunnerTemplateRow>(
-    "name, language, body_text, header_format, header_text, components_json",
+    "name, language, category, body_text, header_format, header_text, components_json",
     (fields) =>
       admin
         .from("message_templates")
@@ -329,7 +330,8 @@ async function runOne(
       template.name,
       template.language || rule.template_language || "en_US",
       built.components,
-      connection.accessToken
+      connection.accessToken,
+      { category: template.category ?? null }
     );
 
     await recordOutboundTemplate(admin, {

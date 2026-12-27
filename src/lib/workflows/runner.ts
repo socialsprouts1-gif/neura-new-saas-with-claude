@@ -606,7 +606,8 @@ async function sendTemplate(input: StepInput, data: Record<string, unknown>): Pr
     template.name,
     template.language || "en_US",
     built.components,
-    target.connection.accessToken
+    target.connection.accessToken,
+    { category: template.category ?? null }
   );
 
   const logged = await recordOutboundTemplate(input.admin, {

@@ -119,7 +119,8 @@ export async function dispatchDueCampaigns(): Promise<DispatchResult> {
         context.templateName,
         context.language,
         context.components,
-        context.accessToken
+        context.accessToken,
+        { category: context.category }
       );
 
       await supabase
@@ -235,7 +236,7 @@ async function loadSendContext(supabase: Admin, campaignId: string, stepIndex: n
   const { data: template } = await supabase
     .from("message_templates")
     .select(
-      "name, language, status, body_text, header_format, header_text, header_media_url, components_json"
+      "name, language, status, category, body_text, header_format, header_text, header_media_url, components_json"
     )
     .eq("id", templateId)
     .maybeSingle();
@@ -318,6 +319,7 @@ async function loadSendContext(supabase: Admin, campaignId: string, stepIndex: n
     accessToken,
     templateName: template.name,
     language: template.language,
+    category: (template as { category?: string | null }).category ?? null,
     components: built.components,
     // What the recipient actually reads, variables filled in. Stored with
     // the message so the inbox can show the sentence months later, when

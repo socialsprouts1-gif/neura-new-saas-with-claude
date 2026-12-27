@@ -1,6 +1,12 @@
 import "server-only";
 
 import { assertUsableAccessToken } from "@/lib/access-token";
+import {
+  isMarketingCategory,
+  markNotSignedUp,
+  markSignedUp,
+  shouldTryMarketingApi,
+} from "@/lib/marketing-route";
 
 // Pin the Graph API version in one place — every call goes through
 // META_GRAPH_BASE_URL rather than hardcoding "v21.0" per call site.
@@ -45,17 +51,28 @@ interface MetaMediaResponse {
   id: string;
 }
 
+/**
+ * The Marketing Messages API, on a newer Graph version than the rest.
+ *
+ * The endpoint is younger than the version everything else is pinned to,
+ * and an older version answers "unknown path" for it — which the fallback
+ * would read as "not signed up" for every number for ever.
+ */
+const MARKETING_GRAPH_BASE_URL = "https://graph.facebook.com/v23.0";
+
 async function postToMessagesEndpoint(
   phoneNumberId: string,
   accessToken: string,
-  payload: Record<string, unknown>
+  payload: Record<string, unknown>,
+  endpoint: "messages" | "marketing_messages" = "messages"
 ): Promise<MetaSendMessageResponse> {
   // A token with a smart quote or an em dash makes fetch throw a ByteString
   // TypeError that names a character index and nothing else. Fail with a
   // sentence instead, before the request is built.
   assertUsableAccessToken(accessToken);
 
-  const response = await fetch(`${META_GRAPH_BASE_URL}/${phoneNumberId}/messages`, {
+  const base = endpoint === "marketing_messages" ? MARKETING_GRAPH_BASE_URL : META_GRAPH_BASE_URL;
+  const response = await fetch(`${base}/${phoneNumberId}/${endpoint}`, {
     method: "POST",
     headers: {
       Authorization: `Bearer ${accessToken}`,
@@ -119,15 +136,25 @@ export function sendReaction(
   });
 }
 
-export function sendTemplateMessage(
+export interface TemplateSendOptions {
+  /**
+   * The template's category, as Meta approved it. A MARKETING template is
+   * sent through Meta's Marketing Messages API when the business has signed
+   * up for it, and through the ordinary endpoint otherwise.
+   */
+  category?: string | null;
+}
+
+export async function sendTemplateMessage(
   phoneNumberId: string,
   to: string,
   templateName: string,
   language: string,
   components: MetaTemplateComponent[],
-  accessToken: string
+  accessToken: string,
+  options: TemplateSendOptions = {}
 ): Promise<MetaSendMessageResponse> {
-  return postToMessagesEndpoint(phoneNumberId, accessToken, {
+  const payload = {
     to,
     type: "template",
     template: {
@@ -135,7 +162,29 @@ export function sendTemplateMessage(
       language: { code: language },
       components,
     },
-  });
+  };
+
+  if (!isMarketingCategory(options.category) || !shouldTryMarketingApi(phoneNumberId)) {
+    return postToMessagesEndpoint(phoneNumberId, accessToken, payload);
+  }
+
+  // See marketing-route.ts for why this tries one road and then the other.
+  try {
+    const sent = await postToMessagesEndpoint(
+      phoneNumberId,
+      accessToken,
+      { recipient_type: "individual", ...payload },
+      "marketing_messages"
+    );
+    markSignedUp(phoneNumberId);
+    return sent;
+  } catch (error) {
+    // No answer is not a refusal: it may have been delivered.
+    if (!(error instanceof MetaApiError)) throw error;
+    const sent = await postToMessagesEndpoint(phoneNumberId, accessToken, payload);
+    markNotSignedUp(phoneNumberId);
+    return sent;
+  }
 }
 
 // Interactive reply buttons — what a chatbot flow node with choices

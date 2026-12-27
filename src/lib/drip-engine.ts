@@ -235,7 +235,7 @@ async function sendStep(
 
   const { data: template } = await supabase
     .from("message_templates")
-    .select("name, language, status, body_text, header_format, header_text, header_media_url, components_json")
+    .select("name, language, status, category, body_text, header_format, header_text, header_media_url, components_json")
     .eq("id", step.templateId)
     .maybeSingle();
 
@@ -266,7 +266,8 @@ async function sendStep(
       template.name,
       template.language,
       built.components,
-      connection.accessToken
+      connection.accessToken,
+      { category: (template as { category?: string | null }).category ?? null }
     );
 
     // Into the inbox, like every other outbound template. A sequence whose

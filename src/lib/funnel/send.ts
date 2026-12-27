@@ -110,7 +110,8 @@ export async function sendToLead(
         toSend.name,
         TEMPLATE_LANGUAGE,
         toSend.components,
-        channel.connection.accessToken
+        channel.connection.accessToken,
+        { category: "MARKETING" }
       );
       const waMessageId = result.messages[0]?.id ?? null;
       await recordOutboundTemplate(supabase, {

@@ -448,7 +448,7 @@ async function sendTemplate(
   // refusing over a missing "en" is a refusal nobody can act on.
   let lookup = admin
     .from("message_templates")
-    .select("name, language, status")
+    .select("name, language, status, category")
     .eq("org_id", ctx.orgId)
     .eq("name", name);
   if (language) lookup = lookup.eq("language", language);
@@ -497,7 +497,8 @@ async function sendTemplate(
     chosen.name,
     chosen.language,
     components,
-    connection.accessToken
+    connection.accessToken,
+    { category: chosen.category ?? null }
   );
 
   // A template can open a conversation that does not exist yet, so the

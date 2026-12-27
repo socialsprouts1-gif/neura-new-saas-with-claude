@@ -160,6 +160,7 @@ export async function POST(request: NextRequest) {
   // that could name its own components could point a header at any URL it
   // liked and have it sent from this workspace's number.
   let components: MetaTemplateComponent[] = [];
+  let templateCategory: string | null = null;
 
   if (isTemplate) {
     const built = await templateComponents(supabase, {
@@ -173,6 +174,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: built.error }, { status: 400 });
     }
     components = built.components;
+    templateCategory = built.category;
   }
 
   try {
@@ -188,7 +190,8 @@ export async function POST(request: NextRequest) {
           body.templateName!,
           body.language!,
           components,
-          accessToken
+          accessToken,
+          { category: templateCategory }
         )
       : await sendTextMessage(connection.phoneNumberId, contact.wa_id, body.body!, accessToken);
 
@@ -396,6 +399,7 @@ async function assistantShouldStandDown(
  */
 /** What a send needs off a template row. */
 interface SendTemplateRow {
+  category?: string | null;
   body_text: string | null;
   header_format: string | null;
   header_text: string | null;
@@ -408,13 +412,13 @@ interface SendTemplateRow {
 async function templateComponents(
   supabase: Awaited<ReturnType<typeof createClient>>,
   input: { orgId: string; name: string; language: string; variables: string[] }
-): Promise<{ components: MetaTemplateComponent[] } | { error: string }> {
+): Promise<{ components: MetaTemplateComponent[]; category: string | null } | { error: string }> {
   // With the carousel cards, and again without them where the database
   // has not had that migration — naming a column Postgres does not have
   // fails the whole query, and this one is on the path of every single
   // template send through the API.
   const { data: template } = await selectWithCards<SendTemplateRow>(
-    "body_text, header_format, header_text, header_media_url, components_json",
+    "category, body_text, header_format, header_text, header_media_url, components_json",
     (fields) =>
       supabase
         .from("message_templates")
@@ -437,7 +441,7 @@ async function templateComponents(
   const built = buildTemplateComponents(resolveTemplateShape(template), input.variables);
   if (!built.ok) return { error: built.error };
 
-  return { components: built.components };
+  return { components: built.components, category: template.category ?? null };
 }
 
 
