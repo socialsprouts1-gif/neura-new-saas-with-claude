@@ -341,11 +341,21 @@ async function processChangeValue(
     return;
   }
 
-  const { data: connection, error: connectionError } = await supabase
-    .from("waba_connections")
-    .select("org_id, id")
-    .eq("phone_number_id", phoneNumberId)
-    .maybeSingle();
+  const findConnection = () =>
+    supabase
+      .from("waba_connections")
+      .select("org_id, id")
+      .eq("phone_number_id", phoneNumberId)
+      .maybeSingle();
+  let { data: connection, error: connectionError } = await findConnection();
+  // "JWT issued at future": this server's clock ran a moment behind the
+  // database's, and the database refused a key it thinks is not valid yet.
+  // A second later it is, so one retry saves the message instead of
+  // dropping it as if the number were not connected.
+  if (connectionError?.code === "PGRST303") {
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+    ({ data: connection, error: connectionError } = await findConnection());
+  }
 
   const eventType = value.messages?.length
     ? "messages"
@@ -633,6 +643,10 @@ async function handleInboundMessages(
     });
 
     if (messageError) {
+      // Meta delivers the same message more than once when our answer to
+      // the first delivery was slow. The copy is already stored and was
+      // already answered, so it is skipped without an error line.
+      if (messageError.code === "23505") continue;
       // Stop here rather than running the bot: the runner counts stored
       // inbound messages to recognise a first message, and replying to a
       // message that never made it into the thread would leave the inbox

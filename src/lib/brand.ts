@@ -313,3 +313,21 @@ export function brandThemeCss(hex: string, hex2 = ""): string {
 .marketing .btn-primary:hover{background:linear-gradient(135deg,${site.deep} 0%,${site.deep} 40%,${site.ink} 100%);}
 .marketing .btn-secondary:hover{border-color:rgba(${site.glow},0.35);}`;
 }
+
+/**
+ * A square icon with the brand's first letter, for an agency that has not
+ * uploaded a favicon or a logo. Without it the browser tab and the
+ * installed app showed the platform's own mark on the agency's domain.
+ */
+export function letterIconSvg(name: string, hex: string): string {
+  const letter = (name.trim().match(/[\p{L}\p{N}]/u)?.[0] ?? "•").toUpperCase();
+  const fill = parseHex(hex) ? hex.trim() : "#00C27A";
+  const rgb = parseHex(fill);
+  // Dark letter on a light colour, white on a dark one.
+  const ink =
+    rgb && contrast(rgb, { r: 0, g: 0, b: 0 }) > contrast(rgb, { r: 255, g: 255, b: 255 })
+      ? "#0D110D"
+      : "#FFFFFF";
+  const safe = letter.replace(/[<>&"']/g, "");
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><rect width="512" height="512" rx="112" fill="${fill}"/><text x="256" y="256" dy=".35em" text-anchor="middle" font-family="Helvetica,Arial,sans-serif" font-size="300" font-weight="700" fill="${ink}">${safe}</text></svg>`;
+}

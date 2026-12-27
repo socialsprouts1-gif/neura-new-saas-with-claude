@@ -45,16 +45,45 @@ export default async function manifest(): Promise<MetadataRoute.Manifest> {
     theme_color: "#FDFDFD",
     lang: "en",
     categories: ["business", "productivity"],
-    icons: [
-      { src: "/icon-192.png", sizes: "192x192", type: "image/png", purpose: "any" },
-      { src: "/icon-512.png", sizes: "512x512", type: "image/png", purpose: "any" },
-      // Android crops this one into whatever shape the launcher uses, so
-      // it carries the padding the others do not.
-      { src: "/icon-maskable-512.png", sizes: "512x512", type: "image/png", purpose: "maskable" },
-    ],
+    icons: brand
+      ? [
+          // The agency's own picture, or its letter icon. Sized "any"
+          // because an uploaded image can be any size.
+          {
+            src: brand.faviconUrl || brand.logoUrl || "/brand-icon.svg",
+            sizes: "any",
+            purpose: "any",
+          },
+        ]
+      : [
+          {
+            src: "/icon-192.png",
+            sizes: "192x192",
+            type: "image/png",
+            purpose: "any",
+          },
+          {
+            src: "/icon-512.png",
+            sizes: "512x512",
+            type: "image/png",
+            purpose: "any",
+          },
+          // Android crops this one into whatever shape the launcher uses, so
+          // it carries the padding the others do not.
+          {
+            src: "/icon-maskable-512.png",
+            sizes: "512x512",
+            type: "image/png",
+            purpose: "maskable",
+          },
+        ],
     shortcuts: [
       { name: "Inbox", url: "/inbox", description: "Your conversations" },
-      { name: "Instagram", url: "/instagram", description: "Comment and DM automations" },
+      {
+        name: "Instagram",
+        url: "/instagram",
+        description: "Comment and DM automations",
+      },
       { name: "Dashboard", url: "/overview", description: "Today at a glance" },
     ],
   };

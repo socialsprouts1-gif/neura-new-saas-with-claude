@@ -6,6 +6,7 @@ import {
   isMarketingCategory,
   markNotSignedUp,
   markSignedUp,
+  readMarketingStatus,
   resetMarketingRoutes,
   shouldTryMarketingApi,
 } from "../src/lib/marketing-route.ts";
@@ -44,4 +45,15 @@ test("a success clears the mark straight away", () => {
   markNotSignedUp("111", 0);
   markSignedUp("111");
   assert.equal(shouldTryMarketingApi("111", 1), true);
+});
+
+
+test("Meta's onboarding status is read whatever shape it comes in", () => {
+  assert.deepEqual(readMarketingStatus({ marketing_messages_onboarding_status: "ONBOARDED" }), { on: true });
+  assert.deepEqual(readMarketingStatus({ marketing_messages_onboarding_status: { status: "onboarded" } }), { on: true });
+  assert.deepEqual(readMarketingStatus({ marketing_messages_onboarding_status: "ELIGIBLE" }), { on: false, meta: "ELIGIBLE" });
+  // Not said is not the same as off.
+  assert.equal(readMarketingStatus({ id: "123" }), null);
+  assert.equal(readMarketingStatus(null), null);
+  assert.equal(readMarketingStatus({ marketing_messages_onboarding_status: "" }), null);
 });

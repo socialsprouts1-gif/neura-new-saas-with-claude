@@ -3,7 +3,7 @@ import { Building2, CheckCircle2, ExternalLink, MessageSquare, ShieldCheck, Smar
 import { createClient } from "@/lib/supabase/server";
 import { requireOrg } from "@/lib/org";
 import { listConnections, hasNumberColumns } from "@/lib/connections";
-import { wabaOwners } from "@/lib/waba-owner";
+import { marketingStatuses, wabaOwners } from "@/lib/waba-owner";
 import { portfolioUrl, type WabaOwner } from "@/lib/meta-links";
 import {
   Badge,
@@ -29,12 +29,16 @@ export default async function NumbersPage() {
   const supabase = await createClient();
 
   const connections = await listConnections(supabase, orgId);
-  const [migrated, owners] = await Promise.all([
+  const [migrated, owners, marketing] = await Promise.all([
     hasNumberColumns(supabase),
     // Which business portfolio each number's account belongs to, asked
     // of Meta now: a number can sit in a portfolio its owner has
     // forgotten, and Business Suite only shows the one you are in.
     wabaOwners(supabase, orgId, connections),
+    // Whether each account takes Meta's Marketing Messages route, which
+    // delivers offers better. Asked live, like the portfolio: it changes
+    // the moment somebody accepts Meta's terms.
+    marketingStatuses(supabase, orgId, connections),
   ]);
 
   // How busy each number is, so the list says something beyond "connected".
@@ -155,6 +159,9 @@ export default async function NumbersPage() {
                         quality {connection.qualityRating.toLowerCase()}
                       </Badge>
                     )}
+                    {marketing.get(connection.wabaId)?.on === true && (
+                      <Badge tone="green">better offer delivery on</Badge>
+                    )}
                   </div>
 
                   <div className="text-sm text-white/55 flex flex-wrap items-center gap-x-3 gap-y-1">
@@ -190,6 +197,24 @@ export default async function NumbersPage() {
 
                   {connection.lastError && (
                     <p className="text-xs text-[#F87171] mt-2 max-w-xl">{connection.lastError}</p>
+                  )}
+
+                  {marketing.get(connection.wabaId)?.on === false && (
+                    <p className="text-xs text-white/55 mt-2 max-w-xl leading-relaxed">
+                      <span className="text-white/80 font-medium">Better offer delivery is off.</span>{" "}
+                      Meta delivers offer messages better, and counts link clicks, once the
+                      business accepts its Marketing Messages terms. An admin of the business
+                      portfolio can accept them in WhatsApp Manager, under Overview. Offers still
+                      send today either way.{" "}
+                      <a
+                        href="https://business.facebook.com/wa/manage/home/"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="text-accent-ink hover:underline"
+                      >
+                        Open WhatsApp Manager
+                      </a>
+                    </p>
                   )}
 
                   {/* Asks about the account, not the number. Every gate

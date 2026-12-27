@@ -96,9 +96,12 @@ export async function generateMetadata(): Promise<Metadata> {
     ...metadata,
     title: brand.siteTitle,
     description: brand.siteDescription,
-    icons: brand.faviconUrl
-      ? { icon: brand.faviconUrl, shortcut: brand.faviconUrl, apple: brand.faviconUrl }
-      : metadata.icons,
+    icons: (() => {
+      // On an agency's domain: its favicon, else its logo, else its first
+      // letter in its colour — never the platform's mark.
+      const icon = brand.faviconUrl || (agency ? brand.logoUrl || "/brand-icon.svg" : "");
+      return icon ? { icon, shortcut: icon, apple: icon } : metadata.icons;
+    })(),
     ...(agency ? { appleWebApp: { ...APPLE_WEB_APP, title: agencyName } } : {}),
     openGraph: {
       ...metadata.openGraph,

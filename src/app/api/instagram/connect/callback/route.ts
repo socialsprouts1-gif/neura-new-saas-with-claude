@@ -3,7 +3,7 @@ import { randomBytes } from "node:crypto";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { decryptToken } from "@/lib/crypto";
 import { exchangeCode, instagramEnv, subscribeToWebhooks } from "@/lib/instagram-api";
-import { readState } from "@/lib/instagram-state";
+import { readStateFull } from "@/lib/instagram-state";
 
 // Where Instagram sends the customer back.
 //
@@ -20,11 +20,17 @@ function back(reason: string, appUrl: string) {
 }
 
 export async function GET(request: NextRequest) {
-  const env = instagramEnv();
-  const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? "https://neurachat.in";
-  if ("error" in env) return back("setup=1", appUrl);
-
   const params = request.nextUrl.searchParams;
+
+  // Read first, so every way out — a cancel included — lands the customer
+  // back on the agency's domain when that is where they started.
+  const signed = readStateFull(params.get("state") ?? "");
+  const appUrl = signed?.returnHost
+    ? `https://${signed.returnHost}`
+    : (process.env.NEXT_PUBLIC_APP_URL ?? "https://neurachat.in");
+
+  const env = instagramEnv();
+  if ("error" in env) return back("setup=1", appUrl);
 
   // The customer pressed Cancel on Instagram's screen. Not an error.
   if (params.get("error")) return back("cancelled=1", appUrl);
@@ -35,7 +41,7 @@ export async function GET(request: NextRequest) {
 
   // Signed on the way out, so a forged or stale state stops here rather
   // than attaching an account to the wrong workspace.
-  const orgId = readState(state);
+  const orgId = signed?.orgId ?? null;
   if (!orgId) return back("failed=state", appUrl);
 
   const account = await exchangeCode(code, env);

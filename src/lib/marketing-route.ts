@@ -55,3 +55,25 @@ export function markSignedUp(phoneNumberId: string): void {
 export function resetMarketingRoutes(): void {
   skipUntil.clear();
 }
+
+/** What the Numbers page says about an account and Marketing Messages. */
+export type MarketingStatus = { on: true } | { on: false; meta: string };
+
+/**
+ * Meta's answer, read. ONBOARDED is the one value that means it is on;
+ * any other value means it is not yet, and is kept for the screen. A
+ * missing field means Meta did not say, which is not the same as "off".
+ */
+export function readMarketingStatus(raw: unknown): MarketingStatus | null {
+  const field = (raw as { marketing_messages_onboarding_status?: unknown } | null)
+    ?.marketing_messages_onboarding_status;
+  const value =
+    typeof field === "string"
+      ? field
+      : typeof (field as { status?: unknown } | null)?.status === "string"
+        ? String((field as { status: string }).status)
+        : "";
+  const status = value.trim().toUpperCase();
+  if (!status) return null;
+  return status === "ONBOARDED" ? { on: true } : { on: false, meta: status };
+}

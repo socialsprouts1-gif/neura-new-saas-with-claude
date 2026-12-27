@@ -4,6 +4,7 @@ import type { EmailBody, EmailBrand } from "@/lib/email-templates";
 import type { EmailTransport } from "@/lib/deliverability";
 import { suppressible, unsubscribeUrl } from "@/lib/email-kinds";
 import { maySend, overrideBody } from "@/lib/email-overrides";
+import { agencyEmailBrand, fromWithName, type AgencyForEmail } from "@/lib/email-brand";
 
 // Sending mail, and remembering that we did.
 //
@@ -204,16 +205,23 @@ export async function sendEmail(input: {
 
   // Replies should reach a person. Left unset they go to the from address,
   // which on a no-reply sender is a mailbox nobody reads.
-  const replyTo = emailBrand().supportEmail;
+  //
+  // A workspace that came in through an agency hears from the agency: its
+  // name in the From line, its logo, its address on the buttons.
+  const agency = input.orgId ? await agencyOf(supabase, input.orgId) : null;
+  const replyTo = agency?.supportEmail.trim() || emailBrand().supportEmail;
+  const from = agency ? fromWithName(settings.from, agency.name) : settings.from;
 
   // The logo the operator uploaded under Landing page -> Brand, which is
   // already a public URL on Supabase storage and therefore exactly what a
   // mail client can fetch. Read here rather than in emailBrand() because
   // it needs the database, and emailBrand() is called from places that
   // have no business awaiting one.
-  const logoUrl = await brandLogo(supabase);
+  const logoUrl = agency ? null : await brandLogo(supabase);
 
-  const brand = { ...emailBrand(), logoUrl, unsubscribeUrl: optOut };
+  const brand = agency
+    ? { ...agencyEmailBrand(emailBrand(), agency), unsubscribeUrl: optOut }
+    : { ...emailBrand(), logoUrl, unsubscribeUrl: optOut };
 
   // The operator's wording wins when there is some. Falling back to the
   // built-in rather than failing is deliberate: a rewritten template that
@@ -239,7 +247,7 @@ export async function sendEmail(input: {
           "content-type": "application/json",
         },
         body: JSON.stringify({
-          from: settings.from,
+          from,
           to: [to],
           reply_to: replyTo,
           subject: message.subject,
@@ -266,7 +274,7 @@ export async function sendEmail(input: {
         secure: settings.secure,
         auth: { user: settings.user, pass: settings.pass },
       }).sendMail({
-        from: settings.from,
+        from,
         to,
         replyTo,
         subject: message.subject,
@@ -369,4 +377,35 @@ function bundledLogo(): string | null {
   // Only an https origin is worth pointing a mail client at. On a local
   // http dev server the wordmark is the honest answer.
   return /^https:\/\//i.test(appUrl) ? `${appUrl}/logo-email.png` : null;
+}
+
+/**
+ * The agency a workspace signed up through, or null for the platform's
+ * own customers. Never throws: a lookup that fails sends the mail under
+ * the platform's name rather than not at all.
+ */
+async function agencyOf(
+  supabase: ReturnType<typeof createAdminClient>,
+  orgId: string
+): Promise<AgencyForEmail | null> {
+  try {
+    const { data: org } = await supabase
+      .from("organizations")
+      .select("brand_id")
+      .eq("id", orgId)
+      .maybeSingle();
+    const brandId = (org as { brand_id?: string | null } | null)?.brand_id;
+    if (!brandId) return null;
+    const { data: row } = await supabase.from("brands").select("*").eq("id", brandId).maybeSingle();
+    const brand = row as Record<string, unknown> | null;
+    if (!brand || brand.is_active === false || !String(brand.name ?? "").trim()) return null;
+    return {
+      name: String(brand.name),
+      domain: (brand.domain as string | null) ?? null,
+      logoUrl: String(brand.logo_url ?? ""),
+      supportEmail: String(brand.support_email ?? ""),
+    };
+  } catch {
+    return null;
+  }
 }

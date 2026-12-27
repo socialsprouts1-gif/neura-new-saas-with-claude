@@ -213,3 +213,45 @@ export function pastedKeyVerdict(
       return { save: true, message: null };
   }
 }
+
+export interface AssistantHealthInput {
+  id: string;
+  name: string;
+  is_active: boolean;
+  updated_at: string;
+}
+
+export interface AssistantRunInput {
+  matched_id: string | null;
+  outcome: string;
+  error: string | null;
+  created_at: string;
+}
+
+/**
+ * The switched-on assistants whose latest reply attempt failed for a
+ * reason the owner can fix, with what to do about it.
+ *
+ * Only the latest attempt counts, and only one made after the assistant
+ * was last saved: a failure from before a new key went in says nothing
+ * about the new key. Runs are expected newest first.
+ */
+export function failingAssistants(
+  assistants: AssistantHealthInput[],
+  runs: AssistantRunInput[]
+): Array<{ id: string; name: string; problem: string }> {
+  const latest = new Map<string, AssistantRunInput>();
+  for (const run of runs) {
+    if (run.matched_id && !latest.has(run.matched_id)) latest.set(run.matched_id, run);
+  }
+  const out: Array<{ id: string; name: string; problem: string }> = [];
+  for (const assistant of assistants) {
+    if (!assistant.is_active) continue;
+    const last = latest.get(assistant.id);
+    if (!last || last.outcome !== "failed") continue;
+    if (Date.parse(last.created_at) <= Date.parse(assistant.updated_at)) continue;
+    const problem = assistantProblem(last.error);
+    if (problem) out.push({ id: assistant.id, name: assistant.name, problem });
+  }
+  return out;
+}

@@ -641,6 +641,25 @@ export async function getWabaDetails(
 }
 
 /**
+ * Whether this WhatsApp account has signed up for Meta's Marketing
+ * Messages API. Asked on the newer Graph version the endpoint lives on;
+ * read with readMarketingStatus, which copes with whatever shape comes back.
+ */
+export async function getMarketingMessagesStatus(
+  wabaId: string,
+  accessToken: string
+): Promise<unknown> {
+  assertUsableAccessToken(accessToken);
+  const response = await fetch(
+    `${MARKETING_GRAPH_BASE_URL}/${wabaId}?fields=marketing_messages_onboarding_status`,
+    { headers: { Authorization: `Bearer ${accessToken}` } }
+  );
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new MetaApiError(response.status, data);
+  return data;
+}
+
+/**
  * Which business portfolio owns this WhatsApp account. Asked because a
  * number can sit in a portfolio its owner has forgotten — one made during
  * a past setup, or an agency's — and Business Suite only shows the

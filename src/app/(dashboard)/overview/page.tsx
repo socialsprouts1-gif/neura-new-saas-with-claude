@@ -7,6 +7,7 @@ import {
   pipeline,
 } from "@/lib/dashboard-analytics";
 import {
+  AlertTriangle,
   ArrowRight,
   Bell,
   Bot,
@@ -20,6 +21,12 @@ import {
 import { createClient } from "@/lib/supabase/server";
 import { requireOrg } from "@/lib/org";
 import { featureDef } from "@/lib/features";
+import { currentBrand } from "@/lib/brand-server";
+import {
+  failingAssistants,
+  type AssistantHealthInput,
+  type AssistantRunInput,
+} from "@/lib/ai-failure";
 import { Card, Badge, Banner, Tile } from "@/components/ui/primitives";
 import AreaChart from "@/components/ui/Chart";
 import { formatDateTime } from "@/types/admin";
@@ -55,6 +62,9 @@ export default async function DashboardPage({
   const { off } = await searchParams;
   const blocked = off ? featureDef(off) : undefined;
   const supabase = await createClient();
+  // An agency's client: the tour film and the Claude card both name the
+  // platform, so neither is shown on an agency's own domain.
+  const whiteLabel = Boolean(await currentBrand());
 
   const windowStart = startOfDay(DAYS - 1).toISOString();
   const priorStart = startOfDay(DAYS * 2 - 1).toISOString();
@@ -100,7 +110,11 @@ export default async function DashboardPage({
       .order("created_at", { ascending: false })
       .limit(6),
     supabase.from("waba_connections").select("id, status").eq("org_id", orgId),
-    supabase.from("ai_assistants").select("id").eq("org_id", orgId).eq("is_active", true),
+    supabase
+      .from("ai_assistants")
+      .select("id, name, is_active, updated_at")
+      .eq("org_id", orgId)
+      .eq("is_active", true),
     // What is about to happen. Three tables, one list on screen — the
     // question somebody opening this page has is "what is coming", not
     // which feature happens to own it.
@@ -247,6 +261,26 @@ export default async function DashboardPage({
     };
   });
 
+  // An assistant that is switched on and failing answers nobody, and the
+  // only place that said so was its own card on the AI page. The owner
+  // lives on this page, so it is said here too, at the top.
+  const { data: assistantRuns } =
+    (assistants ?? []).length > 0
+      ? await supabase
+          .from("bot_runs")
+          .select("matched_id, outcome, error, created_at")
+          .eq("org_id", orgId)
+          .eq("matched_kind", "assistant")
+          .in("outcome", ["replied", "failed"])
+          .gte("created_at", startOfDay(6).toISOString())
+          .order("created_at", { ascending: false })
+          .limit(300)
+      : { data: [] };
+  const brokenAssistants = failingAssistants(
+    (assistants ?? []) as AssistantHealthInput[],
+    (assistantRuns ?? []) as AssistantRunInput[]
+  );
+
   const setup = [
     { done: connected, label: "Connect a WhatsApp number", href: "/integrations" },
     { done: (bots ?? []).length > 0, label: "Build a chatbot flow", href: "/chatbot" },
@@ -267,6 +301,25 @@ export default async function DashboardPage({
           </p>
         </div>
       )}
+
+      {brokenAssistants.map((assistant) => (
+        <Link
+          key={assistant.id}
+          href={`/ai-assistant/${assistant.id}`}
+          className="flex items-start gap-3 mb-4 rounded-2xl border border-[#FACC15]/30 bg-[#FACC15]/8 px-4 py-3 hover:bg-[#FACC15]/12 transition-colors"
+        >
+          <AlertTriangle className="w-5 h-5 text-[#FACC15] flex-shrink-0 mt-0.5" />
+          <span className="min-w-0">
+            <span className="block text-sm font-semibold text-white/90">
+              {assistant.name} has stopped replying to customers
+            </span>
+            <span className="block text-sm text-white/65 leading-relaxed">
+              {assistant.problem.replace(/^Not replying: /, "")}
+            </span>
+            <span className="block text-sm text-[#FACC15] font-medium mt-1">Fix it now →</span>
+          </span>
+        </Link>
+      ))}
 
       {/* The top of the screen.
           ------------------------------------------------------------
@@ -330,7 +383,7 @@ export default async function DashboardPage({
           itself out: it is gone the moment the numbers above say the
           thing is working. Nobody has to dismiss it, and it is still in
           Guides for anybody who wants it later. */}
-      {stillLearning && (
+      {stillLearning && !whiteLabel && (
         <Link
           href="/guides/watch-the-tour"
           className="group flex items-center gap-3.5 mb-3 rounded-2xl border border-accent/25 bg-accent/8 px-4 py-3.5 hover:border-accent/45 hover:bg-accent/12 transition-colors"
@@ -355,25 +408,27 @@ export default async function DashboardPage({
       {/* The one feature nobody finds by looking. It lives in the sidebar
           and in Integrations, and neither is where somebody is when the
           thought "could I just ask for this?" occurs to them. */}
-      <Link
-        href="/connect-claude"
-        className="group flex items-center gap-3.5 mb-6 rounded-2xl border border-white/10 bg-white/4 px-4 py-3.5 hover:border-accent/35 hover:bg-white/6 transition-colors"
-      >
-        <span className="w-9 h-9 rounded-xl bg-accent/12 text-accent-ink flex items-center justify-center flex-shrink-0">
-          <ClaudeGlyph className="w-5 h-5" />
-        </span>
-        <span className="min-w-0 flex-1">
-          <span className="block text-sm font-semibold">Run this from Claude</span>
-          <span className="block text-[13px] text-white/50 leading-relaxed">
-            Ask for the work instead of clicking through screens — look up a customer, send a
-            message, build a chatbot.
+      {!whiteLabel && (
+        <Link
+          href="/connect-claude"
+          className="group flex items-center gap-3.5 mb-6 rounded-2xl border border-white/10 bg-white/4 px-4 py-3.5 hover:border-accent/35 hover:bg-white/6 transition-colors"
+        >
+          <span className="w-9 h-9 rounded-xl bg-accent/12 text-accent-ink flex items-center justify-center flex-shrink-0">
+            <ClaudeGlyph className="w-5 h-5" />
           </span>
-        </span>
-        <span className="hidden sm:inline-flex items-center gap-1.5 text-sm font-medium text-accent-ink flex-shrink-0">
-          Connect
-          <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition-transform" />
-        </span>
-      </Link>
+          <span className="min-w-0 flex-1">
+            <span className="block text-sm font-semibold">Run this from Claude</span>
+            <span className="block text-[13px] text-white/50 leading-relaxed">
+              Ask for the work instead of clicking through screens — look up a customer, send a
+              message, build a chatbot.
+            </span>
+          </span>
+          <span className="hidden sm:inline-flex items-center gap-1.5 text-sm font-medium text-accent-ink flex-shrink-0">
+            Connect
+            <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition-transform" />
+          </span>
+        </Link>
+      )}
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
         <Tile

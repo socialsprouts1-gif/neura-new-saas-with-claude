@@ -104,6 +104,14 @@ export default async function WhatsAppEvents() {
             options={senders.map(({ value, label }) => ({ value, label }))}
           />
 
+          {current && !senders.some((sender) => sender.value === current) && (
+            <p className="text-sm text-[#FACC15]/80 leading-relaxed">
+              The number picked here before was disconnected or connected again, so it no longer
+              exists. Messages now go from your real number that has the template approved. Pick
+              the number again above and press Save to choose it yourself.
+            </p>
+          )}
+
           {templateOptions.length === 0 && (
             <p className="text-sm text-[#FACC15]/80 leading-relaxed">
               That number has no approved templates yet. Create one in WhatsApp Manager, press

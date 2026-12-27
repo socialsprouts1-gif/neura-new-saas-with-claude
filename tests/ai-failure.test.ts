@@ -1,6 +1,7 @@
 import { strict as assert } from "node:assert";
 import { test } from "node:test";
 import {
+  failingAssistants,
   aiFaultFor,
   assistantProblem,
   pastedKeyVerdict,
@@ -154,4 +155,37 @@ test("a pasted key that the provider refuses is not saved", () => {
   // saves without comment.
   assert.deepEqual(pastedKeyVerdict(null, "OpenAI"), { save: true, message: null });
   assert.deepEqual(pastedKeyVerdict("fetch failed", "OpenAI"), { save: true, message: null });
+});
+
+
+test("the dashboard lists switched-on assistants whose latest reply failed after the last save", () => {
+  const assistants = [
+    { id: "a", name: "Sales", is_active: true, updated_at: "2026-12-20T00:00:00Z" },
+    { id: "b", name: "Support", is_active: true, updated_at: "2026-12-20T00:00:00Z" },
+    { id: "c", name: "Off", is_active: false, updated_at: "2026-12-20T00:00:00Z" },
+    { id: "d", name: "Saved since", is_active: true, updated_at: "2026-12-26T00:00:00Z" },
+  ];
+  const expired = "OpenAI rejected the API key (401): Your API key has expired.";
+  const runs = [
+    // Newest first.
+    { matched_id: "a", outcome: "failed", error: expired, created_at: "2026-12-25T10:00:00Z" },
+    { matched_id: "b", outcome: "replied", error: null, created_at: "2026-12-25T09:00:00Z" },
+    { matched_id: "b", outcome: "failed", error: expired, created_at: "2026-12-24T09:00:00Z" },
+    { matched_id: "c", outcome: "failed", error: expired, created_at: "2026-12-25T09:00:00Z" },
+    { matched_id: "d", outcome: "failed", error: expired, created_at: "2026-12-25T09:00:00Z" },
+  ];
+  const result = failingAssistants(assistants, runs);
+  assert.deepEqual(
+    result.map((row) => row.id),
+    ["a"]
+  );
+  assert.match(result[0].problem, /key/i);
+});
+
+test("a failure nobody can fix from the dashboard is not listed", () => {
+  const result = failingAssistants(
+    [{ id: "a", name: "Sales", is_active: true, updated_at: "2026-12-20T00:00:00Z" }],
+    [{ matched_id: "a", outcome: "failed", error: "socket hang up", created_at: "2026-12-25T10:00:00Z" }]
+  );
+  assert.deepEqual(result, []);
 });

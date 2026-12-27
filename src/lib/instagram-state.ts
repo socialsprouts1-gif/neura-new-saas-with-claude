@@ -22,8 +22,26 @@ function sign(payload: string): string {
   return createHmac("sha256", secret()).update(payload).digest("base64url");
 }
 
-export function signState(orgId: string): string {
-  const payload = `${orgId}.${Date.now()}`;
+/** A bare hostname, or nothing: anything else is not carried. */
+function cleanHost(host: string | null | undefined): string | null {
+  const value = String(host ?? "").trim().toLowerCase().replace(/:\d+$/, "");
+  return /^[a-z0-9.-]{3,253}$/.test(value) && value.includes(".") ? value : null;
+}
+
+/**
+ * The workspace, and — for a customer on an agency's own domain — the
+ * host to send them back to.
+ *
+ * Instagram only returns to the one address registered with it, which is
+ * the platform's. Without the host the customer finished on the
+ * platform's domain, signed out (the session cookie belongs to the
+ * agency's domain) and looking at the platform's name.
+ */
+export function signState(orgId: string, returnHost?: string | null): string {
+  const host = cleanHost(returnHost);
+  const payload = host
+    ? `${orgId}.${Date.now()}.${Buffer.from(host).toString("base64url")}`
+    : `${orgId}.${Date.now()}`;
   return `${Buffer.from(payload).toString("base64url")}.${sign(payload)}`;
 }
 
@@ -35,6 +53,11 @@ export function signState(orgId: string): string {
  * shorter this is the less a leaked URL is worth.
  */
 export function readState(state: string): string | null {
+  return readStateFull(state)?.orgId ?? null;
+}
+
+/** The workspace and the host to return to, or null when the state is not ours. */
+export function readStateFull(state: string): { orgId: string; returnHost: string | null } | null {
   const [encoded, signature] = state.split(".");
   if (!encoded || !signature) return null;
 
@@ -51,9 +74,17 @@ export function readState(state: string): string | null {
   // the two differ, which would turn a forged state into a 500.
   if (expected.length !== given.length || !timingSafeEqual(expected, given)) return null;
 
-  const [orgId, at] = payload.split(".");
+  const [orgId, at, hostPart] = payload.split(".");
   if (!orgId || !at) return null;
   if (Date.now() - Number(at) > TTL_MS) return null;
 
-  return orgId;
+  let returnHost: string | null = null;
+  if (hostPart) {
+    try {
+      returnHost = cleanHost(Buffer.from(hostPart, "base64url").toString());
+    } catch {
+      returnHost = null;
+    }
+  }
+  return { orgId, returnHost };
 }

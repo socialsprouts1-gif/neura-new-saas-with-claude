@@ -2,6 +2,7 @@ import "server-only";
 
 import { createAdminClient } from "@/lib/supabase/admin";
 import { resolveConnection } from "@/lib/connections";
+import { pickPlatformSender, type SenderCandidate } from "@/lib/platform-sender";
 import { sendTemplateMessage, describeMetaError, MetaApiError } from "@/lib/meta-whatsapp";
 import { normaliseWaNumber } from "@/lib/whatsapp-link";
 import { recordOutboundTemplate } from "@/lib/outbound-log";
@@ -30,6 +31,49 @@ import {
 // error on their screen.
 
 const SETTING = "platform_whatsapp";
+
+/**
+ * The number platform messages go out from.
+ *
+ * The one picked in admin settings, when it still exists and is active.
+ * A number that is disconnected and connected again comes back as a new
+ * row, and the saved pick then names a row that is gone: every sign-up
+ * code and reminder failed with "not in this workspace" until somebody
+ * noticed and picked it again. So a pick that no longer works falls back
+ * to the workspace's main number, and only when there is none does the
+ * original reason come back.
+ */
+async function platformConnection(
+  admin: ReturnType<typeof createAdminClient>,
+  settings: { orgId: string; connectionId: string },
+  templateName: string
+): ReturnType<typeof resolveConnection> {
+  const picked = await resolveConnection(admin, settings.orgId, {
+    connectionId: settings.connectionId || null,
+  });
+  if (!("error" in picked) || !settings.connectionId) return picked;
+
+  const [{ data: rows }, { data: templates }] = await Promise.all([
+    admin
+      .from("waba_connections")
+      .select("id, waba_id, display_phone_number, created_at")
+      .eq("org_id", settings.orgId)
+      .eq("status", "active"),
+    admin
+      .from("message_templates")
+      .select("waba_id")
+      .eq("org_id", settings.orgId)
+      .eq("name", templateName)
+      .eq("status", "approved"),
+  ]);
+  const best = pickPlatformSender(
+    (rows ?? []) as SenderCandidate[],
+    (templates ?? []).map((row) => row.waba_id).filter(Boolean) as string[]
+  );
+  if (!best) return picked;
+  const fallback = await resolveConnection(admin, settings.orgId, { connectionId: best.id });
+  return "error" in fallback ? picked : fallback;
+}
 
 export interface PlatformSendResult {
   sent: boolean;
@@ -83,9 +127,7 @@ export async function sendPlatformEvent(
       return { sent: false, reason: "Already sent" };
     }
 
-    const connection = await resolveConnection(admin, settings.orgId, {
-      connectionId: settings.connectionId || null,
-    });
+    const connection = await platformConnection(admin, settings, settings.messages[key].templateName);
     if ("error" in connection) return { sent: false, reason: connection.error };
 
     const message = settings.messages[key];
@@ -277,9 +319,7 @@ export async function sendOtpTemplate(
       };
     }
 
-    const connection = await resolveConnection(admin, settings.orgId, {
-      connectionId: settings.connectionId || null,
-    });
+    const connection = await platformConnection(admin, settings, settings.messages.otp.templateName);
     if ("error" in connection) return { sent: false, setup: true, reason: connection.error };
 
     const message = settings.messages.otp;
