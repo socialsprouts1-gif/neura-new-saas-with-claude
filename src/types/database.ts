@@ -126,6 +126,25 @@ export interface Database {
         Relationships: [];
       };
       /** An agency's own words for its public site, one row per part. Update 51. */
+      /** Pairs somebody said are not the same person (part 52). */
+      contact_merge_dismissed: {
+        Row: {
+          org_id: string;
+          pair_key: string;
+          created_at: string;
+          created_by: string | null;
+        };
+        Insert: {
+          org_id: string;
+          pair_key: string;
+          created_at?: string;
+          created_by?: string | null;
+        };
+        Update: {
+          created_by?: string | null;
+        };
+        Relationships: [];
+      };
       brand_site_content: {
         Row: {
           brand_id: string;
@@ -1959,6 +1978,11 @@ export interface Database {
       };
     };
     Functions: {
+      /** Moves everything of one contact onto another and removes it (part 52). */
+      merge_contacts: {
+        Args: { p_org: string; p_keep: string; p_drop: string };
+        Returns: undefined;
+      };
       /** Adds one to a flow's counter and returns the new value, atomically. */
       bump_workflow_counter: {
         Args: { p_workflow_id: string; p_org_id: string; p_name: string };

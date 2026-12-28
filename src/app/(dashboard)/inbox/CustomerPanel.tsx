@@ -22,6 +22,7 @@ import {
   setLeadStage,
   updateContactDetails,
 } from "./actions";
+import ChannelCard, { type ChannelInfo } from "./ChannelCard";
 
 export interface PanelNote {
   id: string;
@@ -40,7 +41,12 @@ export interface CustomerData {
   conversationId: string;
   contactId: string;
   name: string;
+  /** What identifies them on screen: their number, or their Instagram handle. */
   waId: string;
+  /** Their WhatsApp number, digits only, when they have one. */
+  phone?: string | null;
+  /** Where they can be reached. */
+  channels?: ChannelInfo;
   tags: string[];
   stage: LeadStage;
   score: number | null;
@@ -70,6 +76,13 @@ export default function CustomerPanel({
 }) {
   const [pending, startTransition] = useTransition();
   const [showScore, setShowScore] = useState(false);
+  // Older callers pass only waId, which was always the number.
+  const phone =
+    data.phone !== undefined
+      ? data.phone
+      : data.waId.startsWith("ig:")
+        ? null
+        : data.waId.replace(/\D/g, "") || null;
   const [error, setError] = useState<string | null>(null);
 
   const analyze = () =>
@@ -123,6 +136,8 @@ export default function CustomerPanel({
             <div className="font-semibold text-[17px] truncate">{data.name || data.waId}</div>
             <div className="text-[13px] text-white/45 font-mono mt-0.5">{data.waId}</div>
           </div>
+
+          {data.channels && <ChannelCard key={data.contactId} info={data.channels} />}
 
           {/* How hot, as one number you can read across the room. */}
           {data.score === null ? (
@@ -207,19 +222,16 @@ export default function CustomerPanel({
 
           {/* What you would actually do next, one tap each. Links rather
               than buttons: each one is a screen that already exists. */}
-          <div className="grid grid-cols-5 gap-1.5">
-            <QuickAction
-              icon={Phone}
-              label="Call"
-              href={`tel:+${data.waId.replace(/\D/g, "")}`}
-            />
+          {/* No number, no call: an Instagram id dialled is a stranger. */}
+          <div className={`grid ${phone ? "grid-cols-5" : "grid-cols-4"} gap-1.5`}>
+            {phone && <QuickAction icon={Phone} label="Call" href={`tel:+${phone}`} />}
             <QuickAction icon={CalendarPlus} label="Book" href="/appointments" />
             <QuickAction icon={Bell} label="Remind" href="/reminders" />
             <QuickAction icon={FileText} label="Invoice" href="/invoice/list" />
             <QuickAction
               icon={TagIcon}
               label="Tag"
-              href={`/contacts?q=${encodeURIComponent(data.waId)}`}
+              href={`/contacts?q=${encodeURIComponent(phone ?? data.name)}`}
             />
           </div>
 
@@ -444,7 +456,7 @@ export default function CustomerPanel({
         </Section>
 
         <Section title="Customer details">
-          <Field label="Phone" value={data.waId} />
+          <Field label="Phone" value={phone ? `+${phone}` : "Not added yet"} />
           <Field label="First seen" value={new Date(data.createdAt).toLocaleDateString()} />
           <Field label="Tags" value={data.tags.join(", ") || "—"} />
         </Section>

@@ -14,6 +14,12 @@ import type { LeadStage } from "@/types/portal";
 import { renderMessageBody, renderButtons } from "@/lib/message-preview";
 import { resolveTemplateShape } from "@/lib/template-unpack";
 import { templateVariables } from "@/lib/template-variables";
+import { hasInstagram, hasWhatsApp, phonesInText } from "@/lib/contact-merge";
+
+type Channel = "whatsapp" | "instagram";
+
+/** How many of a thread's newest messages are loaded. */
+const MESSAGE_LIMIT = 300;
 
 // WhatsApp only delivers free-form replies within 24 hours of the customer's
 // last inbound message. Outside it, only an approved template goes through.
@@ -62,7 +68,7 @@ export default async function InboxPage({
     supabase
       .from("conversations")
       .select(
-        "id, status, channel, last_message_at, last_read_at, last_inbound_at, assigned_to, contact_id, connection_id, bot_enabled, ai_mode, priority, closed_at, needs_human, needs_human_reason, ai_summary, ai_next_action, ai_intent, ai_sentiment, contacts(id, wa_id, ig_username, name, tags, opted_out, lead_stage, lead_score, lead_score_reasons, source, campaign, deal_value, created_at)"
+        "id, status, channel, last_message_at, last_read_at, last_inbound_at, assigned_to, contact_id, connection_id, bot_enabled, ai_mode, priority, closed_at, needs_human, needs_human_reason, ai_summary, ai_next_action, ai_intent, ai_sentiment, contacts(id, wa_id, ig_user_id, ig_username, name, email, tags, opted_out, lead_stage, lead_score, lead_score_reasons, source, campaign, deal_value, created_at)"
       )
       .eq("org_id", orgId)
       // Closed threads leave the active inbox; the "closed" view brings them
@@ -192,6 +198,7 @@ export default async function InboxPage({
     const contact = row.contacts as {
       id: string;
       wa_id: string;
+      ig_user_id: string | null;
       ig_username: string | null;
       name: string | null;
       tags: string[];
@@ -231,6 +238,13 @@ export default async function InboxPage({
       needsHuman: row.needs_human,
       hasReminder: withReminder.has(row.id),
       priority: row.priority,
+      // One person on both channels: the row says where else they are.
+      alsoOn:
+        contact && hasWhatsApp(contact) && hasInstagram(contact)
+          ? isInstagram
+            ? "whatsapp"
+            : "instagram"
+          : null,
     };
   });
 
@@ -240,14 +254,23 @@ export default async function InboxPage({
   // run, the notes and the timeline are what actually change when
   // somebody clicks a different customer — and they used to be three
   // waits in a row on top of everything above.
-  const [{ data: messages }, { data: lastRun }, { data: notes }, { data: events }] = active
+  //
+  // The newest messages, not the oldest: a long thread used to open on
+  // its first three hundred and never show what was said today.
+  const [
+    { data: newestFirst },
+    { data: lastRun },
+    { data: notes },
+    { data: events },
+    { data: siblings },
+  ] = active
     ? await Promise.all([
         supabase
           .from("messages")
           .select("id, direction, type, content, status, created_at")
           .eq("conversation_id", active.id)
-          .order("created_at")
-          .limit(300),
+          .order("created_at", { ascending: false })
+          .limit(MESSAGE_LIMIT),
         supabase
           .from("bot_runs")
           .select("outcome, matched_label, error")
@@ -267,12 +290,64 @@ export default async function InboxPage({
           .eq("conversation_id", active.id)
           .order("created_at", { ascending: false })
           .limit(20),
+        // The same person's other chats: their Instagram beside their
+        // WhatsApp, once the two contacts are one.
+        active.contact_id
+          ? supabase
+              .from("conversations")
+              .select("id, channel")
+              .eq("org_id", orgId)
+              .eq("contact_id", active.contact_id)
+              .neq("id", active.id)
+              .limit(5)
+          : Promise.resolve({ data: [] as Array<{ id: string; channel: string | null }> }),
       ])
-    : [{ data: null }, { data: null }, { data: null }, { data: null }];
+    : [{ data: null }, { data: null }, { data: null }, { data: null }, { data: null }];
+
+  const messages = [...(newestFirst ?? [])].reverse();
+  const otherChats = (siblings ?? []).map((row) => ({
+    id: row.id,
+    channel: (row.channel === "instagram" ? "instagram" : "whatsapp") as Channel,
+  }));
+
+  // Their other chats' messages, woven into this one by time. Only back as
+  // far as this thread reaches, so a long history on one side does not
+  // push in ahead of where this one starts.
+  let otherMessages: Array<{
+    id: string;
+    conversation_id: string;
+    direction: string;
+    type: string;
+    content: Record<string, unknown>;
+    status: string;
+    created_at: string;
+  }> = [];
+  //
+  // Only the other channel's: the same person on a second WhatsApp number
+  // of yours stays its own thread, as it always was.
+  const openChannel: Channel = active?.channel === "instagram" ? "instagram" : "whatsapp";
+  const woven = otherChats.filter((chat) => chat.channel !== openChannel);
+  if (woven.length > 0) {
+    const { data } = await supabase
+      .from("messages")
+      .select("id, conversation_id, direction, type, content, status, created_at")
+      .in(
+        "conversation_id",
+        woven.map((chat) => chat.id)
+      )
+      .order("created_at", { ascending: false })
+      .limit(200);
+    const from = messages.length >= MESSAGE_LIMIT ? Date.parse(messages[0]?.created_at ?? "") : NaN;
+    otherMessages = (data ?? []).filter(
+      (row) => Number.isNaN(from) || Date.parse(row.created_at) >= from
+    );
+  }
 
   const activeContact = active?.contacts as {
     id: string;
     wa_id: string;
+    ig_user_id: string | null;
+    ig_username: string | null;
     name: string | null;
     opted_out: boolean;
     tags: string[];
@@ -287,14 +362,45 @@ export default async function InboxPage({
 
   const windowOpen = isWindowOpen(active?.last_inbound_at ?? null);
 
-  const threadMessages: ThreadMessage[] = (messages ?? []).map((message) => ({
-    id: message.id,
-    direction: message.direction as "inbound" | "outbound",
-    body: renderMessageBody(message.type, message.content),
-    buttons: message.direction === "outbound" ? renderButtons(message.content) : [],
-    status: message.status,
-    createdAt: message.created_at,
-  }));
+  const activeChannel = openChannel;
+  const channelOf = new Map(woven.map((chat) => [chat.id, chat.channel]));
+
+  const threadMessages: ThreadMessage[] = [
+    ...messages.map((message) => ({ ...message, from: null as Channel | null })),
+    ...otherMessages.map((message) => ({
+      ...message,
+      from: (channelOf.get(message.conversation_id) ?? null) as Channel | null,
+    })),
+  ]
+    .sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at))
+    .map((message) => ({
+      id: message.id,
+      direction: message.direction as "inbound" | "outbound",
+      body: renderMessageBody(message.type, message.content),
+      buttons: message.direction === "outbound" ? renderButtons(message.content) : [],
+      status: message.status,
+      createdAt: message.created_at,
+      otherChannel: message.from,
+    }));
+
+  // An Instagram contact's wa_id is "ig:<id>": a key, never something to
+  // show. What is shown is their number, or their handle.
+  const phone = activeContact && hasWhatsApp(activeContact) ? activeContact.wa_id : null;
+  const shownId = activeContact
+    ? phone ?? (activeContact.ig_username ? `@${activeContact.ig_username}` : "Instagram")
+    : "";
+
+  // A number they typed into an Instagram chat, offered as theirs.
+  const numbersInChat =
+    activeContact && !phone
+      ? [
+          ...new Set(
+            threadMessages
+              .filter((message) => message.direction === "inbound")
+              .flatMap((message) => phonesInText(message.body))
+          ),
+        ].slice(-3)
+      : [];
 
   return (
     <div className="flex h-full min-h-0 overflow-hidden">
@@ -321,7 +427,15 @@ export default async function InboxPage({
           conversationId={active.id}
           contactId={activeContact.id}
           name={activeContact.name ?? ""}
-          waId={activeContact.wa_id}
+          waId={shownId}
+          combinedWith={
+            threadMessages.some((message) => message.otherChannel)
+              ? activeChannel === "instagram"
+                ? "WhatsApp"
+                : "Instagram"
+              : null
+          }
+          replyChannel={activeChannel === "instagram" ? "Instagram" : "WhatsApp"}
           viaNumber={
             showNumbers && active.connection_id
               ? (numberById.get(active.connection_id) ?? null)
@@ -352,7 +466,20 @@ export default async function InboxPage({
             conversationId: active.id,
             contactId: activeContact.id,
             name: activeContact.name ?? "",
-            waId: activeContact.wa_id,
+            waId: shownId,
+            phone,
+            channels: {
+              contactId: activeContact.id,
+              current: activeChannel,
+              phone,
+              instagram: activeContact.ig_user_id
+                ? activeContact.ig_username
+                  ? `@${activeContact.ig_username}`
+                  : "Instagram account"
+                : null,
+              otherChats,
+              numbersInChat,
+            },
             tags: activeContact.tags ?? [],
             stage: activeContact.lead_stage,
             score: activeContact.lead_score,

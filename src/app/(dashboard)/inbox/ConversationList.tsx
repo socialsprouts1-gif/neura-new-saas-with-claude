@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useOptimistic, useState, useTransition } from "react";
-import { InstagramGlyph } from "@/components/landing/BrandGlyphs";
+import { InstagramGlyph, WhatsAppGlyph } from "@/components/landing/BrandGlyphs";
 import { useRouter } from "next/navigation";
 import {
   Check,
@@ -37,6 +37,8 @@ export interface ConversationRow {
   connectionId: string | null;
   /** Which door it came through. */
   channel: "whatsapp" | "instagram";
+  /** The same person is reachable on the other channel too. */
+  alsoOn?: "whatsapp" | "instagram" | null;
 }
 
 export interface Teammate {
@@ -564,6 +566,18 @@ export default function ConversationList({
                     >
                       {row.name}
                     </span>
+                    {row.alsoOn && (
+                      <span
+                        className="flex-shrink-0 text-white/40"
+                        title={row.alsoOn === "instagram" ? "Also on Instagram" : "Also on WhatsApp"}
+                      >
+                        {row.alsoOn === "instagram" ? (
+                          <InstagramGlyph className="w-3 h-3" />
+                        ) : (
+                          <WhatsAppGlyph className="w-3 h-3" />
+                        )}
+                      </span>
+                    )}
                     {(row.score ?? 0) >= HOT_SCORE && (
                       <span className="text-[11px] text-[#FF6B35] flex-shrink-0" title={`Lead score ${row.score}`}>
                         🔥

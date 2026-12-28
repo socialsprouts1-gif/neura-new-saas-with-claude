@@ -12,6 +12,7 @@ import Composer, {
 } from "./Composer";
 import type { Teammate } from "./ConversationList";
 import type { AiMode, Priority } from "@/types/portal";
+import { InstagramGlyph, WhatsAppGlyph } from "@/components/landing/BrandGlyphs";
 
 export interface ThreadMessage {
   id: string;
@@ -20,6 +21,11 @@ export interface ThreadMessage {
   buttons: string[];
   status: string;
   createdAt: string;
+  /**
+   * Set on a message from the same person's chat on the other channel,
+   * shown here so their whole history reads as one.
+   */
+  otherChannel?: "whatsapp" | "instagram" | null;
 }
 
 export default function Thread({
@@ -41,6 +47,8 @@ export default function Thread({
   unread,
   teammates,
   viaNumber,
+  combinedWith = null,
+  replyChannel = "WhatsApp",
   messages,
   canned,
   templates,
@@ -50,6 +58,10 @@ export default function Thread({
 }: {
   /** Which of your numbers this conversation is on. */
   viaNumber: string | null;
+  /** The other channel whose messages are woven in, when there are any. */
+  combinedWith?: "WhatsApp" | "Instagram" | null;
+  /** Where a reply typed here goes. */
+  replyChannel?: "WhatsApp" | "Instagram";
   orgId: string;
   conversationId: string;
   contactId: string;
@@ -115,6 +127,13 @@ export default function Thread({
         />
 
         <div className="flex-1 overflow-y-auto px-4 md:px-5 py-4">
+          {combinedWith && (
+            <div className="flex justify-center mb-3">
+              <span className="px-3 py-1.5 rounded-full bg-[var(--accent-soft)] text-[12.5px] text-white/70 text-center">
+                Their {combinedWith} messages are shown here too. Your reply goes on {replyChannel}.
+              </span>
+            </div>
+          )}
           {messages.length === 0 ? (
             <p className="text-sm text-white/40 text-center py-8">
               No messages in this conversation yet.
@@ -187,6 +206,16 @@ export default function Thread({
                         <div
                           className={`flex items-center gap-2 mt-1 ${outbound ? "justify-end" : ""}`}
                         >
+                          {message.otherChannel && (
+                            <span className="inline-flex items-center gap-1 text-[11px] text-white/45">
+                              {message.otherChannel === "instagram" ? (
+                                <InstagramGlyph className="w-3 h-3" />
+                              ) : (
+                                <WhatsAppGlyph className="w-3 h-3" />
+                              )}
+                              {message.otherChannel === "instagram" ? "Instagram" : "WhatsApp"}
+                            </span>
+                          )}
                           <span className="text-[11px] text-white/35">
                             {new Date(message.createdAt).toLocaleTimeString([], {
                               hour: "2-digit",

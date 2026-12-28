@@ -5,6 +5,10 @@ import { createContact, deleteContact, importContacts } from "../actions";
 import ActionForm, { Field } from "@/components/ui/ActionForm";
 import { Badge, Card, EmptyState, LoadFailed, PageHeader, Table, Td } from "@/components/ui/primitives";
 import { formatDate } from "@/types/admin";
+import { InstagramGlyph } from "@/components/landing/BrandGlyphs";
+import { contactLabel, isInstagramOnly, reasonText } from "@/lib/contact-merge";
+import { loadMergeSuggestions } from "./merge-suggestions";
+import SamePersonCard from "./SamePersonCard";
 
 export default async function ContactsPage({
   searchParams,
@@ -17,7 +21,7 @@ export default async function ContactsPage({
 
   let query = supabase
     .from("contacts")
-    .select("id, wa_id, name, tags, created_at")
+    .select("id, wa_id, ig_user_id, ig_username, name, tags, created_at")
     .eq("org_id", orgId)
     .order("created_at", { ascending: false })
     .limit(200);
@@ -26,7 +30,11 @@ export default async function ContactsPage({
   // number finds a contact whose name was never captured.
   if (q) query = query.or(`name.ilike.%${q}%,wa_id.ilike.%${q}%`);
 
-  const { data: contacts, error } = await query;
+  const [{ data: contacts, error }, suggestions] = await Promise.all([
+    query,
+    // Only on the plain list: a search is looking for someone specific.
+    q ? Promise.resolve([]) : loadMergeSuggestions(supabase, orgId),
+  ]);
 
   return (
     <div className="p-6 md:p-8">
@@ -37,6 +45,21 @@ export default async function ContactsPage({
 
       <div className="grid lg:grid-cols-[1fr_320px] gap-6 items-start">
         <div className="space-y-4 order-2 lg:order-1">
+          <SamePersonCard
+            pairs={suggestions.map((pair) => ({
+              key: pair.key,
+              instagramId: pair.instagram.id,
+              whatsappId: pair.whatsapp.id,
+              instagramLabel: pair.instagram.ig_username
+                ? `@${pair.instagram.ig_username}`
+                : contactLabel(pair.instagram),
+              whatsappLabel: `${contactLabel(pair.whatsapp)}${
+                pair.whatsapp.name ? ` (+${pair.whatsapp.wa_id})` : ""
+              }`,
+              reason: reasonText(pair.reason),
+            }))}
+          />
+
           <form method="get" className="flex gap-2">
             <input
               name="q"
@@ -61,7 +84,25 @@ export default async function ContactsPage({
               {contacts.map((c) => (
                 <tr key={c.id} className="hover:bg-white/3 transition-colors">
                   <Td className="font-medium">{c.name || <span className="text-white/30">—</span>}</Td>
-                  <Td className="font-mono text-xs text-white/70">{c.wa_id}</Td>
+                  <Td className="font-mono text-xs text-white/70">
+                    {isInstagramOnly(c) ? (
+                      // No number yet: they wrote on Instagram. Showing the
+                      // internal "ig:…" key read as a broken number.
+                      <span className="inline-flex items-center gap-1.5 font-sans">
+                        <InstagramGlyph className="w-3.5 h-3.5 text-[#E4405F]" />
+                        {c.ig_username ? `@${c.ig_username}` : "Instagram"}
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center gap-1.5">
+                        {c.wa_id}
+                        {c.ig_user_id && (
+                          <span title={c.ig_username ? `Also @${c.ig_username} on Instagram` : "Also on Instagram"}>
+                            <InstagramGlyph className="w-3.5 h-3.5 text-[#E4405F]" />
+                          </span>
+                        )}
+                      </span>
+                    )}
+                  </Td>
                   <Td>
                     <div className="flex flex-wrap gap-1">
                       {c.tags.length > 0 ? (
