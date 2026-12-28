@@ -1978,6 +1978,11 @@ export interface Database {
       };
     };
     Functions: {
+      /** Reply speed, waiting chats and team numbers for the Reports page (part 53). */
+      reply_report: {
+        Args: { p_org: string; p_days?: number; p_tz?: string };
+        Returns: unknown;
+      };
       /** Moves everything of one contact onto another and removes it (part 52). */
       merge_contacts: {
         Args: { p_org: string; p_keep: string; p_drop: string };

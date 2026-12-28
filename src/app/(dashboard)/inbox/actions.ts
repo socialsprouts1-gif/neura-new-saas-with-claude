@@ -397,7 +397,7 @@ export async function sendFormToConversation(input: {
   formId: string;
   body?: string;
 }): Promise<ActionResult> {
-  const { orgId } = await requireOrg();
+  const { orgId, user } = await requireOrg();
   const supabase = await createClient();
 
   const { data: conversation } = await supabase
@@ -446,7 +446,8 @@ export async function sendFormToConversation(input: {
     conversation.id,
     { id: form.id, name: form.name },
     sent.body ?? "",
-    sent.waMessageId ?? null
+    sent.waMessageId ?? null,
+    user.id
   );
 
   revalidatePath("/inbox");

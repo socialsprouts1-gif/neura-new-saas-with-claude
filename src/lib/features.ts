@@ -64,6 +64,13 @@ export const FEATURES: readonly FeatureDef[] = [
     locked: true,
   },
   {
+    key: "reports",
+    label: "Reports",
+    group: "Conversations",
+    description: "How fast customers get an answer, who is waiting, and team replies.",
+    paths: ["/reports"],
+  },
+  {
     key: "canned",
     label: "Canned Messages",
     group: "Conversations",

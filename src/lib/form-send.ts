@@ -180,13 +180,20 @@ export async function logFormMessage(
   conversationId: string,
   form: { id: string; name: string },
   body: string,
-  waMessageId: string | null
+  waMessageId: string | null,
+  /** The person who sent it from the inbox; left out when a bot did. */
+  sentBy?: string
 ): Promise<void> {
   await supabase.from("messages").insert({
     conversation_id: conversationId,
     direction: "outbound",
     type: "interactive",
-    content: { body, form_id: form.id, form_name: form.name },
+    content: {
+      body,
+      form_id: form.id,
+      form_name: form.name,
+      ...(sentBy ? { sent_by: sentBy } : {}),
+    },
     wa_message_id: waMessageId,
     status: "sent",
   });

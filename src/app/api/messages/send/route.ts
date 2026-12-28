@@ -94,6 +94,7 @@ export async function POST(request: NextRequest) {
       contactId: body.contactId,
       body: body.body ?? "",
       isTemplate,
+      sentBy: user.id,
     });
     if (instagram) return instagram;
   }
@@ -179,9 +180,11 @@ export async function POST(request: NextRequest) {
 
   try {
     const messageType = isTemplate ? "template" : "text";
+    // Who sent it, for the Reports page: everything through this route is a
+    // person in the inbox, never a bot.
     const content = isTemplate
-      ? { template_name: body.templateName, language: body.language, components }
-      : { body: body.body };
+      ? { template_name: body.templateName, language: body.language, components, sent_by: user.id }
+      : { body: body.body, sent_by: user.id };
 
     const result = isTemplate
       ? await sendTemplateMessage(
@@ -465,6 +468,8 @@ async function replyOnInstagram(
     contactId: string;
     body: string;
     isTemplate: boolean;
+    /** The person replying, recorded for the Reports page. */
+    sentBy: string;
   }
 ): Promise<NextResponse | null> {
   const { data: conversation } = await supabase
@@ -543,7 +548,7 @@ async function replyOnInstagram(
       channel: "instagram",
       direction: "outbound",
       type: "text",
-      content: { body: input.body },
+      content: { body: input.body, sent_by: input.sentBy },
       status: "sent",
     })
     .select()

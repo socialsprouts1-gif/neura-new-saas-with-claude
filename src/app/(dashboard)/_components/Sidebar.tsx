@@ -7,6 +7,7 @@ import type { AppBrand } from "@/lib/app-brand";
 import { pathAllowed } from "@/lib/features";
 import { useState, type ReactNode } from "react";
 import {
+  BarChart3,
   Bell,
   BookOpen,
   Bot,
@@ -89,6 +90,7 @@ const ICON_WEIGHT = 1.75;
 const PLATFORM: NavItem[] = [
   { icon: LayoutDashboard, label: "Dashboard", href: "/overview" },
   { icon: MessageCircle, label: "Inbox", href: "/inbox" },
+  { icon: BarChart3, label: "Reports", href: "/reports" },
   { icon: Phone, label: "WhatsApp Numbers", href: "/numbers" },
   {
     icon: Users,
