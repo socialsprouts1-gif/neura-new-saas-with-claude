@@ -45,6 +45,14 @@ Until step 2 is done, copies installed **from the Play Store** show the
 address bar; the APK installed by hand does not. So do step 2 while the app
 is in internal testing, before it reaches anybody else.
 
+The file now lists four fingerprints, sent by the app developer for the Play
+review: the upload key above, and three more. Each should appear in Play
+Console → App integrity (app signing key, upload key or internal app
+sharing key) or be a key the developer can name. Any that is neither should
+be removed: every key listed counts as the official app. The file also
+carries `get_login_creds`, which lets Google Password Manager offer a
+password saved on www.neurachat.in inside the app.
+
 `tests/android-app.test.ts` checks that the file and this app agree on the
 package name, that every fingerprint is well-formed, and that the start page
 exists. It cannot check that Google's fingerprint has been added — only the
