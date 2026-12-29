@@ -641,6 +641,58 @@ export async function getWabaDetails(
 }
 
 /**
+ * How many new customers a day this number may start conversations
+ * with: TIER_250, TIER_2K, TIER_10K, TIER_100K or TIER_UNLIMITED.
+ *
+ * Asked on its own, never folded into getPhoneNumber's field list: a
+ * field Meta does not know fails the whole request, and Meta has renamed
+ * this one (messaging_limit_tier is the old name). Null when neither
+ * name is answered.
+ */
+export async function getMessagingLimit(
+  phoneNumberId: string,
+  accessToken: string
+): Promise<string | null> {
+  for (const field of ["whatsapp_business_manager_messaging_limit", "messaging_limit_tier"]) {
+    try {
+      const data = (await graph(`${phoneNumberId}?fields=${field}`, accessToken)) as Record<
+        string,
+        unknown
+      >;
+      const value = data[field];
+      if (typeof value === "string" && value.trim()) return value.trim();
+      // Some versions answer with an object holding the tier.
+      if (value && typeof value === "object") {
+        const tier = (value as Record<string, unknown>).current_limit ?? (value as Record<string, unknown>).tier;
+        if (typeof tier === "string" && tier.trim()) return tier.trim();
+      }
+    } catch {
+      // Try the other name; a refusal here says nothing about the number.
+    }
+  }
+  return null;
+}
+
+/**
+ * Whether the account has a payment method on file. Without one Meta
+ * refuses every template message; replies inside a customer's 24-hour
+ * window still go. Null when Meta would not say.
+ */
+export async function getPaymentMethod(
+  wabaId: string,
+  accessToken: string
+): Promise<boolean | null> {
+  try {
+    const data = (await graph(`${wabaId}?fields=primary_funding_id`, accessToken)) as {
+      primary_funding_id?: unknown;
+    };
+    return typeof data.primary_funding_id === "string" && data.primary_funding_id.trim() !== "";
+  } catch {
+    return null;
+  }
+}
+
+/**
  * Whether this WhatsApp account has signed up for Meta's Marketing
  * Messages API. Asked on the newer Graph version the endpoint lives on;
  * read with readMarketingStatus, which copes with whatever shape comes back.

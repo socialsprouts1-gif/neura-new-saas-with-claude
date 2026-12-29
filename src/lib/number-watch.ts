@@ -22,6 +22,7 @@ import {
   UNREADABLE_LOGIN,
   type NumberProblem,
 } from "@/lib/number-problems";
+import { gatherHealth, storeHealth } from "@/lib/account-health-server";
 
 // Keeps every WhatsApp number honest, every day, for every workspace.
 //
@@ -187,13 +188,15 @@ export async function checkAllNumbers(): Promise<NumberSweep> {
     sweep.checked += 1;
 
     let inspection: Inspection;
+    let accessToken: string | null = null;
     try {
+      accessToken = decryptToken(row.access_token_encrypted);
       inspection = await inspectNumber({
         id: row.id,
         wabaId: row.waba_id,
         phoneNumberId: row.phone_number_id,
         metaAppId: row.meta_app_id,
-        accessToken: decryptToken(row.access_token_encrypted),
+        accessToken,
       });
     } catch {
       // Only decryption can throw here; inspectNumber never does.
@@ -201,6 +204,32 @@ export async function checkAllNumbers(): Promise<NumberSweep> {
     }
 
     await recordInspection(admin, row.id, inspection);
+
+    // The account health checklist, refreshed with what was just asked,
+    // so the Numbers page and the admin view show this morning's answer.
+    // A morning Meta did not answer keeps yesterday's snapshot.
+    if (inspection.number && accessToken) {
+      const gathered = await gatherHealth(
+        admin,
+        {
+          id: row.id,
+          orgId: row.org_id,
+          wabaId: row.waba_id,
+          phoneNumberId: row.phone_number_id,
+          metaAppId: row.meta_app_id,
+          accessToken,
+        },
+        { number: inspection.number, inbound: inspection.inbound }
+      );
+      if (!gathered.transient) await storeHealth(admin, row.id, gathered.facts);
+    } else if (inspection.problem?.cutOff) {
+      await storeHealth(admin, row.id, {
+        checkedAt: new Date().toISOString(),
+        reachable: false,
+        reachProblem: inspection.problem.message,
+      });
+    }
+
     if (inspection.inbound?.fixed) sweep.healed += 1;
 
     if (inspection.problem) {

@@ -24,6 +24,8 @@ import { probeTemplateManagement } from "@/lib/template-diagnosis";
 import { getEmbeddedSignupEnv } from "@/lib/embedded-signup";
 import { ensureIncomingMessages } from "@/lib/inbound-subscription";
 import { inspectNumber, recordInspection } from "@/lib/number-watch";
+import { gatherHealth, storeHealth } from "@/lib/account-health-server";
+import type { HealthFacts } from "@/lib/account-health";
 import type { ActionResult } from "../actions";
 
 // Managing the set of WhatsApp numbers in a workspace.
@@ -388,4 +390,31 @@ export async function checkNumberHealth(
   });
 
   return { ok: true, checks, wabaId, headline: headline(checks) };
+}
+
+/**
+ * Runs the account health checklist for one number now, and saves it so
+ * the Numbers page shows it until the next daily check.
+ */
+export async function checkAccountHealth(
+  id: string
+): Promise<ActionResult & { facts?: HealthFacts; saved?: boolean }> {
+  const { orgId } = await requireOrg();
+  const supabase = await createClient();
+
+  const connection = await resolveConnection(supabase, orgId, { connectionId: id });
+  if ("error" in connection) return { ok: false, error: connection.error };
+
+  const { facts, transient } = await gatherHealth(supabase, {
+    id,
+    orgId,
+    wabaId: connection.wabaId,
+    phoneNumberId: connection.phoneNumberId,
+    metaAppId: connection.metaAppId,
+    accessToken: connection.accessToken,
+  });
+  // A check Meta never answered is shown, not saved over the last good one.
+  const saved = transient ? false : await storeHealth(supabase, id, facts);
+  revalidatePath("/numbers");
+  return { ok: true, facts, saved };
 }

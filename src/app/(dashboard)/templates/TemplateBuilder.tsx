@@ -17,6 +17,8 @@ import {
   type ButtonSpec,
   type TemplateSpec,
 } from "@/lib/template-spec";
+import { checkTemplateRules, rulesSummary, type RuleLevel } from "@/lib/template-rules";
+import TemplateStarter from "./TemplateStarter";
 import {
   CAROUSEL_LIMITS,
   emptyCard,
@@ -66,6 +68,13 @@ const BLANK: TemplateSpec = {
   cardButtons: [],
 };
 
+/** A template already on an account, for spotting a copy before Meta does. */
+export interface ExistingTemplate {
+  wabaId: string;
+  language: string;
+  body: string;
+}
+
 /** A number the template can be created on. */
 export interface TemplateTarget {
   id: string;
@@ -84,12 +93,14 @@ export default function TemplateBuilder({
    * new one — and saying that up front beats letting the submission fail.
    */
   liveAtMeta = false,
+  existing = [],
 }: {
   onClose: () => void;
   initial?: TemplateSpec;
   /** Every active number, so the account can be seen and chosen. */
   numbers?: TemplateTarget[];
   liveAtMeta?: boolean;
+  existing?: ExistingTemplate[];
 }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
@@ -101,6 +112,8 @@ export default function TemplateBuilder({
   const [blockedWaba, setBlockedWaba] = useState<string | null>(null);
   const [syncNote, setSyncNote] = useState<string | null>(null);
   const [syncing, startSync] = useTransition();
+  // What the library or the AI writer just filled in, said once above the form.
+  const [starterNote, setStarterNote] = useState<string | null>(null);
 
   const editing = initial !== undefined;
   const originalName = initial?.name ?? "";
@@ -153,6 +166,32 @@ export default function TemplateBuilder({
     () => validateTemplate({ ...spec, name: normaliseName(spec.name) }),
     [spec]
   );
+
+  // What a reviewer at Meta would object to, live as it is typed. Copies
+  // are only looked for on the account it is going to, in its language:
+  // Meta allows the same text on another account or in another language.
+  const rules = useMemo(
+    () =>
+      checkTemplateRules(
+        { ...spec, name: normaliseName(spec.name) },
+        {
+          existingBodies: editing
+            ? []
+            : existing
+                .filter((item) => item.wabaId === chosen?.wabaId && item.language === spec.language)
+                .map((item) => item.body),
+        }
+      ),
+    [spec, existing, chosen, editing]
+  );
+
+  const applyStarter = (next: TemplateSpec, note: string) => {
+    setSpec(next);
+    setStarterNote(note);
+    setError(null);
+    setDetail(null);
+    setBlockedWaba(null);
+  };
 
   const addButton = (type: ButtonSpec["type"]) => {
     const button: ButtonSpec =
@@ -285,6 +324,14 @@ export default function TemplateBuilder({
               approved here is not available on your other numbers.
             </p>
           </div>
+        )}
+
+        {!editing && <TemplateStarter onUse={applyStarter} language={spec.language} />}
+
+        {starterNote && (
+          <p className="mb-5 text-[13px] text-accent-ink" role="status">
+            {starterNote}
+          </p>
         )}
 
         <div className="grid lg:grid-cols-[1fr_320px] gap-6 items-start">
@@ -593,6 +640,8 @@ export default function TemplateBuilder({
               </ul>
             )}
 
+            {spec.body.trim() && <RulesCheck issues={rules} />}
+
             {/* When Meta will not take it, the way through — not the
                 reason why.
                 ------------------------------------------------------------
@@ -680,6 +729,45 @@ export default function TemplateBuilder({
           </div>
         </div>
       </div>
+    </div>
+  );
+}
+
+const LEVEL_STYLE: Record<RuleLevel, { label: string; className: string }> = {
+  refused: { label: "Will be refused", className: "bg-[#F87171]/15 text-[#F87171]" },
+  risky: { label: "Often rejected", className: "bg-[#FACC15]/15 text-[#FACC15]" },
+  tip: { label: "Tip", className: "bg-white/8 text-white/60" },
+};
+
+/** Meta's review, checked before Meta does it. */
+function RulesCheck({ issues }: { issues: ReturnType<typeof checkTemplateRules> }) {
+  const clean = issues.length === 0;
+  return (
+    <div
+      className={`mt-4 rounded-xl border p-3 ${
+        clean ? "border-accent/25 bg-accent/[0.06]" : "border-white/10 bg-white/[0.03]"
+      }`}
+    >
+      <div className="text-[12px] font-semibold uppercase tracking-widest text-white/40">
+        Meta rules check
+      </div>
+      <p className={`text-[13px] mt-1 ${clean ? "text-accent-ink" : "text-white/80"}`}>
+        {rulesSummary(issues)}
+      </p>
+      {!clean && (
+        <ul className="mt-2.5 space-y-2">
+          {issues.map((issue) => (
+            <li key={issue.message} className="text-[12px] text-white/65 leading-relaxed">
+              <span
+                className={`inline-block text-[10.5px] font-semibold px-1.5 py-0.5 rounded mr-1.5 ${LEVEL_STYLE[issue.level].className}`}
+              >
+                {LEVEL_STYLE[issue.level].label}
+              </span>
+              {issue.message}
+            </li>
+          ))}
+        </ul>
+      )}
     </div>
   );
 }

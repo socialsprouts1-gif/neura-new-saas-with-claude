@@ -10,6 +10,7 @@ import {
   CreditCard,
   Database,
   FileText,
+  HeartPulse,
   LayoutDashboard,
   LifeBuoy,
   Mail,
@@ -49,6 +50,7 @@ const SECTIONS = [
       { icon: Users, label: "Users", href: "/admin/users" },
       { icon: Building2, label: "Organizations", href: "/admin/organizations" },
       { icon: Store, label: "White-label brands", href: "/admin/brands" },
+      { icon: HeartPulse, label: "Account health", href: "/admin/health" },
     ],
   },
   {

@@ -706,6 +706,9 @@ export interface Database {
           last_checked_at: string | null;
           last_error: string | null;
           last_error_at: string | null;
+          /** The account health checklist's last snapshot (SQL part 54). */
+          health: unknown | null;
+          health_checked_at: string | null;
           catalog_id: string | null;
           catalog_name: string | null;
           is_catalog_visible: boolean | null;
@@ -730,6 +733,8 @@ export interface Database {
           last_checked_at?: string | null;
           last_error?: string | null;
           last_error_at?: string | null;
+          health?: unknown | null;
+          health_checked_at?: string | null;
           catalog_id?: string | null;
           catalog_name?: string | null;
           is_catalog_visible?: boolean | null;

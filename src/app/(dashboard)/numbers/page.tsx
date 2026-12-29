@@ -15,6 +15,8 @@ import {
   type Tone,
 } from "@/components/ui/primitives";
 import { formatDateTime } from "@/types/admin";
+import { readStoredFacts, type HealthFacts } from "@/lib/account-health";
+import AccountHealthPanel from "./AccountHealthPanel";
 import {
   RefreshAllButton,
   MakeDefaultButton,
@@ -40,6 +42,17 @@ export default async function NumbersPage() {
     // the moment somebody accepts Meta's terms.
     marketingStatuses(supabase, orgId, connections),
   ]);
+
+  // Each number's last account health snapshot, from the daily check or
+  // the last Check now. Asked on its own so the page still loads before
+  // SQL part 54 adds the column.
+  const { data: healthRows } = await supabase
+    .from("waba_connections")
+    .select("id, health")
+    .eq("org_id", orgId);
+  const healthById = new Map<string, HealthFacts | null>(
+    (healthRows ?? []).map((row) => [row.id, readStoredFacts(row.health)])
+  );
 
   // How busy each number is, so the list says something beyond "connected".
   const { data: conversations } = await supabase
@@ -237,6 +250,11 @@ export default async function NumbersPage() {
                   <CheckNumberButton id={connection.id} />
                 </div>
               </div>
+
+              <AccountHealthPanel
+                id={connection.id}
+                facts={healthById.get(connection.id) ?? null}
+              />
             </Card>
           ))}
         </div>

@@ -4,6 +4,7 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { ChevronDown, ExternalLink, Loader2, Pencil, Plus, RefreshCw, Trash2 } from "lucide-react";
 import { removeTemplate, syncTemplates } from "@/app/(dashboard)/campaign-actions";
+import TemplateBuilder, { type ExistingTemplate, type TemplateTarget } from "./TemplateBuilder";
 
 /** A WhatsApp Business Account templates can be made on, and its page in WhatsApp Manager. */
 export interface TemplateAccount {
@@ -13,19 +14,29 @@ export interface TemplateAccount {
 }
 
 /**
- * Making a template happens in Meta's WhatsApp Manager — its editor shows
- * the live preview and checks the sample values, and a template made there
- * is the one Meta reviews. This screen opens it on the right account, then
- * Sync pulls the result back in, approved or not.
+ * Templates are made here: the builder, with ready-made templates, the AI
+ * writer and a live check of Meta's rules. WhatsApp Manager stays one
+ * click away for the accounts where Meta will only take a template made
+ * there — and the builder itself offers it, with the text ready to copy,
+ * when Meta refuses an account.
  *
  * Sync exists because approval is asynchronous and Meta never calls back —
  * without it a template stays "pending" on screen hours after it went live.
  */
-export function TemplateToolbar({ accounts = [] }: { accounts?: TemplateAccount[] }) {
+export function TemplateToolbar({
+  accounts = [],
+  numbers = [],
+  existing = [],
+}: {
+  accounts?: TemplateAccount[];
+  numbers?: TemplateTarget[];
+  existing?: ExistingTemplate[];
+}) {
   const router = useRouter();
   const [note, setNote] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
   const [choosing, setChoosing] = useState(false);
+  const [building, setBuilding] = useState(false);
 
   const sync = () =>
     startTransition(async () => {
@@ -39,6 +50,9 @@ export function TemplateToolbar({ accounts = [] }: { accounts?: TemplateAccount[
     setNote("Made it in WhatsApp Manager? Press Sync with Meta to bring it here.");
   };
 
+  const managerFallback =
+    accounts[0]?.url ?? "https://business.facebook.com/latest/whatsapp_manager/message_templates";
+
   return (
     <div className="flex flex-wrap items-center gap-2">
       {note && <span className="text-xs text-white/50 mr-1 max-w-xs">{note}</span>}
@@ -49,15 +63,18 @@ export function TemplateToolbar({ accounts = [] }: { accounts?: TemplateAccount[
 
       {accounts.length > 1 ? (
         <div className="relative">
-          <button type="button" onClick={() => setChoosing((open) => !open)} className="btn-primary text-sm">
-            <Plus className="w-4 h-4" />
-            Create template
+          <button
+            type="button"
+            onClick={() => setChoosing((open) => !open)}
+            className="btn-secondary text-sm"
+          >
+            WhatsApp Manager
             <ChevronDown className="w-3.5 h-3.5" />
           </button>
           {choosing && (
             <div className="absolute right-0 top-full mt-2 z-20 w-72 rounded-2xl border border-white/12 bg-[var(--surface-1)] p-2 shadow-2xl">
               <p className="px-2.5 pt-1 pb-2 text-[12px] text-white/45">
-                Which WhatsApp account is it for? It opens in Meta&apos;s WhatsApp Manager.
+                Which WhatsApp account? It opens in Meta&apos;s WhatsApp Manager.
               </p>
               {accounts.map((account) => (
                 <a
@@ -77,16 +94,28 @@ export function TemplateToolbar({ accounts = [] }: { accounts?: TemplateAccount[
         </div>
       ) : (
         <a
-          href={accounts[0]?.url ?? "https://business.facebook.com/latest/whatsapp_manager/message_templates"}
+          href={managerFallback}
           target="_blank"
           rel="noopener noreferrer"
           onClick={opened}
-          className="btn-primary text-sm"
+          className="btn-secondary text-sm"
         >
-          <Plus className="w-4 h-4" />
-          Create template
+          WhatsApp Manager
           <ExternalLink className="w-3.5 h-3.5" />
         </a>
+      )}
+
+      <button type="button" onClick={() => setBuilding(true)} className="btn-primary text-sm">
+        <Plus className="w-4 h-4" />
+        Create template
+      </button>
+
+      {building && (
+        <TemplateBuilder
+          onClose={() => setBuilding(false)}
+          numbers={numbers}
+          existing={existing}
+        />
       )}
     </div>
   );

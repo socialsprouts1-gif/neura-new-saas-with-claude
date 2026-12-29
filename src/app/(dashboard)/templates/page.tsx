@@ -62,6 +62,23 @@ export default async function TemplatesPage() {
       url: managerUrl(connection.wabaId),
     }));
 
+  // Every active number, so the builder can say which account a template
+  // lands on, and the text already on each account, so a copy is caught
+  // before Meta refuses it.
+  const numbers = connections.map((connection) => ({
+    id: connection.id,
+    label: optionLabel(connection),
+    wabaId: connection.wabaId,
+    isDefault: connection.isDefault,
+  }));
+  const existing = all
+    .filter((template) => template.body_text?.trim())
+    .map((template) => ({
+      wabaId: template.waba_id,
+      language: template.language,
+      body: template.body_text,
+    }));
+
   const approvedCount = all.filter((template) => template.status === "approved").length;
   const rejectedCount = all.filter((template) => template.status === "rejected").length;
 
@@ -70,7 +87,7 @@ export default async function TemplatesPage() {
       <PageHeader
         title="WhatsApp templates"
         subtitle="Pre-approved messages you can send outside the 24-hour window."
-        action={<TemplateToolbar accounts={accounts} />}
+        action={<TemplateToolbar accounts={accounts} numbers={numbers} existing={existing} />}
       />
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">

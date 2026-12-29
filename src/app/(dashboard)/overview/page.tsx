@@ -32,6 +32,7 @@ import AreaChart from "@/components/ui/Chart";
 import { formatDateTime } from "@/types/admin";
 import { upcoming, whenDue, answerRate, topAnswers } from "@/lib/dashboard-insights";
 import { ClaudeGlyph } from "@/components/landing/BrandGlyphs";
+import { accountChecklist, readStoredFacts, summarise } from "@/lib/account-health";
 
 const DAYS = 14;
 
@@ -281,6 +282,24 @@ export default async function DashboardPage({
     (assistantRuns ?? []) as AssistantRunInput[]
   );
 
+  // A number whose account health checklist has something stopping its
+  // messages, from the morning check. Asked on its own so the dashboard
+  // still loads before SQL part 54 adds the column.
+  const { data: healthRows } = await supabase
+    .from("waba_connections")
+    .select("id, display_phone_number, health")
+    .eq("org_id", orgId)
+    .eq("status", "active");
+  const stoppedNumbers = (healthRows ?? [])
+    .map((row) => {
+      const facts = readStoredFacts(row.health);
+      const first = facts
+        ? summarise(accountChecklist(facts)).toFix.find((item) => item.state === "blocked")
+        : undefined;
+      return first ? { id: row.id, number: row.display_phone_number, first } : null;
+    })
+    .filter((row) => row !== null);
+
   const setup = [
     { done: connected, label: "Connect a WhatsApp number", href: "/integrations" },
     { done: (bots ?? []).length > 0, label: "Build a chatbot flow", href: "/chatbot" },
@@ -317,6 +336,25 @@ export default async function DashboardPage({
               {assistant.problem.replace(/^Not replying: /, "")}
             </span>
             <span className="block text-sm text-[#FACC15] font-medium mt-1">Fix it now →</span>
+          </span>
+        </Link>
+      ))}
+
+      {stoppedNumbers.map((row) => (
+        <Link
+          key={row.id}
+          href="/numbers"
+          className="flex items-start gap-3 mb-4 rounded-2xl border border-[#F87171]/30 bg-[#F87171]/8 px-4 py-3 hover:bg-[#F87171]/12 transition-colors"
+        >
+          <AlertTriangle className="w-5 h-5 text-[#F87171] flex-shrink-0 mt-0.5" />
+          <span className="min-w-0">
+            <span className="block text-sm font-semibold text-white/90">
+              Something is stopping messages on {row.number ?? "your WhatsApp number"}
+            </span>
+            <span className="block text-sm text-white/65 leading-relaxed">{row.first.says}</span>
+            <span className="block text-sm text-[#F87171] font-medium mt-1">
+              Open the account health checklist →
+            </span>
           </span>
         </Link>
       ))}
