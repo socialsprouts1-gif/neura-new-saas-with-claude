@@ -97,7 +97,13 @@ export async function startTopup(amountMicros: number): Promise<TopupOrder> {
     .single();
 
   if (orderError || !order) {
-    return { ok: false, error: orderError?.message ?? "The top-up could not be started." };
+    // The database's own words name tables and constraints, which tell
+    // the person paying nothing. Logged in full for whoever runs this.
+    console.error("Could not record a wallet top-up", orderError);
+    return {
+      ok: false,
+      error: "The payment could not be started. Please try again in a minute.",
+    };
   }
 
   const created = await createRazorpayOrder(

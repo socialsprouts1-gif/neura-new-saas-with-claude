@@ -803,7 +803,7 @@ create table if not exists public.orders (
   org_id uuid not null references public.organizations(id) on delete cascade,
   plan_id uuid references public.plans(id) on delete set null,
   coupon_id uuid references public.coupons(id) on delete set null,
-  kind text not null default 'subscription' check (kind in ('subscription', 'onboarding_fee', 'add_on', 'other')),
+  kind text not null default 'subscription' check (kind in ('subscription', 'onboarding_fee', 'add_on', 'other', 'wallet_topup')),
   description text,
   amount_cents integer not null default 0,
   currency text not null default 'INR',
