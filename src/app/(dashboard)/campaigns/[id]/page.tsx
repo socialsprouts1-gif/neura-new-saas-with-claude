@@ -4,7 +4,13 @@ import { requireFeature } from "@/lib/org";
 import { listActiveConnections, optionLabel } from "@/lib/connections";
 import { formatDateTime } from "@/types/admin";
 import { summariseByKind } from "@/lib/campaign-failures";
-import { describeFailure, plainFailure, type FailureKind } from "@/lib/delivery-outcome";
+import {
+  describeFailure,
+  failureHeading,
+  plainFailure,
+  type FailureKind,
+} from "@/lib/delivery-outcome";
+import { summariseRetries } from "@/lib/campaign-retry";
 import {
   RECIPIENT_FILTERS,
   describeAudience,
@@ -109,7 +115,7 @@ export default async function CampaignReportPage({
 
   const audience = campaign.audience as { kind?: string; value?: string } | null;
 
-  const [progress, failures, listed, tabCounts, numbers, group] = await Promise.all([
+  const [progress, failures, listed, tabCounts, numbers, group, retryQueue] = await Promise.all([
     supabase
       .from("campaign_progress")
       .select("total, sent, failed, pending, delivered, read_count, replied")
@@ -117,7 +123,7 @@ export default async function CampaignReportPage({
       .maybeSingle(),
     supabase
       .from("campaign_recipients")
-      .select("error, failure_kind")
+      .select("status, error, failure_kind, delivered_at, read_at")
       .eq("campaign_id", id)
       .eq("org_id", orgId)
       .eq("status", "failed")
@@ -143,10 +149,20 @@ export default async function CampaignReportPage({
           .eq("org_id", orgId)
           .maybeSingle()
       : Promise.resolve({ data: null }),
+    // Waiting for an automatic retry: queued again, with the reason the
+    // last try was refused still on the row.
+    supabase
+      .from("campaign_recipients")
+      .select("id", { count: "exact", head: true })
+      .eq("campaign_id", id)
+      .eq("org_id", orgId)
+      .eq("status", "pending")
+      .not("error", "is", null),
   ]);
 
   const counts = readCounts(progress.data as Record<string, unknown> | null);
   const reasons = summariseByKind(failures.data ?? []);
+  const retries = summariseRetries(failures.data ?? []);
   const rows = (listed.data ?? []).filter((row) => inFilter(row, filter));
   const inTab = listed.count ?? rows.length;
   const perTab = new Map<RecipientFilter, number>(tabCounts);
@@ -211,6 +227,12 @@ export default async function CampaignReportPage({
       perTab={Object.fromEntries(perTab) as Record<RecipientFilter, number>}
       inTab={inTab}
       rows={shown}
+      retry={{
+        canRetry: campaign.status === "cancelled" ? 0 : retries.canRetry,
+        cannot: retries.cannot,
+        cannotReason: retries.topCannot ? failureHeading(retries.topCannot) : null,
+        waiting: retryQueue.count ?? 0,
+      }}
     />
   );
 }

@@ -26,6 +26,10 @@ import { handleFunnelInbound, handleFunnelOptIntent, isFunnelConnection } from "
 import { applyInboundToDrips } from "@/lib/drip-engine";
 import { digitsOf, readAccountNotice } from "@/lib/number-problems";
 import { alertOwner } from "@/lib/number-watch";
+import { receiptError } from "@/lib/campaign-retry";
+import { retryLater } from "@/lib/campaign-dispatch";
+import { failureKindFor } from "@/lib/delivery-outcome";
+import { refundUndelivered } from "@/lib/wallet-charge";
 
 // --- Meta webhook payload shapes (loose — only the fields we read) -------
 
@@ -62,6 +66,13 @@ interface MetaStatusUpdate {
   status: string;
   timestamp: string;
   recipient_id: string;
+  /** Why, on a failed status. */
+  errors?: {
+    code?: number;
+    title?: string;
+    message?: string;
+    error_data?: { details?: string };
+  }[];
 }
 
 const VALID_MESSAGE_STATUSES = new Set(["sent", "delivered", "read", "failed"]);
@@ -881,6 +892,12 @@ async function handleStatusUpdates(
     // back at send time, which the recipient row already stored.
     await recordCampaignReceipt(supabase, status);
 
+    // WhatsApp does not bill a message it failed to deliver, so neither
+    // does the wallet. Safe to repeat: one refund per message id.
+    if (status.status === "failed" && updated) {
+      await refundUndelivered(supabase, updated.org_id, status.id);
+    }
+
     // Statuses also arrive for messages we never stored (sent from the
     // Meta console, say). Only forward the ones we can attribute to an org.
     if (updated) {
@@ -1034,14 +1051,63 @@ async function recordCampaignReceipt(
   }
 
   try {
-    const { data: rows } = await supabase
-      .from("campaign_recipients")
-      .select("id, delivered_at, read_at, status")
-      .eq("wa_message_id", status.id)
-      .limit(1);
+    // With the attempt count when SQL part 55 has added it; without it
+    // nothing is retried, because nothing could stop a retry looping.
+    const lookup = (columns: string) =>
+      supabase.from("campaign_recipients").select(columns).eq("wa_message_id", status.id).limit(1);
+    const withAttempts = await lookup(
+      "id, campaign_id, org_id, delivered_at, read_at, status, attempts"
+    );
+    const found =
+      withAttempts.error && /attempts/.test(withAttempts.error.message)
+        ? (await lookup("id, campaign_id, org_id, delivered_at, read_at, status")).data
+        : withAttempts.data;
 
-    const row = rows?.[0];
+    const row = (found as unknown as
+      | {
+          id: string;
+          campaign_id: string;
+          org_id: string;
+          delivered_at: string | null;
+          read_at: string | null;
+          status: string;
+          attempts?: number | null;
+        }[]
+      | null)?.[0];
     if (!row) return;
+
+    // Meta refused it after it left. Until this was recorded the row
+    // only said "failed", with no reason, so neither the report nor the
+    // retry could tell "no WhatsApp on this number" from "WhatsApp held
+    // the offer back for today". Never after a delivery: a message that
+    // arrived has not failed, whatever order the receipts came in.
+    if (patch.status === "failed") {
+      if (row.delivered_at || row.read_at) return;
+      await refundUndelivered(supabase, row.org_id, status.id);
+      const failure = receiptError(status.errors);
+      const tries =
+        typeof row.attempts === "number" ? Math.max(row.attempts, 1) : null;
+      const retried = await retryLater(supabase, row.id, failure.text, failure.code, tries);
+      if (retried) {
+        // A finished campaign with somebody waiting to be tried again is
+        // running again; it closes itself once they have been.
+        await supabase
+          .from("campaigns")
+          .update({ status: "running", completed_at: null })
+          .eq("id", row.campaign_id)
+          .eq("status", "completed");
+        return;
+      }
+      await supabase
+        .from("campaign_recipients")
+        .update({
+          status: "failed",
+          error: failure.text,
+          failure_kind: failureKindFor(failure.code, failure.text),
+        })
+        .eq("id", row.id);
+      return;
+    }
 
     // Never move backwards.
     if (patch.delivered_at && row.delivered_at) delete patch.delivered_at;

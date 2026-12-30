@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { ArrowLeft, Clock, Download, Reply, X } from "lucide-react";
+import { ArrowLeft, Clock, Download, Reply, RotateCw, X } from "lucide-react";
+import SendAgainButton from "./SendAgainButton";
 import { Badge, PageHeader, statusTone } from "@/components/ui/primitives";
 import { formatDateTime } from "@/types/admin";
 import type { FailureGroup } from "@/lib/campaign-failures";
@@ -48,6 +49,7 @@ export default function ReportView({
   perTab,
   inTab,
   rows,
+  retry,
 }: {
   campaign: { id: string; name: string | null; status: string; isDrip: boolean; lastError: string | null };
   counts: CampaignCounts;
@@ -57,6 +59,8 @@ export default function ReportView({
   perTab: Record<RecipientFilter, number>;
   inTab: number;
   rows: ReportRow[];
+  /** Who can be sent again, who can't, and who is already being retried. */
+  retry: { canRetry: number; cannot: number; cannotReason: string | null; waiting: number };
 }) {
   const tiles = reportTiles(counts);
 
@@ -185,6 +189,43 @@ export default function ReportView({
           </ul>
         </section>
       </div>
+
+      {(retry.canRetry > 0 || retry.waiting > 0) && (
+        <section className="glass-card p-5 sm:p-6 mb-5 border border-accent/25">
+          <h2 className="text-[15px] font-bold mb-1 flex items-center gap-2">
+            <RotateCw className="w-4 h-4 text-accent-ink" />
+            Send to the ones who didn&apos;t get it
+          </h2>
+          {retry.waiting > 0 && (
+            <p className="text-[13px] text-white/60 leading-relaxed mb-1">
+              <span className="text-accent-ink font-semibold tabular-nums">
+                {retry.waiting.toLocaleString("en-IN")}
+              </span>{" "}
+              {retry.waiting === 1 ? "message is" : "messages are"} being tried again automatically.
+              WhatsApp was busy or held them back for the day, so they go out again on their own,
+              up to three tries each.
+            </p>
+          )}
+          {retry.canRetry > 0 && (
+            <>
+              <p className="text-[13px] text-white/60 leading-relaxed mb-3">
+                {retry.canRetry.toLocaleString("en-IN")}{" "}
+                {retry.canRetry === 1 ? "message" : "messages"} failed for a reason a second try can
+                fix. Fix anything the reasons below ask for first, then send again. People who got
+                it, or whose message is still on its way, are never sent a second copy.
+              </p>
+              <SendAgainButton campaignId={campaign.id} count={retry.canRetry} />
+            </>
+          )}
+          {retry.cannot > 0 && (
+            <p className="text-[12.5px] text-white/40 leading-relaxed mt-3">
+              {retry.cannot.toLocaleString("en-IN")} can&apos;t be sent again
+              {retry.cannotReason ? ` (mostly: ${retry.cannotReason.toLowerCase()})` : ""}. Another
+              try would fail the same way, and repeating it lowers your number&apos;s quality rating.
+            </p>
+          )}
+        </section>
+      )}
 
       {reasons.length > 0 && (
         <section className="glass-card p-5 sm:p-6 mb-5">

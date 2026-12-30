@@ -92,6 +92,8 @@ test("every cause has a short message and a heading", () => {
     "billing",
     "account_problem",
     "temporary",
+    "held_by_meta",
+    "opted_out",
     "unknown",
   ] as const;
 

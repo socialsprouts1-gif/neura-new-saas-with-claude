@@ -1047,6 +1047,8 @@ export interface Database {
           replied_at: string | null;
           step_index: number;
           send_after: string | null;
+          /** Sends made so far, the first included (SQL part 55). */
+          attempts: number;
         };
         Insert: {
           id?: string;
@@ -1065,6 +1067,7 @@ export interface Database {
           replied_at?: string | null;
           step_index?: number;
           send_after?: string | null;
+          attempts?: number;
         };
         Update: Partial<Database["public"]["Tables"]["campaign_recipients"]["Insert"]>;
         Relationships: [];

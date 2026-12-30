@@ -119,6 +119,48 @@ export async function chargeForTemplate(
 }
 
 /**
+ * Gives back what a message cost when WhatsApp reports it never arrived.
+ *
+ * WhatsApp bills a message when it is delivered, and a failed one is
+ * free. The wallet charged it the moment it was sent, so without this a
+ * failure was paid for anyway, and a retry that then got through was paid
+ * for twice. Keyed on the same WhatsApp message id as the charge: the
+ * ledger's unique index refuses a second refund for one message, so a
+ * repeated receipt changes nothing.
+ */
+export async function refundUndelivered(
+  supabase: Client,
+  orgId: string,
+  waMessageId: string | null
+): Promise<boolean> {
+  if (!waMessageId) return false;
+  try {
+    const { data: debit } = await supabase
+      .from("wallet_ledger")
+      .select("amount_micros")
+      .eq("org_id", orgId)
+      .eq("kind", "debit")
+      .eq("reference", waMessageId)
+      .maybeSingle();
+    if (!debit || !(Number(debit.amount_micros) > 0)) return false;
+
+    const { error } = await supabase.rpc("wallet_move", {
+      p_org_id: orgId,
+      p_kind: "refund",
+      p_amount_micros: Number(debit.amount_micros),
+      p_description: "Returned: message was not delivered",
+      p_reference: waMessageId,
+      p_allow_negative: true,
+    });
+    if (error) console.error("Could not refund an undelivered message", error.message);
+    return !error;
+  } catch (error) {
+    console.error("Could not refund an undelivered message", error);
+    return false;
+  }
+}
+
+/**
  * The balance and the rates, for a check made *before* a send.
  *
  * The only place a send is ever actually stopped. Reading it here rather

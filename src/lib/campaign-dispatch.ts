@@ -9,10 +9,12 @@ import {
   sendTemplateMessage,
   describeMetaError,
   MetaApiError,
+  metaErrorDetail,
 } from "@/lib/meta-whatsapp";
 import { describeReadiness, templateReadiness } from "@/lib/template-readiness";
 import { recordOutboundTemplate } from "@/lib/outbound-log";
 import { failureKindFor, codeFromStoredError } from "@/lib/delivery-outcome";
+import { nextTryDelay, retryPlanFor } from "@/lib/campaign-retry";
 import { fillTemplateText } from "@/lib/template-variables";
 import { walletStatus } from "@/lib/wallet-charge";
 import { canSpend, costOf } from "@/lib/wallet";
@@ -38,8 +40,23 @@ export interface DispatchResult {
   due: number;
   sent: number;
   failed: number;
+  /** Refused this time, and queued to be tried again automatically. */
+  retrying: number;
   error?: string;
 }
+
+interface DueRecipient {
+  id: string;
+  campaign_id: string;
+  org_id: string;
+  contact_id: string | null;
+  wa_id: string | null;
+  step_index: number;
+  /** Sends made so far; absent until SQL part 55 adds the column. */
+  attempts?: number | null;
+}
+
+const DUE_COLUMNS = "id, campaign_id, org_id, contact_id, wa_id, step_index";
 
 /** Sends one batch of due recipients. Safe to call repeatedly. */
 export async function dispatchDueCampaigns(): Promise<DispatchResult> {
@@ -54,20 +71,43 @@ export async function dispatchDueCampaigns(): Promise<DispatchResult> {
     .eq("status", "scheduled")
     .lte("scheduled_at", now);
 
-  const { data: due, error } = await supabase
-    .from("campaign_recipients")
-    .select("id, campaign_id, org_id, contact_id, wa_id, step_index")
-    .eq("status", "pending")
-    .lte("send_after", now)
-    .limit(BATCH);
+  // Read with the attempt count when the column exists. Without it there
+  // is no way to know how many times somebody was already tried, so
+  // nothing is retried automatically: an uncounted retry could loop.
+  const dueQuery = (columns: string) =>
+    supabase
+      .from("campaign_recipients")
+      .select(columns)
+      .eq("status", "pending")
+      .lte("send_after", now)
+      .limit(BATCH);
+
+  let tracksAttempts = true;
+  let { data: dueRows, error } = await dueQuery(`${DUE_COLUMNS}, attempts`);
+  if (error && /attempts/.test(error.message)) {
+    tracksAttempts = false;
+    ({ data: dueRows, error } = await dueQuery(DUE_COLUMNS));
+  }
 
   if (error) {
     console.error("Could not read campaign recipients", error);
-    return { due: 0, sent: 0, failed: 0, error: error.message };
+    return { due: 0, sent: 0, failed: 0, retrying: 0, error: error.message };
+  }
+
+  const due = (dueRows ?? []) as unknown as DueRecipient[];
+
+  // The contacts behind this batch, per campaign step, so names and
+  // numbers are looked up for exactly the people being sent to.
+  const contactsByStep = new Map<string, string[]>();
+  for (const recipient of due) {
+    if (!recipient.contact_id) continue;
+    const key = `${recipient.campaign_id}:${recipient.step_index}`;
+    contactsByStep.set(key, [...(contactsByStep.get(key) ?? []), recipient.contact_id]);
   }
 
   let sent = 0;
   let failed = 0;
+  let retrying = 0;
   const cache = new Map<string, Awaited<ReturnType<typeof loadSendContext>>>();
   // One wallet check per workspace per batch, not one per recipient. The
   // balance moves while this loop runs, which is exactly why the check is
@@ -75,7 +115,7 @@ export async function dispatchDueCampaigns(): Promise<DispatchResult> {
   // — the latter would stop a campaign that could have sent most of itself.
   const wallets = new Map<string, boolean>();
 
-  for (const recipient of due ?? []) {
+  for (const recipient of due) {
     if (!wallets.has(recipient.org_id)) {
       const { balance, rates } = await walletStatus(supabase, recipient.org_id);
       wallets.set(recipient.org_id, canSpend(balance, costOf("marketing", rates), rates));
@@ -88,7 +128,15 @@ export async function dispatchDueCampaigns(): Promise<DispatchResult> {
 
     const key = `${recipient.campaign_id}:${recipient.step_index}`;
     if (!cache.has(key)) {
-      cache.set(key, await loadSendContext(supabase, recipient.campaign_id, recipient.step_index));
+      cache.set(
+        key,
+        await loadSendContext(
+          supabase,
+          recipient.campaign_id,
+          recipient.step_index,
+          contactsByStep.get(key) ?? []
+        )
+      );
     }
     const context = cache.get(key)!;
 
@@ -112,6 +160,9 @@ export async function dispatchDueCampaigns(): Promise<DispatchResult> {
       continue;
     }
 
+    // This send, counted. Null when the column is not there yet.
+    const tries = tracksAttempts ? (recipient.attempts ?? 0) + 1 : null;
+
     try {
       const result = await sendTemplateMessage(
         context.phoneNumberId,
@@ -130,6 +181,8 @@ export async function dispatchDueCampaigns(): Promise<DispatchResult> {
           sent_at: new Date().toISOString(),
           wa_message_id: result.messages[0]?.id ?? null,
           error: null,
+          failure_kind: null,
+          ...(tries !== null ? { attempts: tries } : {}),
         })
         .eq("id", recipient.id);
 
@@ -159,16 +212,31 @@ export async function dispatchDueCampaigns(): Promise<DispatchResult> {
 
       sent += 1;
     } catch (sendError) {
-      await markFailed(
-        supabase,
-        recipient.id,
+      const reason =
         sendError instanceof MetaApiError
           ? describeMetaError(sendError.status, sendError.body)
           : sendError instanceof Error
             ? sendError.message
-            : "Unknown send failure"
-      );
-      failed += 1;
+            : "Unknown send failure";
+      // Only an answer from Meta proves nothing went out. A dropped
+      // connection may have delivered the message before it dropped, so
+      // that is never retried on its own: a second copy is worse.
+      const retried =
+        sendError instanceof MetaApiError
+          ? await retryLater(
+              supabase,
+              recipient.id,
+              reason,
+              metaErrorDetail(sendError.body).code,
+              tries
+            )
+          : false;
+      if (retried) {
+        retrying += 1;
+      } else {
+        await markFailed(supabase, recipient.id, reason, tries);
+        failed += 1;
+      }
     }
   }
 
@@ -178,7 +246,7 @@ export async function dispatchDueCampaigns(): Promise<DispatchResult> {
   await queueDripSteps(supabase);
   await closeFinishedCampaigns(supabase);
 
-  return { due: due?.length ?? 0, sent, failed };
+  return { due: due.length, sent, failed, retrying };
 }
 
 type Admin = ReturnType<typeof createAdminClient>;
@@ -192,22 +260,60 @@ type Admin = ReturnType<typeof createAdminClient>;
  * in its report — "Not on WhatsApp: 12" rather than twelve copies of a
  * paragraph mentioning error 131026.
  */
-async function markFailed(supabase: Admin, id: string, reason: string) {
+async function markFailed(supabase: Admin, id: string, reason: string, tries: number | null = null) {
   await supabase
     .from("campaign_recipients")
     .update({
       status: "failed",
       error: reason.slice(0, 500),
       failure_kind: failureKindFor(codeFromStoredError(reason), reason),
+      ...(tries !== null ? { attempts: tries } : {}),
     })
     .eq("id", id);
+}
+
+/**
+ * Queues a refused recipient to be tried again, when the refusal is one a
+ * later try can change and they have not had their three tries yet.
+ * Returns false when it is final, so the caller records the failure.
+ */
+export async function retryLater(
+  supabase: Pick<Admin, "from">,
+  id: string,
+  reason: string,
+  code: number | null,
+  tries: number | null
+): Promise<boolean> {
+  if (tries === null) return false;
+  const kind = failureKindFor(code ?? codeFromStoredError(reason), reason);
+  const delay = nextTryDelay(retryPlanFor(kind, code ?? codeFromStoredError(reason)), tries);
+  if (delay === null) return false;
+
+  const { error } = await supabase
+    .from("campaign_recipients")
+    .update({
+      status: "pending",
+      send_after: new Date(Date.now() + delay).toISOString(),
+      attempts: tries,
+      // Kept while it waits, so the report can say why it is waiting.
+      error: reason.slice(0, 500),
+      failure_kind: kind,
+      wa_message_id: null,
+    })
+    .eq("id", id);
+  return !error;
 }
 
 /**
  * Everything one campaign step needs to send, resolved once per batch
  * rather than once per recipient.
  */
-async function loadSendContext(supabase: Admin, campaignId: string, stepIndex: number) {
+async function loadSendContext(
+  supabase: Admin,
+  campaignId: string,
+  stepIndex: number,
+  contactIds: readonly string[]
+) {
   const { data: campaign } = await supabase
     .from("campaigns")
     .select("id, name, org_id, status, template_id, variables, connection_id")
@@ -267,19 +373,9 @@ async function loadSendContext(supabase: Admin, campaignId: string, stepIndex: n
   const accessToken = connection.accessToken;
 
   // Contacts are looked up in one query; a per-recipient join would be a
-  // round trip per message.
-  const { data: recipients } = await supabase
-    .from("campaign_recipients")
-    .select("contact_id")
-    .eq("campaign_id", campaignId)
-    .eq("status", "pending")
-    .not("contact_id", "is", null)
-    .limit(BATCH);
-
-  const contactIds = (recipients ?? [])
-    .map((row) => row.contact_id)
-    .filter((id): id is string => Boolean(id));
-
+  // round trip per message. Exactly the people in this batch: a query of
+  // "whoever is pending" would also pick up people waiting for a retry
+  // tomorrow and crowd out the ones being sent to now.
   // Names come back with the numbers now: a new thread created by a
   // campaign would otherwise be titled with a bare phone number even when
   // the imported audience knew who it was.

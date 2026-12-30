@@ -26,6 +26,10 @@ export type FailureKind =
   | "billing"
   | "account_problem"
   | "temporary"
+  /** WhatsApp held a marketing message back; it can be tried again later. */
+  | "held_by_meta"
+  /** The person asked not to receive marketing messages. */
+  | "opted_out"
   | "unknown";
 
 /** Meta's codes, grouped by what the business would do about them. */
@@ -59,6 +63,18 @@ const BY_CODE: Record<number, FailureKind> = {
   131048: "limit_reached",
 
   131042: "billing",
+
+  // WhatsApp's own limit on how many offers one person gets, and people
+  // Meta keeps out of marketing while it tests delivery.
+  131049: "held_by_meta",
+  130472: "held_by_meta",
+
+  // The person turned marketing messages off for this business.
+  131050: "opted_out",
+
+  // A template's picture or file could not be fetched or used.
+  131008: "template_problem",
+  131053: "template_problem",
 
   // The connection or the account behind it.
   0: "account_problem",
@@ -99,7 +115,7 @@ export function failureKindFor(code: number | null, text?: string | null): Failu
   }
   if (haystack.includes("24 hour") || haystack.includes("24-hour")) return "window_closed";
   if (haystack.includes("template")) return "template_problem";
-  if (haystack.includes("opted out") || haystack.includes("opt-out")) return "number_invalid";
+  if (haystack.includes("opted out") || haystack.includes("opt-out")) return "opted_out";
   if (haystack.includes("rate limit") || haystack.includes("too many")) return "limit_reached";
   if (haystack.includes("timeout") || haystack.includes("temporarily")) return "temporary";
 
@@ -130,6 +146,10 @@ export function plainFailure(kind: FailureKind): string {
       return "The WhatsApp connection needs attention";
     case "temporary":
       return "WhatsApp was busy — worth retrying";
+    case "held_by_meta":
+      return "WhatsApp held it back for now";
+    case "opted_out":
+      return "They turned off your offers";
     case "unknown":
       return "WhatsApp could not deliver this";
   }
@@ -160,6 +180,10 @@ export function failureAdvice(kind: FailureKind): string {
       return "Reconnect the number, then send the remaining messages again.";
     case "temporary":
       return "Send to these again — they usually go through on a second attempt.";
+    case "held_by_meta":
+      return "WhatsApp limits how many offers one person gets each day, from every business. These are tried again automatically a day later.";
+    case "opted_out":
+      return "They asked not to get offers from you. Leave them out of marketing campaigns.";
     case "unknown":
       return "";
   }
@@ -184,6 +208,10 @@ export function failureHeading(kind: FailureKind): string {
       return "Connection problem";
     case "temporary":
       return "Temporary problem";
+    case "held_by_meta":
+      return "Held back by WhatsApp";
+    case "opted_out":
+      return "Turned off offers";
     case "unknown":
       return "Other";
   }

@@ -41,6 +41,7 @@ import {
 import { variableCount } from "@/lib/template-variables";
 import { normaliseWaId } from "@/lib/audience";
 import { dispatchDueCampaigns } from "@/lib/campaign-dispatch";
+import { canSendAgain } from "@/lib/campaign-retry";
 import { backfillCampaignInbox } from "@/lib/campaign-backfill";
 import type { ActionResult } from "./actions";
 import type { Database, TemplateCategory, TemplateStatus } from "@/types/database";
@@ -1160,10 +1161,15 @@ export async function sendQueuedNow(): Promise<ActionResult & { sent?: number }>
   return {
     ok: true,
     sent: result.sent,
-    message:
+    message: `${
       result.failed > 0
         ? `Sent ${result.sent}, ${result.failed} failed — open the campaign to see why.`
-        : `Sent ${result.sent}. Press again if more are queued.`,
+        : `Sent ${result.sent}. Press again if more are queued.`
+    }${
+      result.retrying > 0
+        ? ` ${result.retrying} will be tried again automatically.`
+        : ""
+    }`,
   };
 }
 
@@ -1205,5 +1211,110 @@ export async function addSentCampaignsToInbox(): Promise<ActionResult & { added?
     ok: true,
     added: result.added,
     message: `Added ${result.added} campaign message${result.added === 1 ? "" : "s"} to the inbox.`,
+  };
+}
+
+/**
+ * Sends a campaign again to the people it failed for, where another try
+ * can change the answer.
+ *
+ * Never to anyone it reached (a delivery receipt), anyone still on one
+ * grey tick (WhatsApp is still delivering it), and never to a number with
+ * no WhatsApp or a person who turned offers off. Those fail the same way
+ * every time, and repeating it is what lowers the number's quality rating.
+ */
+export async function retryCampaignFailures(
+  campaignId: string
+): Promise<ActionResult & { queued?: number }> {
+  const { orgId, role } = await requireOrg();
+  if (role !== "owner" && role !== "admin") {
+    return { ok: false, error: "Only owners and admins can send a campaign again." };
+  }
+  const supabase = await createClient();
+
+  const { data: campaign } = await supabase
+    .from("campaigns")
+    .select("id, status")
+    .eq("id", campaignId)
+    .eq("org_id", orgId)
+    .maybeSingle();
+  if (!campaign) return { ok: false, error: "That campaign no longer exists." };
+  if (campaign.status === "cancelled") {
+    return { ok: false, error: "This campaign was cancelled, so it can't be sent again." };
+  }
+
+  const { data: failed, error } = await supabase
+    .from("campaign_recipients")
+    .select("id, status, error, failure_kind, delivered_at, read_at")
+    .eq("campaign_id", campaignId)
+    .eq("org_id", orgId)
+    .eq("status", "failed")
+    .limit(10000);
+  if (error) return { ok: false, error: plainWriteError(error) };
+
+  const ids = (failed ?? []).filter(canSendAgain).map((row) => row.id);
+  if (ids.length === 0) {
+    return {
+      ok: true,
+      queued: 0,
+      message:
+        (failed ?? []).length === 0
+          ? "Nobody is waiting: every message in this campaign went out."
+          : "None of these can be sent again. A second try would fail the same way for each of them.",
+    };
+  }
+
+  const now = new Date().toISOString();
+  // A person asked for this, so each gets a fresh set of tries.
+  const reset = {
+    status: "pending" as const,
+    send_after: now,
+    error: null,
+    failure_kind: null,
+    wa_message_id: null,
+  };
+  for (let start = 0; start < ids.length; start += 200) {
+    const chunk = ids.slice(start, start + 200);
+    let { error: updateError } = await supabase
+      .from("campaign_recipients")
+      .update({ ...reset, attempts: 0 })
+      .in("id", chunk)
+      .eq("org_id", orgId)
+      .eq("status", "failed");
+    // Before SQL part 55 there is no attempt count to reset.
+    if (updateError && /attempts/.test(updateError.message)) {
+      ({ error: updateError } = await supabase
+        .from("campaign_recipients")
+        .update(reset)
+        .in("id", chunk)
+        .eq("org_id", orgId)
+        .eq("status", "failed"));
+    }
+    if (updateError) return { ok: false, error: plainWriteError(updateError) };
+  }
+
+  await supabase
+    .from("campaigns")
+    .update({ status: "running", completed_at: null, last_error: null })
+    .eq("id", campaignId)
+    .eq("org_id", orgId);
+
+  // The first batch goes now; the rest follow within a minute or two.
+  const result = await dispatchDueCampaigns();
+  revalidatePath("/campaigns");
+  revalidatePath(`/campaigns/${campaignId}`);
+
+  const queued = ids.length;
+  const skipped = (failed ?? []).length - queued;
+  return {
+    ok: true,
+    queued,
+    message: `Sending again to ${queued.toLocaleString("en-IN")} ${queued === 1 ? "person" : "people"}${
+      result.sent ? ` (${result.sent} already sent)` : ""
+    }.${
+      skipped > 0
+        ? ` ${skipped.toLocaleString("en-IN")} left out: another try would fail the same way.`
+        : ""
+    }`,
   };
 }
