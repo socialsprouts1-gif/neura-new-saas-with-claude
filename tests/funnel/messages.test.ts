@@ -74,7 +74,7 @@ describe("no invented numbers", () => {
     expect(body).toContain(formatRupees(PRICING.launchYearlyPaise));
     expect(body).toContain(formatRupees(PRICING.regularYearlyPaise));
     expect(body).toBe(
-      "Try NeuraChat for 7 days at just ₹100. Then ₹5,000/year instead of ₹8,000 for 1 number. Setup included."
+      "Try NeuraChat for 7 days at just ₹100. Then ₹5,000/year instead of ₹10,000 for 1 number. Setup included."
     );
   });
 });

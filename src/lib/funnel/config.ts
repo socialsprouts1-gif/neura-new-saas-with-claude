@@ -6,14 +6,14 @@
 
 export const PRICING = {
   currency: "INR",
-  regularYearlyPaise: 800_000, // ₹8,000/year, 1 number
-  launchYearlyPaise: 500_000, // ₹5,000/year, 1 number
+  regularYearlyPaise: 1_000_000, // ₹10,000/year, 1 number (Starter yearly)
+  launchYearlyPaise: 500_000, // ₹5,000/year, 1 number: bulk messaging + Instagram automation
   trialPaise: 10_000, // ₹100
   trialDays: 7,
   /** Only shown if a lead asks. */
   otherPlans: [
-    { numbers: 2, yearlyPaise: 1_000_000 },
-    { numbers: 5, yearlyPaise: 1_200_000 },
+    { numbers: 2, yearlyPaise: 1_200_000 },
+    { numbers: 5, yearlyPaise: 1_400_000 },
   ],
 } as const;
 
