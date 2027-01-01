@@ -380,7 +380,11 @@ export function quickCommand(input: string): TeamCommand | null {
   const done =
     /^(?:done|complete|completed|finish|finished|closed?|ho ?gaya|ho ?gayi|✅)\s*(?:task\s*)?#?\s*(\d{1,6})$/.exec(
       lower,
-    ) ?? /^(?:task\s*)?#?(\d{1,6})\s*(?:done|completed|finished|ho ?gaya|ho ?gayi|✅)$/.exec(lower);
+    ) ??
+    // "12 done", "task 12 is done", "#12 has been completed", "12 ho gaya"
+    /^(?:task\s*(?:no\.?\s*)?)?#?(\d{1,6})\s*(?:is\s+|has been\s+|bhi\s+)?(?:done|completed?|finished|ho ?gaya|ho ?gayi|ho gya|ho gyi|✅)$/.exec(
+      lower,
+    );
   if (done) return { kind: "complete", number: Number(done[1]) };
 
   const remove =

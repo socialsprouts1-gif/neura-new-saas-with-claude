@@ -64,6 +64,9 @@ test("fixed words need no AI", () => {
   assert.deepEqual(quickCommand("done 12"), { kind: "complete", number: 12 });
   assert.deepEqual(quickCommand("Done #7"), { kind: "complete", number: 7 });
   assert.deepEqual(quickCommand("12 ho gaya"), { kind: "complete", number: 12 });
+  assert.deepEqual(quickCommand("1 is done"), { kind: "complete", number: 1 });
+  assert.deepEqual(quickCommand("Task 4 has been completed."), { kind: "complete", number: 4 });
+  assert.deepEqual(quickCommand("3 ho gya"), { kind: "complete", number: 3 });
   assert.deepEqual(quickCommand("tasks"), { kind: "tasks", who: "me" });
   assert.deepEqual(quickCommand("all tasks"), { kind: "tasks", who: "all" });
   assert.deepEqual(quickCommand("customer mode"), { kind: "pause" });
