@@ -9,6 +9,7 @@ import { dispatchDueReminders } from "@/lib/appointment-reminders";
 import { dispatchScheduledMessages } from "@/lib/scheduled-dispatch";
 import { dispatchDueDrips } from "@/lib/drip-engine";
 import { sweepInstagramFollowups } from "@/lib/instagram-followups";
+import { dispatchTaskReminders } from "@/lib/team-assistant-server";
 
 // The heartbeat. Everything that is late if it waits.
 //
@@ -44,6 +45,8 @@ const JOBS: Array<{ name: string; run: () => Promise<unknown> }> = [
   { name: "drip-campaigns", run: () => dispatchDueDrips() },
   { name: "dispatch-campaigns", run: () => dispatchDueCampaigns() },
   { name: "instagram-followups", run: () => sweepInstagramFollowups() },
+  // "Call Sharma ji at 5": the team member is reminded on WhatsApp at 5.
+  { name: "team-task-reminders", run: () => dispatchTaskReminders() },
 ];
 
 export async function GET(request: NextRequest) {

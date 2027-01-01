@@ -71,6 +71,13 @@ export const FEATURES: readonly FeatureDef[] = [
     paths: ["/reports"],
   },
   {
+    key: "tasks",
+    label: "Team & Tasks",
+    group: "Conversations",
+    description: "Tasks for the team, and reports and tasks on WhatsApp from their own phones.",
+    paths: ["/tasks"],
+  },
+  {
     key: "canned",
     label: "Canned Messages",
     group: "Conversations",

@@ -15,6 +15,7 @@ import {
   CalendarCheck,
   CalendarDays,
   ChevronRight,
+  ClipboardList,
   Code2,
   CreditCard,
   DollarSign,
@@ -91,6 +92,7 @@ const PLATFORM: NavItem[] = [
   { icon: LayoutDashboard, label: "Dashboard", href: "/overview" },
   { icon: MessageCircle, label: "Inbox", href: "/inbox" },
   { icon: BarChart3, label: "Reports", href: "/reports" },
+  { icon: ClipboardList, label: "Team & Tasks", href: "/tasks" },
   { icon: Phone, label: "WhatsApp Numbers", href: "/numbers" },
   {
     icon: Users,

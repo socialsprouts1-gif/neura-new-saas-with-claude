@@ -1708,6 +1708,66 @@ export interface Database {
           },
         ];
       };
+      team_whatsapp: {
+        Row: {
+          org_id: string;
+          user_id: string;
+          wa_id: string | null;
+          connection_id: string | null;
+          link_code: string | null;
+          link_code_expires_at: string | null;
+          linked_at: string | null;
+          last_inbound_at: string | null;
+          paused_until: string | null;
+          created_at: string;
+        };
+        Insert: Partial<Database["public"]["Tables"]["team_whatsapp"]["Row"]> & {
+          org_id: string;
+          user_id: string;
+        };
+        Update: Partial<Database["public"]["Tables"]["team_whatsapp"]["Row"]>;
+        Relationships: [];
+      };
+      team_tasks: {
+        Row: {
+          id: string;
+          org_id: string;
+          number: number;
+          title: string;
+          assigned_to: string | null;
+          created_by: string | null;
+          due_at: string | null;
+          status: "open" | "done";
+          done_at: string | null;
+          done_by: string | null;
+          reminded_at: string | null;
+          source: "web" | "whatsapp";
+          created_at: string;
+        };
+        Insert: Partial<Database["public"]["Tables"]["team_tasks"]["Row"]> & {
+          org_id: string;
+          title: string;
+        };
+        Update: Partial<Database["public"]["Tables"]["team_tasks"]["Row"]>;
+        Relationships: [];
+      };
+      team_assistant_log: {
+        Row: {
+          id: string;
+          org_id: string;
+          user_id: string | null;
+          wa_message_id: string | null;
+          direction: "in" | "out";
+          body: string | null;
+          created_at: string;
+        };
+        Insert: Partial<Database["public"]["Tables"]["team_assistant_log"]["Row"]> & {
+          org_id: string;
+          direction: "in" | "out";
+        };
+        Update: Partial<Database["public"]["Tables"]["team_assistant_log"]["Row"]>;
+        Relationships: [];
+      };
       org_integrations: {
         Row: OrgIntegration;
         Insert: Partial<OrgIntegration> & { org_id: string; provider: string };

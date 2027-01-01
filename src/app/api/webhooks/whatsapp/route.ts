@@ -30,6 +30,7 @@ import { receiptError } from "@/lib/campaign-retry";
 import { retryLater } from "@/lib/campaign-dispatch";
 import { failureKindFor } from "@/lib/delivery-outcome";
 import { refundUndelivered } from "@/lib/wallet-charge";
+import { routeTeamMessage } from "@/lib/team-assistant-server";
 
 // --- Meta webhook payload shapes (loose — only the fields we read) -------
 
@@ -596,6 +597,18 @@ async function handleInboundMessages(
   for (const message of value.messages ?? []) {
     const waId = message.from;
     const name = nameByWaId.get(waId);
+
+    // A team member running the business from their own WhatsApp ("report",
+    // "task …", "done 12"). Their messages are instructions, not a
+    // customer's: no contact, no chatbot, no campaign reply.
+    const teamHandled = await routeTeamMessage(supabase, {
+      orgId,
+      connectionId,
+      waId,
+      waMessageId: message.id,
+      text: extractInboundText(message.type, extractMessageContent(message)).text,
+    });
+    if (teamHandled) continue;
 
     const contactPayload: { org_id: string; wa_id: string; name?: string } = {
       org_id: orgId,
