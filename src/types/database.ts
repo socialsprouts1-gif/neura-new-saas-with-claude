@@ -1719,6 +1719,11 @@ export interface Database {
           linked_at: string | null;
           last_inbound_at: string | null;
           paused_until: string | null;
+          checkin_queue: string[];
+          checkin_total: number;
+          checkin_done: number;
+          digest: boolean;
+          digest_sent_on: string | null;
           created_at: string;
         };
         Insert: Partial<Database["public"]["Tables"]["team_whatsapp"]["Row"]> & {
@@ -1742,6 +1747,18 @@ export interface Database {
           done_by: string | null;
           reminded_at: string | null;
           source: "web" | "whatsapp";
+          category:
+            | "sales"
+            | "marketing"
+            | "content"
+            | "meeting"
+            | "support"
+            | "accounts"
+            | "operations"
+            | "other";
+          priority: "urgent" | "normal";
+          repeat: "daily" | "weekly" | "monthly" | null;
+          help_requested_at: string | null;
           created_at: string;
         };
         Insert: Partial<Database["public"]["Tables"]["team_tasks"]["Row"]> & {
@@ -1749,6 +1766,23 @@ export interface Database {
           title: string;
         };
         Update: Partial<Database["public"]["Tables"]["team_tasks"]["Row"]>;
+        Relationships: [];
+      };
+      team_attendance: {
+        Row: {
+          org_id: string;
+          user_id: string;
+          day: string;
+          in_at: string;
+          out_at: string | null;
+          source: "web" | "whatsapp";
+        };
+        Insert: Partial<Database["public"]["Tables"]["team_attendance"]["Row"]> & {
+          org_id: string;
+          user_id: string;
+          day: string;
+        };
+        Update: Partial<Database["public"]["Tables"]["team_attendance"]["Row"]>;
         Relationships: [];
       };
       team_assistant_log: {

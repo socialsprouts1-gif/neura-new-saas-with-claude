@@ -5,10 +5,28 @@ import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { requireFeature } from "@/lib/org";
-import { isAdminRole, LINK_CODE_MINUTES, localToUtc, TITLE_MAX } from "@/lib/team-assistant";
+import {
+  checkinButtons,
+  guessCategory,
+  guessPriority,
+  guessRepeat,
+  isAdminRole,
+  isCategory,
+  LINK_CODE_MINUTES,
+  LIST_MAX,
+  localToUtc,
+  specFromText,
+  splitTaskList,
+  TITLE_MAX,
+  type Category,
+  type NotifyOutcome,
+  type Priority,
+  type Repeat,
+} from "@/lib/team-assistant";
 import {
   completeTeamTask,
   createTeamTask,
+  createTeamTasks,
   loadTeam,
   notifyMember,
   timeZoneOf,
@@ -76,10 +94,30 @@ export async function unlinkWhatsapp(userId?: string): Promise<ActionResult> {
   return { ok: true, message: "Disconnected. Messages from that number now go to your chatbot." };
 }
 
+const readRepeat = (value: unknown): Repeat | null =>
+  value === "daily" || value === "weekly" || value === "monthly" ? value : null;
+
+function toldText(number: string, name: string, notified: NotifyOutcome): string {
+  switch (notified) {
+    case "sent":
+      return `${number} added. ${name} was told on WhatsApp.`;
+    case "window_closed":
+      return `${number} added. ${name} will see it when they next message the assistant. WhatsApp only allows messages to people who wrote in the last 24 hours.`;
+    case "not_linked":
+      return `${number} added. ${name} hasn't connected WhatsApp, so they'll see it here.`;
+    default:
+      return `${number} added.`;
+  }
+}
+
 export async function addTask(input: {
   title: string;
   assigneeId: string;
   due: string;
+  /** A box, or "" to pick one from the words. */
+  category?: string;
+  urgent?: boolean;
+  repeat?: string;
 }): Promise<ActionResult> {
   const { orgId, user, role } = await requireFeature("tasks");
   const supabase = await createClient();
@@ -115,22 +153,122 @@ export async function addTask(input: {
     members,
     title,
     dueAt,
+    category: isCategory(input.category) ? input.category : guessCategory(title),
+    priority: input.urgent ? "urgent" : guessPriority(title),
+    repeat: readRepeat(input.repeat) ?? guessRepeat(title),
     source: "web",
     timeZone,
   });
   if (!created.ok) return { ok: false, error: NOT_READY };
 
   revalidatePath("/tasks");
-  const name = assignee.name.split(" ")[0];
-  const message =
-    created.notified === "sent"
-      ? `Task #${created.task.number} added. ${name} was told on WhatsApp.`
-      : created.notified === "window_closed"
-        ? `Task #${created.task.number} added. ${name} will see it when they next message the assistant. WhatsApp only allows messages to people who wrote in the last 24 hours.`
-        : created.notified === "not_linked"
-          ? `Task #${created.task.number} added. ${name} hasn't connected WhatsApp, so they'll see it here.`
-          : `Task #${created.task.number} added.`;
-  return { ok: true, message };
+  return {
+    ok: true,
+    message: toldText(
+      `Task #${created.task.number}`,
+      assignee.name.split(" ")[0],
+      created.notified,
+    ),
+  };
+}
+
+/** A pasted list: one task per line, numbered in order, each in its box. */
+export async function addTaskList(input: {
+  text: string;
+  assigneeId: string;
+  category?: string;
+}): Promise<ActionResult> {
+  const { orgId, user, role } = await requireFeature("tasks");
+  const supabase = await createClient();
+
+  const text = String(input.text ?? "");
+  const list = splitTaskList(text);
+  // Without numbers or a heading, every non-empty line is still a task here:
+  // the box says it is a list.
+  const items = list
+    ? list.items
+    : text
+        .split(/\r?\n/)
+        .map((line) => line.trim())
+        .filter(Boolean)
+        .map((line) => ({ text: line, category: null as Category | null }));
+  if (items.length === 0) return { ok: false, error: "Paste at least one task, one per line." };
+  if (items.length > LIST_MAX) {
+    return { ok: false, error: `Up to ${LIST_MAX} tasks at a time, please.` };
+  }
+
+  const members = await loadTeam(supabase, orgId);
+  const requester = members.find((member) => member.userId === user.id);
+  if (!requester) return { ok: false, error: "You are not on this team." };
+  const assignee = members.find((member) => member.userId === (input.assigneeId || user.id));
+  if (!assignee) return { ok: false, error: "Pick someone on the team." };
+  if (assignee.userId !== user.id && !isAdminRole(role)) {
+    return { ok: false, error: "Only owners and admins can give tasks to other people." };
+  }
+
+  const chosen = isCategory(input.category) ? input.category : null;
+  const created = await createTeamTasks(supabase, {
+    orgId,
+    requester,
+    members,
+    source: "web",
+    timeZone: await timeZoneOf(supabase, orgId),
+    tasks: items
+      .map((item) => ({ item, spec: specFromText(item.text) }))
+      .filter(({ spec }) => spec.title)
+      .map(({ item, spec }) => ({
+        title: spec.title,
+        assignee,
+        dueAt: null,
+        category: chosen ?? item.category ?? spec.category,
+        priority: spec.priority,
+        repeat: spec.repeat,
+      })),
+  });
+  if (!created.ok) return { ok: false, error: NOT_READY };
+
+  revalidatePath("/tasks");
+  const first = created.tasks[0].number;
+  const last = created.tasks[created.tasks.length - 1].number;
+  const range =
+    created.tasks.length === 1
+      ? `Task #${first}`
+      : `${created.tasks.length} tasks (#${first}–#${last})`;
+  return {
+    ok: true,
+    message: toldText(range, assignee.name.split(" ")[0], created.notices[0]?.outcome ?? "self"),
+  };
+}
+
+/** Moves a task to another box, or marks it urgent or not. */
+export async function changeTask(
+  id: string,
+  change: { category?: string; priority?: string },
+): Promise<ActionResult> {
+  const { orgId, user, role } = await requireFeature("tasks");
+  const supabase = await createClient();
+  const { data: task } = await supabase
+    .from("team_tasks")
+    .select("id, number, assigned_to, created_by")
+    .eq("org_id", orgId)
+    .eq("id", id)
+    .maybeSingle();
+  if (!task) return { ok: false, error: "That task is gone." };
+  if (!isAdminRole(role) && task.assigned_to !== user.id && task.created_by !== user.id) {
+    return {
+      ok: false,
+      error: "Only the person it's for, who gave it, or an admin can change it.",
+    };
+  }
+  const patch: { category?: Category; priority?: Priority } = {};
+  if (isCategory(change.category)) patch.category = change.category;
+  if (change.priority === "urgent" || change.priority === "normal")
+    patch.priority = change.priority;
+  if (!patch.category && !patch.priority) return { ok: false, error: "Nothing to change." };
+  const { error } = await supabase.from("team_tasks").update(patch).eq("id", task.id);
+  if (error) return { ok: false, error: NOT_READY };
+  revalidatePath("/tasks");
+  return { ok: true, message: `Task #${task.number} updated.` };
 }
 
 export async function finishTask(number: number): Promise<ActionResult> {
@@ -210,7 +348,9 @@ export async function nudgeTask(id: string): Promise<ActionResult> {
     supabase,
     orgId,
     task.assigned_to,
-    `👋 ${by} is asking about *#${task.number} ${task.title}*.\nReply *done ${task.number}* when it's finished.`,
+    `👋 ${by} is asking about *#${task.number} ${task.title}*.\nHow is it going?`,
+    Date.now(),
+    checkinButtons(id),
   );
   if (outcome === "sent") return { ok: true, message: "Reminder sent on WhatsApp." };
   if (outcome === "not_linked") {

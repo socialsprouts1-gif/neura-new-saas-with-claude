@@ -30,7 +30,7 @@ import { receiptError } from "@/lib/campaign-retry";
 import { retryLater } from "@/lib/campaign-dispatch";
 import { failureKindFor } from "@/lib/delivery-outcome";
 import { refundUndelivered } from "@/lib/wallet-charge";
-import { routeTeamMessage } from "@/lib/team-assistant-server";
+import { isTeamAssistantEcho, routeTeamMessage } from "@/lib/team-assistant-server";
 
 // --- Meta webhook payload shapes (loose — only the fields we read) -------
 
@@ -601,12 +601,14 @@ async function handleInboundMessages(
     // A team member running the business from their own WhatsApp ("report",
     // "task …", "done 12"). Their messages are instructions, not a
     // customer's: no contact, no chatbot, no campaign reply.
+    const teamInbound = extractInboundText(message.type, extractMessageContent(message));
     const teamHandled = await routeTeamMessage(supabase, {
       orgId,
       connectionId,
       waId,
       waMessageId: message.id,
-      text: extractInboundText(message.type, extractMessageContent(message)).text,
+      text: teamInbound.text,
+      buttonId: teamInbound.buttonId,
     });
     if (teamHandled) continue;
 
@@ -688,6 +690,15 @@ async function handleInboundMessages(
     // runner uses is what keeps those two agreeing.
     const inbound = extractInboundText(message.type, content);
     const inboundText = inbound.text;
+
+    // A team assistant here, writing to its team member whose own WhatsApp
+    // is this business number. Kept in the inbox, but nothing automated
+    // answers it, joins it to a drip or counts it as a campaign reply: two
+    // automations answering each other never stop, and each turn costs a
+    // message and an AI call.
+    if (await isTeamAssistantEcho(supabase, waId, value.metadata?.display_phone_number)) {
+      continue;
+    }
 
     // Drip sequences, started here and collected below. An inbound message
     // is how somebody joins one by keyword and how they leave one — and
