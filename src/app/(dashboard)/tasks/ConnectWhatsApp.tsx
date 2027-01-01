@@ -122,6 +122,9 @@ export default function ConnectWhatsApp({
 
   const message = code ? linkMessage(code) : "";
   const href = code ? `https://wa.me/${business.digits}?text=${encodeURIComponent(message)}` : "";
+  // The code works on any of the workspace's numbers, which helps the
+  // owner whose only WhatsApp is the business number itself.
+  const others = numbers.filter((number) => number.digits !== business.digits);
 
   return (
     <Card className="p-5">
@@ -169,7 +172,9 @@ export default function ConnectWhatsApp({
             <ol className="mt-4 space-y-3 text-[13px] text-white/70">
               <li>
                 <span className="font-semibold text-white">1.</span> On your phone, tap the button
-                below. WhatsApp opens with the message ready.
+                below. WhatsApp opens with the message ready. Send it from your{" "}
+                <b>personal WhatsApp</b>, not from {business.display} itself: a message to yourself
+                never reaches us.
                 <div className="mt-2">
                   <a
                     href={href}
@@ -188,6 +193,26 @@ export default function ConnectWhatsApp({
                   {message}
                 </code>
               </li>
+              {others.length > 0 && (
+                <li className="rounded-xl border border-white/10 bg-white/[0.03] px-3 py-2.5 text-[12.5px] text-white/60">
+                  Is {business.display} the WhatsApp on your phone? Send the same message to your
+                  other business number instead:{" "}
+                  {others.map((number, index) => (
+                    <span key={number.digits}>
+                      {index > 0 && ", "}
+                      <a
+                        href={`https://wa.me/${number.digits}?text=${encodeURIComponent(message)}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="font-semibold text-accent-ink hover:underline"
+                      >
+                        {number.display}
+                      </a>
+                    </span>
+                  ))}
+                  .
+                </li>
+              )}
               <li className="flex items-center gap-2 text-white/50">
                 <Loader2 className="w-4 h-4 animate-spin" /> Waiting for your message. The code
                 works for 30 minutes.
