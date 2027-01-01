@@ -11,7 +11,7 @@
 // and a laptop (opens web.whatsapp.com) without knowing which it is on.
 
 import { useEffect, useState } from "react";
-import { X } from "lucide-react";
+import { SendHorizontal, X } from "lucide-react";
 import { WhatsAppGlyph } from "./BrandGlyphs";
 import { whatsappHref, displayWaNumber } from "@/lib/whatsapp-link";
 
@@ -20,10 +20,13 @@ export default function WhatsAppFloat({
   number,
   name = "Neura Chat",
   blurb = "Typically replies in a few minutes",
+  questions = [],
 }: {
   number: string;
   name?: string;
   blurb?: string;
+  /** Tappable questions, each opening WhatsApp with it already typed. */
+  questions?: string[];
 }) {
   const [open, setOpen] = useState(false);
   const [ready, setReady] = useState(false);
@@ -89,6 +92,30 @@ export default function WhatsAppFloat({
               </p>
             </div>
           </div>
+
+          {/* The number's own tappable questions, drawn the way WhatsApp
+              draws them. WhatsApp only shows them in a chat that has never
+              had a message; here every visitor sees them. */}
+          {questions.length > 0 && (
+            <div className="px-3 pt-3 pb-1 bg-[#F6F5F3] space-y-1.5">
+              {questions.map((question) => {
+                const link = whatsappHref(number, question);
+                if (!link) return null;
+                return (
+                  <a
+                    key={question}
+                    href={link}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="flex items-center gap-2 w-full rounded-xl bg-[#FFFFFF] border border-[rgba(23,18,38,0.08)] px-3 py-2.5 text-left text-[13px] text-[#111B21] hover:border-[#25D366]/60 hover:bg-[#F0FDF4] transition-colors"
+                  >
+                    <span className="flex-1 min-w-0">{question}</span>
+                    <SendHorizontal className="w-4 h-4 text-[#25D366] shrink-0" />
+                  </a>
+                );
+              })}
+            </div>
+          )}
 
           <div className="p-3 bg-[#F6F5F3]">
             <a

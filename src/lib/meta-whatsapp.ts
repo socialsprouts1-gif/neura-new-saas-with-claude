@@ -693,6 +693,34 @@ export async function getPaymentMethod(
 }
 
 /**
+ * The questions customers can tap in an empty chat (ice breakers), with
+ * the /commands list and the welcome-message switch that share a setting
+ * with them. Raw: read with readAutomation in conversation-starters.
+ */
+export async function getConversationalAutomation(
+  phoneNumberId: string,
+  accessToken: string
+): Promise<unknown> {
+  return graph(`${phoneNumberId}?fields=conversational_automation`, accessToken);
+}
+
+/** Writes all three together: questions, commands and the welcome switch. */
+export async function setConversationalAutomation(
+  phoneNumberId: string,
+  accessToken: string,
+  body: {
+    prompts: string[];
+    commands: { command_name: string; command_description: string }[];
+    enable_welcome_message: boolean;
+  }
+): Promise<void> {
+  await graph(`${phoneNumberId}/conversational_automation`, accessToken, {
+    method: "POST",
+    body,
+  });
+}
+
+/**
  * Whether this WhatsApp account has signed up for Meta's Marketing
  * Messages API. Asked on the newer Graph version the endpoint lives on;
  * read with readMarketingStatus, which copes with whatever shape comes back.

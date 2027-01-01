@@ -17,6 +17,7 @@ import {
 import { formatDateTime } from "@/types/admin";
 import { readStoredFacts, type HealthFacts } from "@/lib/account-health";
 import AccountHealthPanel from "./AccountHealthPanel";
+import ConversationStarters from "./ConversationStarters";
 import {
   RefreshAllButton,
   MakeDefaultButton,
@@ -255,6 +256,8 @@ export default async function NumbersPage() {
                 id={connection.id}
                 facts={healthById.get(connection.id) ?? null}
               />
+
+              {connection.status === "active" && <ConversationStarters id={connection.id} />}
             </Card>
           ))}
         </div>

@@ -4,6 +4,8 @@ import Navbar from "@/components/landing/Navbar";
 import Hero from "@/components/landing/Hero";
 import TrustStrip from "@/components/landing/TrustStrip";
 import WhatsAppFloat from "@/components/landing/WhatsAppFloat";
+import { loadWidgetStarters } from "@/lib/conversation-starters-server";
+import { widgetQuestions } from "@/lib/conversation-starters";
 import StatsBand from "@/components/landing/StatsBand";
 import Features from "@/components/landing/Features";
 import HowItWorks from "@/components/landing/HowItWorks";
@@ -24,6 +26,12 @@ export default async function HomePage() {
   const [content, pricing] = await Promise.all([loadSiteContent(), loadPricing()]);
   const { landing } = content;
   const name = brandName(content.brand);
+  // The questions set on the number, so the website's WhatsApp button
+  // offers the same ones WhatsApp does.
+  const questions = widgetQuestions(
+    await loadWidgetStarters(content.brand.whatsappNumber),
+    name
+  );
   const withBanner = landing.banner.show && landing.banner.text.trim() !== "";
 
   return (
@@ -74,7 +82,7 @@ export default async function HomePage() {
 
       {/* On a site that sells WhatsApp automation, a contact form would be
           an argument against the product. */}
-      <WhatsAppFloat number={content.brand.whatsappNumber} name={name} />
+      <WhatsAppFloat number={content.brand.whatsappNumber} name={name} questions={questions} />
     </main>
   );
 }

@@ -1,6 +1,6 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
+import { revalidatePath, revalidateTag } from "next/cache";
 import { plainWriteError } from "@/lib/data-error";
 import { createClient } from "@/lib/supabase/server";
 import { requireOrg } from "@/lib/org";
@@ -18,7 +18,15 @@ import {
   registerPhoneNumber,
   describeMetaError,
   MetaApiError,
+  getConversationalAutomation,
+  setConversationalAutomation,
 } from "@/lib/meta-whatsapp";
+import {
+  automationBody,
+  cleanStarters,
+  readAutomation,
+  STARTERS_CACHE_TAG,
+} from "@/lib/conversation-starters";
 import { healthChecks, headline, type Check } from "@/lib/number-health";
 import { probeTemplateManagement } from "@/lib/template-diagnosis";
 import { getEmbeddedSignupEnv } from "@/lib/embedded-signup";
@@ -417,4 +425,82 @@ export async function checkAccountHealth(
   const saved = transient ? false : await storeHealth(supabase, id, facts);
   revalidatePath("/numbers");
   return { ok: true, facts, saved };
+}
+
+/** The questions customers can tap on this number, as Meta has them now. */
+export async function loadStarters(
+  id: string
+): Promise<ActionResult & { starters?: string[] }> {
+  const { orgId } = await requireOrg();
+  const supabase = await createClient();
+  const connection = await resolveConnection(supabase, orgId, { connectionId: id });
+  if ("error" in connection) return { ok: false, error: connection.error };
+
+  try {
+    const current = readAutomation(
+      await getConversationalAutomation(connection.phoneNumberId, connection.accessToken)
+    );
+    return { ok: true, starters: current.starters };
+  } catch (error) {
+    return {
+      ok: false,
+      error:
+        error instanceof MetaApiError
+          ? describeMetaError(error.status, error.body)
+          : "WhatsApp didn't answer. Try again in a minute.",
+    };
+  }
+}
+
+/**
+ * Sets the questions customers can tap when they open a chat with this
+ * number. An empty list takes them away.
+ */
+export async function saveStarters(
+  id: string,
+  input: string[]
+): Promise<ActionResult & { starters?: string[] }> {
+  const { orgId, role } = await requireOrg();
+  if (role !== "owner" && role !== "admin") {
+    return { ok: false, error: "Only owners and admins can change these questions." };
+  }
+
+  const { starters, problems } = cleanStarters(Array.isArray(input) ? input : []);
+  if (problems.length > 0) return { ok: false, error: problems.join(" ") };
+
+  const supabase = await createClient();
+  const connection = await resolveConnection(supabase, orgId, { connectionId: id });
+  if ("error" in connection) return { ok: false, error: connection.error };
+
+  try {
+    // Read first: the commands and welcome switch are written in the same
+    // request, and whatever is set there already is kept.
+    const current = readAutomation(
+      await getConversationalAutomation(connection.phoneNumberId, connection.accessToken)
+    );
+    await setConversationalAutomation(
+      connection.phoneNumberId,
+      connection.accessToken,
+      automationBody(current, starters)
+    );
+  } catch (error) {
+    return {
+      ok: false,
+      error:
+        error instanceof MetaApiError
+          ? describeMetaError(error.status, error.body)
+          : "WhatsApp didn't answer. Try again in a minute.",
+    };
+  }
+
+  // The website's WhatsApp button shows the same questions.
+  revalidateTag(STARTERS_CACHE_TAG, { expire: 0 });
+  return {
+    ok: true,
+    starters,
+    message:
+      starters.length === 0
+        ? "Questions removed."
+        : "Saved. New customers see these the first time they open a chat with this number.",
+  };
 }
